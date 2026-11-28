@@ -1,0 +1,178 @@
+// openrinse ESP32 display board firmware, stage 1.
+// Design: docs/firmware-design.md section 6.
+#include <stdlib.h>
+#include <string.h>
+
+#include "driver/gpio.h"
+#include "esp_attr.h"
+#include "esp_core_dump.h"
+#include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "nvs_flash.h"
+
+#include "board.h"
+#include "cart.h"
+#include "config.h"
+#include "evlog.h"
+#include "link_master.h"
+#include "net.h"
+#include "stm32.h"
+#include "stm32_update.h"
+#include "sys.h"
+#include "ui.h"
+
+static const char *TAG = "main";
+
+#define SAFE_MODE_CRASHES	3
+#define CRASH_CLEAR_US		(60 * 1000 * 1000)
+#define VALID_AFTER_US		(60 * 1000 * 1000)
+#define VALID_CHECK_US		(1000 * 1000)
+#define RESET_HIST_MAGIC	0x6f62686eu
+
+static RTC_NOINIT_ATTR uint32_t crash_boots;
+static RTC_NOINIT_ATTR uint32_t reset_hist_magic;
+static RTC_NOINIT_ATTR uint8_t reset_hist[SYS_RESET_HIST_LEN];
+static bool safe_mode;
+static esp_ota_img_states_t ota_state = ESP_OTA_IMG_UNDEFINED;
+static esp_timer_handle_t valid_timer;
+
+bool sys_safe_mode(void)
+{
+	return safe_mode;
+}
+
+uint32_t sys_crash_boots(void)
+{
+	return crash_boots;
+}
+
+void sys_reset_history(uint8_t out[SYS_RESET_HIST_LEN])
+{
+	memcpy(out, reset_hist, SYS_RESET_HIST_LEN);
+}
+
+const char *sys_ota_state(void)
+{
+	switch (ota_state) {
+	case ESP_OTA_IMG_PENDING_VERIFY:
+		return "pending";
+	case ESP_OTA_IMG_VALID:
+		return "valid";
+	default:
+		return "undefined";
+	}
+}
+
+static bool is_crash(esp_reset_reason_t r)
+{
+	return r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT;
+}
+
+static void crash_count_clear(void *arg)
+{
+	crash_boots = 0;
+}
+
+static void reset_record(void)
+{
+	esp_reset_reason_t r = esp_reset_reason();
+	const esp_timer_create_args_t t = { .callback = crash_count_clear, .name = "crash_clr" };
+	esp_timer_handle_t h;
+
+	if (reset_hist_magic != RESET_HIST_MAGIC || r == ESP_RST_POWERON) {
+		memset(reset_hist, 0, sizeof(reset_hist));
+		reset_hist_magic = RESET_HIST_MAGIC;
+		crash_boots = 0;
+	}
+	memmove(reset_hist + 1, reset_hist, SYS_RESET_HIST_LEN - 1);
+	reset_hist[0] = r;
+	crash_boots = is_crash(r) ? crash_boots + 1 : 0;
+	safe_mode = crash_boots >= SAFE_MODE_CRASHES;
+	esp_timer_create(&t, &h);
+	esp_timer_start_once(h, CRASH_CLEAR_US);
+}
+
+static void log_boot(void)
+{
+	esp_reset_reason_t r = esp_reset_reason();
+	esp_core_dump_summary_t *sum;
+
+	evlog_esp(EV_ESP_BOOT, r, crash_boots);
+	if (safe_mode)
+		evlog_esp(EV_ESP_SAFE_MODE, crash_boots, 0);
+	if (!is_crash(r) || esp_core_dump_image_check() != ESP_OK)
+		return;
+	sum = calloc(1, sizeof(*sum));
+	if (sum && esp_core_dump_get_summary(sum) == ESP_OK) {
+		ESP_LOGW(TAG, "core dump: task %s pc 0x%08lx", sum->exc_task, (unsigned long)sum->exc_pc);
+		evlog_esp(EV_ESP_COREDUMP, sum->exc_pc,
+			  sum->exc_bt_info.depth > 1 ? sum->exc_bt_info.bt[1] : 0);
+	}
+	free(sum);
+}
+
+// New image is valid after: link established, UI running, 60 s uptime (design 6.3)
+static void valid_check(void *arg)
+{
+	struct linkm_snapshot s;
+
+	linkm_get(&s);
+	if (esp_timer_get_time() < VALID_AFTER_US || !s.ever_up || !ui_running())
+		return;
+	if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+		ota_state = ESP_OTA_IMG_VALID;
+		evlog_esp(EV_OTA_VALID, 0, 0);
+		ESP_LOGI(TAG, "image marked valid");
+	}
+	esp_timer_stop(valid_timer);
+}
+
+static void rollback_init(void)
+{
+	const esp_timer_create_args_t t = { .callback = valid_check, .name = "ota_valid" };
+
+	esp_ota_get_state_partition(esp_ota_get_running_partition(), &ota_state);
+	if (ota_state != ESP_OTA_IMG_PENDING_VERIFY)
+		return;
+	ESP_LOGW(TAG, "new image, rollback armed");
+	esp_timer_create(&t, &valid_timer);
+	esp_timer_start_periodic(valid_timer, VALID_CHECK_US);
+}
+
+void app_main(void)
+{
+	gpio_config_t out = {
+		.pin_bit_mask = (1ULL << PIN_KEY_LED) | (1ULL << PIN_AMP),
+		.mode = GPIO_MODE_INPUT_OUTPUT,
+	};
+	esp_err_t err;
+
+	stm32_io_init();
+	gpio_set_level(PIN_KEY_LED, 1);
+	gpio_set_level(PIN_AMP, 0);
+	ESP_ERROR_CHECK(gpio_config(&out));
+
+	err = nvs_flash_init();
+	if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+		nvs_flash_erase();
+		nvs_flash_init();
+	}
+
+	reset_record();
+	evlog_init();
+	config_init();
+	log_boot();
+	rollback_init();
+
+	stm32_update_init();
+	linkm_start();
+	cart_init();
+	if (safe_mode)
+		ESP_LOGW(TAG, "%lu crash resets in a row: UI disabled", (unsigned long)crash_boots);
+	else
+		ui_start();
+	net_start();
+	ESP_LOGI(TAG, "running, ESP boot %u", evlog_esp_boot());
+}

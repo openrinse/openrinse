@@ -1,0 +1,43 @@
+set(STM32_DIR ${CMAKE_CURRENT_LIST_DIR}/../../stm32)
+set(OPENRINSE_STM32_IMAGE "${STM32_DIR}/build/openrinse.bin" CACHE FILEPATH "STM32 image embedded in the application")
+set(STM32_IMAGE_COPY ${CMAKE_BINARY_DIR}/stm32_image.bin)
+
+set(srcs "main.c" "cart.c" "config.c" "cycles.c" "evlog.c" "link_master.c" "net.c" "stm32.c" "stm32_update.c" "ui.c")
+if(CONFIG_OPENRINSE_DEVTOOLS)
+	list(APPEND srcs "devtools.c")
+endif()
+
+idf_component_register(SRCS ${srcs}
+		       PRIV_REQUIRES openrinse_link esp_driver_uart esp_driver_gpio esp_driver_spi esp_driver_ledc
+				     esp_driver_touch_sens esp_lcd esp_wifi esp_netif esp_event esp_http_server
+				     esp_partition app_update nvs_flash esp_timer espcoredump lwip spi_flash mbedtls
+		       EMBED_FILES ${STM32_IMAGE_COPY})
+
+if(CMAKE_BUILD_EARLY_EXPANSION)
+	return()
+endif()
+
+set(BUILD_ID_DIR ${CMAKE_BINARY_DIR}/build_id)
+add_custom_target(build_id
+	COMMAND ${CMAKE_COMMAND} -DSRC_DIR=${CMAKE_CURRENT_LIST_DIR} -DOUT=${BUILD_ID_DIR}/build_id.h
+		-P ${CMAKE_CURRENT_LIST_DIR}/../../cmake/build_id.cmake
+	BYPRODUCTS ${BUILD_ID_DIR}/build_id.h
+	VERBATIM)
+add_dependencies(${COMPONENT_LIB} build_id)
+target_include_directories(${COMPONENT_LIB} PRIVATE ${BUILD_ID_DIR})
+
+if(EXISTS ${OPENRINSE_STM32_IMAGE})
+	file(SIZE ${OPENRINSE_STM32_IMAGE} img_size)
+	if(img_size EQUAL 0 OR img_size GREATER 65536)
+		message(FATAL_ERROR "${OPENRINSE_STM32_IMAGE}: size ${img_size} B, expected 1..65536 B")
+	endif()
+	file(READ ${OPENRINSE_STM32_IMAGE} magic OFFSET 192 LIMIT 4 HEX)
+	if(NOT magic STREQUAL "4f524952")
+		message(FATAL_ERROR "${OPENRINSE_STM32_IMAGE}: no image record at offset 0xc0")
+	endif()
+	configure_file(${OPENRINSE_STM32_IMAGE} ${STM32_IMAGE_COPY} COPYONLY)
+	message(STATUS "STM32 image ${OPENRINSE_STM32_IMAGE}: ${img_size} B")
+else()
+	file(WRITE ${STM32_IMAGE_COPY} "none")
+	message(STATUS "STM32 image ${OPENRINSE_STM32_IMAGE} not found: STM32 updater disabled")
+endif()

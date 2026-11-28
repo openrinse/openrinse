@@ -1,0 +1,32 @@
+menu "openrinse"
+
+config OPENRINSE_LINK_RS485
+	bool "Link over RS485 (UART2 TX23/RX22/DE5)"
+	default n
+	help
+	  Fallback link transport. Default is the direct UART pair (UART1 TX21/RX26). The STM32 must be built
+	  with the same OPENRINSE_LINK_PORT.
+
+config OPENRINSE_LINK_BAUD
+	int "Link baud rate"
+	default 115200
+
+config OPENRINSE_STM32_AUTO_UPDATE
+	bool "Update the STM32 automatically on version mismatch"
+	default n
+	help
+	  Without this option the embedded STM32 image is written only on request (control port
+	  "stm32 update").
+
+config OPENRINSE_DEVTOOLS
+	bool "Development tools"
+	default y
+	help
+	  main/devtools.c: STM32 debug text on TCP 4001 (TTL link build only), HTTP POST /stm32, /flash,
+	  /restart, control port commands dbg and stm32 run.
+
+config OPENRINSE_HOSTNAME
+	string "Network host name"
+	default "openrinse"
+
+endmenu

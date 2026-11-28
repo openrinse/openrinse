@@ -1,0 +1,107 @@
+// Persistent event log: ring of 32-byte records in the "log" partition
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "link_msg.h"
+
+enum evlog_src {
+	EVLOG_SRC_ESP,
+	EVLOG_SRC_STM32,	// code: enum link_event
+	EVLOG_SRC_DOSE,		// STM32 debug line "dose ...", struct evlog_dose
+};
+
+enum evlog_esp {
+	EV_ESP_BOOT = 1,	// a: esp_reset_reason, b: consecutive crash resets
+	EV_ESP_COREDUMP,	// a: exception PC, b: caller PC
+	EV_ESP_SAFE_MODE,	// a: consecutive crash resets
+	EV_LINK_UP,		// a: time without link [ms]
+	EV_LINK_LOST,
+	EV_STM32_RESET,		// reset by the ESP after link loss
+	EV_STM32_NRST,		// NRST low not caused by the ESP; a: count
+	EV_STM32_INFO,		// a: version major << 16 | minor << 8 | patch, b: build id
+	EV_STM32_MISMATCH,	// a: embedded version, b: embedded build id
+	EV_STM32_LOG_GAP,	// a: lost entries
+	EV_UPDATE_START,	// a: image size, b: enum stm32_upd_source
+	EV_UPDATE_OK,		// a: image size, b: duration [ms]
+	EV_UPDATE_FAIL,		// a: step, b: error
+	EV_OTA_WRITTEN,		// a: image size
+	EV_OTA_FAIL,
+	EV_OTA_VALID,
+	EV_CMD_FAIL,		// a: message type, b: result, negative: no reply
+	EV_CONFIG,		// a: setting << 24 | value, b: enum config_src
+	EV_REMOTE_REFUSED,	// network start refused, remote_start off; a: enum cycle_id
+	EV_CART_USE,		// cassette counter decremented at cycle start; a: count after, b: count before
+	EV_CART_RESTORE,	// start refused after the decrement, counter written back; a: count, b: write result
+	EV_CART_NO_DOSE,	// cycle started without dosing; a: 0 cassette empty, 1 no cassette
+	EV_CART_REFILL,		// a: count, b: enum config_src
+	EV_CART_PRIME,		// new cassette, prime requested; a: count before the cycle
+	EV_CART_PURGE,		// last cassette cycle, purge requested; a: count before the cycle
+};
+
+enum evlog_setting {
+	SETTING_REMOTE_START = 1,
+	SETTING_DOSE_WITHOUT_CASSETTE,
+	SETTING_STANDBY_S,
+	SETTING_FILL,
+	SETTING_HIDDEN_CYCLES,
+};
+
+struct evlog_rec {
+	uint32_t seq;
+	uint32_t up_ms;
+	uint32_t a;
+	uint32_t b;
+	uint32_t stm_ms;
+	uint16_t esp_boot;
+	uint16_t stm_idx;
+	uint8_t src;
+	uint8_t code;
+	uint8_t stm_phase;
+	uint8_t stm_boot;
+	uint16_t reserved;
+	uint16_t crc;
+};
+
+enum evlog_pump {
+	EVLOG_PUMP_DET,
+	EVLOG_PUMP_RINSE,
+	EVLOG_PUMP_UNKNOWN,
+};
+
+#define EVLOG_DOSE_ON_UNKNOWN	2
+
+#define EVLOG_DOSE_CUT		(1u << 0)
+#define EVLOG_DOSE_STORM	(1u << 1)
+#define EVLOG_DOSE_LOST		(1u << 2)
+#define EVLOG_DOSE_DROPPED	(1u << 3)
+#define EVLOG_DOSE_RUN_STORM	(1u << 4)
+
+// Stored as: code pump, stm_phase on, a run_ms, b last_edge_us, stm_ms t_us, stm_idx run_edges,
+// stm_boot edges, reserved flags
+struct evlog_dose {
+	uint8_t pump;		// enum evlog_pump
+	uint8_t on;		// 0, 1, EVLOG_DOSE_ON_UNKNOWN
+	uint8_t edges;		// n
+	uint8_t flags;		// EVLOG_DOSE_*
+	uint16_t run_edges;
+	uint32_t run_ms;
+	uint32_t t_us;		// STM32 command time
+	uint32_t last_edge_us;	// after the command
+};
+
+void evlog_init(void);
+uint16_t evlog_esp_boot(void);
+// Index of the newest stored STM32 entry; false if none is stored
+bool evlog_last_stm32(uint16_t *idx);
+
+void evlog_esp(uint8_t code, uint32_t a, uint32_t b);
+void evlog_stm32(const struct link_log_entry *e, uint16_t idx);
+void evlog_dose(const struct evlog_dose *d);
+
+// Calls fn for the newest n records, oldest first
+void evlog_each_latest(unsigned n, void (*fn)(const struct evlog_rec *r, void *arg), void *arg);
+size_t evlog_format(const struct evlog_rec *r, char *buf, size_t len);
+uint32_t evlog_dropped(void);
