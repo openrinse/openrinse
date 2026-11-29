@@ -32,6 +32,7 @@
 #include "stm32.h"
 #include "stm32_update.h"
 #include "ui.h"
+#include "ui/sound.h"
 #include "wallclock.h"
 
 static const char *TAG = "ui";
@@ -40,9 +41,6 @@ static const char *TAG = "ui";
 #define LCD_V_RES		240
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)
 
-#define TONE_DUTY		200
-#define KEY_HZ			4200
-#define KEY_MS			14
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define TOUCH_DEBOUNCE_SAMPLES	5	// 50 ms; isolated low samples were seen without a touch
 #define TOUCH_COOLDOWN_MS	2000	// opening the door touches the handle electrode repeatedly
@@ -116,12 +114,6 @@ static volatile unsigned touch_events;
 static volatile uint32_t user_inputs;
 static volatile uint32_t fade_req;	// seq << 24 | duty << 12 | ms; applied by the input task
 
-struct tone {
-	int hz;
-	int ms;
-};
-
-static QueueHandle_t tone_q;
 static QueueHandle_t key_q;
 static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
@@ -379,7 +371,7 @@ static bool touch_active(uint32_t smooth)
 static void key_event(uint8_t key)
 {
 	xQueueSend(key_q, &key, 0);
-	ui_beep(KEY_HZ, KEY_MS);
+	sound_key_click();
 }
 
 // No beep and no command when the door release would not act: door open, or a cycle running.
@@ -445,55 +437,6 @@ static void input_task(void *arg)
 		leds_step();
 		vTaskDelay(pdMS_TO_TICKS(INPUT_PERIOD_MS));
 	}
-}
-
-// ---- tone ----
-
-static void tone_init(void)
-{
-	ledc_timer_config_t t = {
-		.speed_mode = LEDC_HIGH_SPEED_MODE,
-		.duty_resolution = LEDC_TIMER_10_BIT,
-		.timer_num = LEDC_TIMER_0,
-		.freq_hz = 2700,
-		.clk_cfg = LEDC_AUTO_CLK,
-	};
-	ledc_channel_config_t c = {
-		.gpio_num = PIN_TONE,
-		.speed_mode = LEDC_HIGH_SPEED_MODE,
-		.channel = LEDC_CHANNEL_0,
-		.timer_sel = LEDC_TIMER_0,
-		.duty = 0,
-	};
-
-	ESP_ERROR_CHECK(ledc_timer_config(&t));
-	ESP_ERROR_CHECK(ledc_channel_config(&c));
-}
-
-static void tone_task(void *arg)
-{
-	struct tone t;
-
-	for (;;) {
-		xQueueReceive(tone_q, &t, portMAX_DELAY);
-		gpio_set_level(PIN_AMP, 1);
-		ledc_set_freq(LEDC_HIGH_SPEED_MODE, LEDC_TIMER_0, t.hz);
-		ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, TONE_DUTY);
-		ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
-		vTaskDelay(pdMS_TO_TICKS(t.ms));
-		ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, 0);
-		ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
-		if (!uxQueueMessagesWaiting(tone_q))
-			gpio_set_level(PIN_AMP, 0);
-	}
-}
-
-void ui_beep(int hz, int ms)
-{
-	struct tone t = { hz, ms };
-
-	if (tone_q)
-		xQueueSend(tone_q, &t, 0);
 }
 
 // ---- texts ----
@@ -1551,6 +1494,11 @@ static void screen_build(void)
 	lv_timer_create(tick, TICK_MS, NULL);
 }
 
+void ui_beep(int hz, int ms)
+{
+	sound_beep(hz, ms);
+}
+
 void ui_start(void)
 {
 	lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
@@ -1559,10 +1507,8 @@ void ui_start(void)
 	gpio_set_direction(PIN_LCD_BL, GPIO_MODE_INPUT_OUTPUT);
 
 	key_q = xQueueCreate(8, sizeof(uint8_t));
-	tone_q = xQueueCreate(8, sizeof(struct tone));
-	tone_init();
+	sound_init();
 	leds_init();
-	xTaskCreatePinnedToCore(tone_task, "tone", 2048, NULL, PRIO_TONE, NULL, CORE_APP);
 
 	buttons_init();
 	touch_init();
@@ -1599,7 +1545,7 @@ void ui_start(void)
 
 	xTaskCreatePinnedToCore(input_task, "input", 3072, NULL, PRIO_INPUT, NULL, CORE_APP);
 	lights_on();
-	ui_beep(KEY_HZ, KEY_MS);
+	sound_key_click();
 }
 
 bool ui_running(void)

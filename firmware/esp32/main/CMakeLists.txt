@@ -2,7 +2,8 @@ set(STM32_DIR ${CMAKE_CURRENT_LIST_DIR}/../../stm32)
 set(OPENRINSE_STM32_IMAGE "${STM32_DIR}/build/openrinse.bin" CACHE FILEPATH "STM32 image embedded in the application")
 set(STM32_IMAGE_COPY ${CMAKE_BINARY_DIR}/stm32_image.bin)
 
-set(srcs "main.c" "cart.c" "config.c" "cycles.c" "evlog.c" "link_master.c" "net.c" "stm32.c" "stm32_update.c" "ui.c" "wallclock.c")
+set(srcs "main.c" "cart.c" "config.c" "cycles.c" "evlog.c" "link_master.c" "net.c" "stm32.c" "stm32_update.c" "ui.c"
+	 "ui/sound.c" "wallclock.c")
 if(CONFIG_OPENRINSE_DEVTOOLS)
 	list(APPEND srcs "devtools.c")
 endif()
