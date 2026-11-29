@@ -297,6 +297,29 @@ bool devtools_cmd(int argc, char **argv, void (*out)(const char *fmt, ...))
 		out("%s %s\n", res == LINK_RES_OK ? "OK" : "ERR", linkm_result_str(res));
 		return true;
 	}
+	if (argc >= 2 && !strcmp(argv[0], "service")) {
+		static const char *const names[LINK_OUT_COUNT] = {
+			[LINK_OUT_WASH_PUMP] = "wash", [LINK_OUT_DRAIN_PUMP] = "drain", [LINK_OUT_FILL_PUMP] = "fill",
+			[LINK_OUT_INLET_VALVE] = "valve", [LINK_OUT_DOSE_DETERGENT] = "det",
+			[LINK_OUT_DOSE_RINSE] = "rinse", [LINK_OUT_DOOR_RELEASE] = "door",
+		};
+		struct link_service sv = { .output = LINK_OUT_NONE };
+		uint8_t p[8];
+		int res;
+
+		for (int i = 0; i < LINK_OUT_COUNT; i++)
+			if (names[i] && !strcmp(argv[1], names[i]))
+				sv.output = i;
+		if (sv.output != LINK_OUT_NONE) {
+			sv.ms = argc >= 3 ? strtoul(argv[2], NULL, 10) : 0;
+		} else if (strcmp(argv[1], "stop")) {
+			out("ERR usage: service wash|drain|fill|valve|det|rinse|door <ms> | service stop\n");
+			return true;
+		}
+		res = linkm_command(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p), 500);
+		out("%s %s\n", res == LINK_RES_OK ? "OK" : "ERR", linkm_result_str(res));
+		return true;
+	}
 	if (argc >= 2 && !strcmp(argv[0], "stm32") && !strcmp(argv[1], "run")) {
 		if (stm32_update_busy()) {
 			out("ERR STM32 update running\n");
