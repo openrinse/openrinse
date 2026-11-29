@@ -117,6 +117,29 @@ static void print_command(void)
 		    linkm_result_str(d.link_res), (unsigned long)d.ticket, cmd_busy());
 }
 
+// Unused stack in bytes; tasks not running are left out
+static void print_stacks(void)
+{
+	static const char *const names[] = {
+		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "ctrl", "httpd",
+#ifdef CONFIG_OPENRINSE_DEVTOOLS
+		"dbg_rx", "dbg_port",
+#endif
+		"tiT", "wifi", "sys_evt", "esp_timer",
+	};
+	char buf[240];
+	size_t n = snprintf(buf, sizeof(buf), "stack");
+
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]) && n < sizeof(buf); i++) {
+		TaskHandle_t t = xTaskGetHandle(names[i]);
+
+		if (t)
+			n += snprintf(buf + n, sizeof(buf) - n, " %s=%u", names[i],
+				      (unsigned)uxTaskGetStackHighWaterMark(t));
+	}
+	out("%s\n", buf);
+}
+
 static void print_status(void)
 {
 	struct app_state a;
@@ -149,6 +172,7 @@ static void print_status(void)
 		    st->inputs, st->outputs, st->fault, st->flags, st->log_head);
 	print_menu();
 	print_command();
+	print_stacks();
 	if (s->cmd_count)
 		out("last command type=0x%02x result=%s\n", s->cmd_type, linkm_result_str(s->cmd_result));
 	out("stm32 update state=%u step=%s percent=%u error=%s\n", u->state, stm32_update_step_str(u->step),
