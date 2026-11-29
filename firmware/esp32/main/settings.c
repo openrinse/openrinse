@@ -30,6 +30,7 @@ static const struct setting_def defs[SET_COUNT] = {
 		.name = "fill", .nvs_key = "fill", .type = SETTING_ENUM,
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_FILL,
 		.def = LINK_FILL_NV, .max = LINK_FILL_YV, .names = { "nv", "yv" },
+		.labels = { S_FILL_MANUAL, S_FILL_SUPPLY },
 		.label = S_SET_FILL, .hint = S_SET_FILL_HINT,
 	},
 	[SET_REMOTE_START] = {

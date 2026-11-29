@@ -36,7 +36,7 @@ enum cmd_type {
 	CMD_DOOR_RELEASE,		// 600 ms pulse (stock)
 	CMD_DRAIN,			// built-in drain recipe, offered after an interrupted cycle
 	CMD_CART_READ,
-	CMD_CART_REFILL,
+	CMD_CART_REWIND,
 	CMD_LED,
 	CMD_STM32_UPDATE,		// embedded image
 	CMD_REBOOT,			// ESP restart
@@ -80,7 +80,7 @@ struct cmd_done {
 	uint8_t cart_res;		// enum cart_res
 	uint8_t upd_err;		// enum stm32_upd_err
 	struct cart_start start;	// CMD_START
-	struct cart_info ci;		// CMD_CART_READ, CMD_CART_REFILL
+	struct cart_info ci;		// CMD_CART_READ, CMD_CART_REWIND
 };
 
 void cmd_init(void);

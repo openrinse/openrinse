@@ -358,10 +358,10 @@ static void cmd_cart(const char *arg)
 	struct cmd_done d;
 	int res;
 
-	if (arg && !strcmp(arg, "refill")) {
-		rq.type = CMD_CART_REFILL;
+	if (arg && (!strcmp(arg, "rewind") || !strcmp(arg, "refill"))) {
+		rq.type = CMD_CART_REWIND;
 	} else if (arg) {
-		out("ERR usage: cart [refill]\n");
+		out("ERR usage: cart [rewind]\n");
 		return;
 	}
 	res = cmd_run(&rq, CMD_SRC_CONTROL, CMD_WAIT_MS, &d);
@@ -602,7 +602,7 @@ static void cmd_reboot(void)
 static void print_help(void)
 {
 	out("auth <password> (first line once a password is set) | passwd <password>|off | ");
-	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | ");
+	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart rewind | ");
 	out("stm32 info | stm32 update | update [check|install] | confirm | wifi [setup] | mqtt | ");
 	config_usage("", "");
 	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | reboot\n");

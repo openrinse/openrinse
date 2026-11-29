@@ -1,9 +1,9 @@
-// Cassette: type and count, refill with confirmation
+// Cassette: type and count, rewind with confirmation
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
 
-enum item { CAS_REFILL, CAS_BACK, CAS_ITEMS };
+enum item { CAS_REWIND, CAS_BACK, CAS_ITEMS };
 
 static uint8_t sel;
 static bool confirm;
@@ -12,12 +12,12 @@ static bool reading(void)
 {
 	uint8_t t = ui_cmd_pending();
 
-	return t == CMD_CART_READ || t == CMD_CART_REFILL;
+	return t == CMD_CART_READ || t == CMD_CART_REWIND;
 }
 
 static void enter(void)
 {
-	sel = CAS_REFILL;
+	sel = CAS_REWIND;
 	confirm = false;
 	ui_cmd_type(CMD_CART_READ);
 }
@@ -27,7 +27,7 @@ static void key(uint8_t key, const struct app_state *s)
 	if (confirm) {
 		confirm = false;
 		if (key == KEY_OK)
-			ui_cmd_type(CMD_CART_REFILL);
+			ui_cmd_type(CMD_CART_REWIND);
 		return;
 	}
 	if (key != KEY_OK)
@@ -63,7 +63,7 @@ static void render(const struct app_state *s)
 		lay_text(LINE_DETAIL, str(S_CART_REWIND_CONFIRM), ci->full);
 		lay_str(LINE_HINT, S_HINT_CANCEL_CONFIRM);
 	} else {
-		lay_str(LINE_DETAIL, sel == CAS_REFILL ? S_CART_SEL_REWIND : S_CART_SEL_BACK);
+		lay_str(LINE_DETAIL, sel == CAS_REWIND ? S_CART_SEL_REWIND : S_CART_SEL_BACK);
 		lay_str(LINE_HINT, S_HINT_SELECT_CONFIRM);
 	}
 }

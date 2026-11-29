@@ -292,7 +292,7 @@ static const char *const esp_names[] = {
 	[EV_CART_USE]		= "CART_USE",
 	[EV_CART_RESTORE]	= "CART_RESTORE",
 	[EV_CART_NO_DOSE]	= "CART_NO_DOSE",
-	[EV_CART_REFILL]	= "CART_REFILL",
+	[EV_CART_REWIND]	= "CART_REWIND",
 	[EV_CART_PRIME]		= "CART_PRIME",
 	[EV_CART_PURGE]		= "CART_PURGE",
 };

@@ -124,7 +124,7 @@ static void track(const struct app_state *s)
 // Refused while a device command is pending: no double start, no cassette access during a start
 static bool exclusive(uint8_t type)
 {
-	return type == CMD_START || type == CMD_CART_READ || type == CMD_CART_REFILL;
+	return type == CMD_START || type == CMD_CART_READ || type == CMD_CART_REWIND;
 }
 
 uint8_t ui_cmd_pending(void)
@@ -220,12 +220,12 @@ static void cmd_result(void)
 		start_result(&done);
 		break;
 	case CMD_CART_READ:
-	case CMD_CART_REFILL:
+	case CMD_CART_REWIND:
 		if (done.res == CMD_ERR_CART)
 			lay_msg("%s", cart_res_str(done.cart_res));
 		else if (done.res != CMD_OK)
 			refused(&done);
-		else if (done.type == CMD_CART_REFILL)
+		else if (done.type == CMD_CART_REWIND)
 			lay_msg("%s", str(S_CART_RESET));
 		break;
 	case CMD_AUTH_RESET:

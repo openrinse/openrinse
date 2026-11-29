@@ -184,7 +184,7 @@ static bool idle(void)
 	return s.up && s.status_valid && s.st.state == LINK_ST_IDLE;
 }
 
-enum cart_res cart_refill(struct cart_info *ci, uint8_t src)
+enum cart_res cart_rewind(struct cart_info *ci, uint8_t src)
 {
 	enum cart_res res;
 	uint8_t full;
@@ -207,8 +207,8 @@ enum cart_res cart_refill(struct cart_info *ci, uint8_t src)
 		return res;
 	if (!ci->present || ci->count != full)
 		return CART_ERR_VERIFY;
-	evlog_esp(EV_CART_REFILL, full, src);
-	ESP_LOGI(TAG, "refilled %s to %u", ci->name, full);
+	evlog_esp(EV_CART_REWIND, full, src);
+	ESP_LOGI(TAG, "rewound %s to %u", ci->name, full);
 	return CART_OK;
 }
 

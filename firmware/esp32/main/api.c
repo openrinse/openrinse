@@ -322,9 +322,9 @@ static esp_err_t cassette_get(httpd_req_t *req)
 	return send_json(req, j, NULL);
 }
 
-static esp_err_t refill_post(httpd_req_t *req)
+static esp_err_t rewind_post(httpd_req_t *req)
 {
-	struct cmd_req rq = { .type = CMD_CART_REFILL };
+	struct cmd_req rq = { .type = CMD_CART_REWIND };
 	struct cmd_done d;
 	cJSON *j;
 	int res;
@@ -362,6 +362,16 @@ static void add_cycle_names(cJSON *o)
 	}
 }
 
+static void add_enum_names(cJSON *o, const struct setting_def *d)
+{
+	cJSON *labels;
+
+	cJSON_AddItemToObject(o, "names", cJSON_CreateStringArray(d->names, d->max + 1));
+	labels = cJSON_AddArrayToObject(o, "labels");
+	for (unsigned i = 0; i <= d->max; i++)
+		cJSON_AddItemToArray(labels, cJSON_CreateString(d->labels[i] != S_NONE ? str(d->labels[i]) : d->names[i]));
+}
+
 static cJSON *setting_json(enum setting_id id)
 {
 	const struct setting_def *d = settings_def(id);
@@ -375,7 +385,7 @@ static cJSON *setting_json(enum setting_id id)
 	cJSON_AddStringToObject(o, "label", str(d->label));
 	cJSON_AddStringToObject(o, "hint", d->hint != S_NONE ? str(d->hint) : "");
 	if (d->type == SETTING_ENUM) {
-		cJSON_AddItemToObject(o, "names", cJSON_CreateStringArray(d->names, d->max + 1));
+		add_enum_names(o, d);
 	} else if (d->type != SETTING_BOOL) {
 		cJSON_AddNumberToObject(o, "min", d->min);
 		cJSON_AddNumberToObject(o, "max", d->max);
@@ -519,6 +529,6 @@ void api_register(void)
 	web_register("/api/log", HTTP_GET, log_get, true);
 	web_register("/api/password", HTTP_POST, password_post, true);
 	web_register("/api/cassette", HTTP_GET, cassette_get, true);
-	web_register("/api/cassette/refill", HTTP_POST, refill_post, true);
+	web_register("/api/cassette/rewind", HTTP_POST, rewind_post, true);
 	debug_register();
 }

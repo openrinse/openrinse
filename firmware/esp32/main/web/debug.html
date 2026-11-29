@@ -21,18 +21,22 @@ button.s{background:#b33;color:#fff}
 button:disabled{opacity:.45;cursor:default}
 #msg{white-space:pre-line}#msg:not(:empty){background:#fff3d6;border:1px solid #e0c070;border-radius:4px;padding:.5em}
 a{color:#666}
+canvas{width:100%;max-width:640px;image-rendering:pixelated;background:#000;display:block;margin-bottom:.2em}
+label.c{display:inline-block;margin-left:.5em}
 </style></head><body>
-<p class="warn">Direct hardware control. Outputs run without a cycle's safety context beyond the power board limits. For development and troubleshooting.</p>
+<p class="warn">Direct hardware control for development. Only the power board limits apply.</p>
 <h1>openrinse debug <a href="/">back</a></h1>
 <div class="card"><dl id="d"><dt>Data</dt><dd>-</dd></dl></div>
+<h2>Screen</h2>
+<div class="card"><canvas id="cv" width="320" height="240"></canvas>
+<button class="k" data-k="prev">&lt;</button><button class="k" data-k="ok">▶</button><button class="k" data-k="next">&gt;</button><br>
+<button id="sg" class="k">Grab</button><button id="sd" class="k" disabled>Download PNG</button><label class="c"><input type="checkbox" id="sb"> Bezel</label></div>
 <h2>Output test</h2>
-<div class="card"><p id="gate"></p>
+<div class="card">
 <label>Duration <input type="number" id="ms" min="1" max="5000" value="1000"> ms</label>
 <div id="outs"></div><button id="stop" class="s">Stop all</button>
-<p><small>The power board refuses outputs unless idle with the door closed, limits the duration to 5000 ms and does not offer the heater.</small></p></div>
-<h2>Keys</h2>
-<div class="card"><button class="k" data-k="prev">&lt;</button><button class="k" data-k="ok">▶</button><button class="k" data-k="next">&gt;</button>
-<small>Same as the front buttons: OK on the main menu starts a cycle.</small></div>
+<p><small>Idle and door closed only, max. 5000 ms, no heater.</small></p></div>
+<p id="gate"></p>
 <p id="msg"></p>
 <script>
 const $=i=>document.getElementById(i);
@@ -40,7 +44,7 @@ const ST=['idle','prefill','running','paused','cancelling'];
 const IN=['door_open','tank_full','pb6','pb7','uv_low'];
 const OUT=['heater','wash','drain','fill','valve','det','rinse','door'];
 const FL=['interrupted','heater_lock','ntc_valid','fill_yv','no_dose','link_lost'];
-let RS=false;
+let RS=false,frame=null;
 function el(t,a,...c){const e=document.createElement(t);Object.assign(e,a||{});e.append(...c);return e}
 function bits(v,names){return el('span',{},'0x'+v.toString(16)+' ',...names.map((n,i)=>el('span',{className:v>>i&1?'on':'off'},n)))}
 function post(p,b){
@@ -69,13 +73,32 @@ function show(j){
   ['Stack free',obj(e.stacks)]);
  $('d').replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));
  RS=j.remote_start;
- $('gate').textContent=RS?'Remote start is on: output test and keys enabled.':'Remote start is off: output test and keys are refused (403); Stop works.';
- document.querySelectorAll('button:not(#stop)').forEach(b=>b.disabled=!RS);
+ $('gate').textContent=RS?'':'Keys and output test need remote start.';
+ document.querySelectorAll('#outs button,[data-k]').forEach(b=>b.disabled=!RS);
 }
 function poll(){fetch('/api/debug').then(r=>r.json()).then(show).catch(()=>$('d').textContent='no connection').finally(()=>setTimeout(poll,1000))}
 OUT.slice(1).forEach(n=>$('outs').append(el('button',{textContent:n,onclick:()=>{
  const ms=+$('ms').value;if(confirm('Switch '+n+' on for '+ms+' ms?'))post('service',{output:n,ms:ms})}})));
 $('stop').onclick=()=>post('service',{output:'stop'});
-document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>post('key',{key:b.dataset.k}));
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>post('key',{key:b.dataset.k}).then(()=>frame&&setTimeout(grab,300)));
+const W=320,H=240,BZ=[5,5,5,3];
+function draw(){
+ if(!frame)return;
+ const cx=$('cv').getContext('2d'),img=cx.createImageData(W,H),p=img.data,v=new DataView(frame),bz=$('sb').checked;
+ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+  const c=v.getUint16(i*2,true),k=bz&&(x<BZ[0]||x>=W-BZ[1]||y<BZ[2]||y>=H-BZ[3])?4:1,o=i*4;
+  p[o]=((c>>11)*527+23>>6)/k;p[o+1]=((c>>5&63)*259+33>>6)/k;p[o+2]=((c&31)*527+23>>6)/k;p[o+3]=255;
+ }
+ cx.putImageData(img,0,0);
+}
+function grab(){
+ $('sg').disabled=true;
+ fetch('/api/frame').then(r=>r.ok?r.arrayBuffer():r.json().then(j=>{throw j.error},()=>{throw 'HTTP '+r.status}))
+ .then(b=>{if(b.byteLength!=W*H*2)throw 'short frame: '+b.byteLength+' B';frame=b;draw();$('sd').disabled=false})
+ .catch(e=>$('msg').textContent='frame: '+e).finally(()=>$('sg').disabled=false);
+}
+$('sg').onclick=grab;
+$('sb').onchange=draw;
+$('sd').onclick=()=>$('cv').toBlob(b=>{const a=el('a',{href:URL.createObjectURL(b),download:'openrinse-'+new Date().toISOString().slice(0,19).replace(/:/g,'')+'.png'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
 poll();
 </script></body></html>

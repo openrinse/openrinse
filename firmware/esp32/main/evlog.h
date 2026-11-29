@@ -37,7 +37,7 @@ enum evlog_esp {
 	EV_CART_USE,		// cassette counter decremented at cycle start; a: count after, b: count before
 	EV_CART_RESTORE,	// start refused after the decrement, counter written back; a: count, b: write result
 	EV_CART_NO_DOSE,	// cycle started without dosing; a: 0 cassette empty, 1 no cassette
-	EV_CART_REFILL,		// a: count, b: enum cmd_src
+	EV_CART_REWIND,		// a: count, b: enum cmd_src
 	EV_CART_PRIME,		// new cassette, prime requested; a: count before the cycle
 	EV_CART_PURGE,		// last cassette cycle, purge requested; a: count before the cycle
 	EV_STM32_INCOMPATIBLE,	// a: STM32 protocol, b: expected protocol

@@ -147,8 +147,8 @@ static void execute(const struct item *it, struct cmd_done *d)
 	case CMD_CART_READ:
 		cart_op(d, cart_read(&d->ci));
 		break;
-	case CMD_CART_REFILL:
-		cart_op(d, cart_refill(&d->ci, it->src));
+	case CMD_CART_REWIND:
+		cart_op(d, cart_rewind(&d->ci, it->src));
 		break;
 	case CMD_LED:
 		link_cmd(d, LINK_LED, p, link_enc_led_ext(&rq->led, p));
@@ -320,7 +320,7 @@ const char *cmd_type_str(int type)
 		[CMD_DOOR_RELEASE]	= "door_release",
 		[CMD_DRAIN]		= "drain",
 		[CMD_CART_READ]		= "cart_read",
-		[CMD_CART_REFILL]	= "cart_refill",
+		[CMD_CART_REWIND]	= "cart_rewind",
 		[CMD_LED]		= "led",
 		[CMD_STM32_UPDATE]	= "stm32_update",
 		[CMD_REBOOT]		= "reboot",

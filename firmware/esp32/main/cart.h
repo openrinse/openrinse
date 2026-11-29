@@ -1,4 +1,4 @@
-// Detergent cassette: EEPROM decoding, counter, refill. Layout: docs/hardware.md
+// Detergent cassette: EEPROM decoding, counter, rewind. Layout: docs/hardware.md
 #pragma once
 
 #include <stdbool.h>
@@ -23,7 +23,7 @@ struct cart_info {
 	char name[CART_NAME_MAX + 1];
 	uint8_t block[CART_BLOCK_LEN];
 	uint8_t count;
-	uint8_t full;		// 0: type unknown, no refill
+	uint8_t full;		// 0: type unknown, no rewind
 	bool dose_empty;	// doses at count 0 (maintenance cassette, as stock)
 };
 
@@ -57,8 +57,8 @@ struct cart_start {
 
 // Blocking; commands task only
 enum cart_res cart_read(struct cart_info *ci);
-// src: logged with EV_CART_REFILL (enum cmd_src)
-enum cart_res cart_refill(struct cart_info *ci, uint8_t src);
+// src: logged with EV_CART_REWIND (enum cmd_src)
+enum cart_res cart_rewind(struct cart_info *ci, uint8_t src);
 // Uploads a custom recipe, reads and decrements the counter of a dosing cycle, then sends START with the dosing,
 // prime and purge flags. dose_absent: dosing without cassette. CART_OK: START sent, result in out->link_res
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_absent, struct cart_start *out);

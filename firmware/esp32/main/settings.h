@@ -72,6 +72,7 @@ struct setting_def {
 	uint32_t min, max;		// numeric range; SETTING_STRING: length range
 	const char *def_str;		// SETTING_STRING default
 	const char *names[SETTING_ENUM_MAX];	// SETTING_ENUM value names (text form)
+	enum str_id labels[SETTING_ENUM_MAX];	// SETTING_ENUM web UI value labels; S_NONE: name
 	enum str_id label;		// device and web UI label
 	enum str_id hint;		// web UI hint, S_NONE: none
 };
