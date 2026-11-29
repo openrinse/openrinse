@@ -161,6 +161,11 @@ void input_start(void)
 	xTaskCreatePinnedToCore(input_task, "input", 3072, NULL, PRIO_INPUT, NULL, CORE_APP);
 }
 
+void input_inject(uint8_t key)
+{
+	key_event(key);
+}
+
 bool input_key(uint8_t *key)
 {
 	return xQueueReceive(key_q, key, 0) == pdTRUE;

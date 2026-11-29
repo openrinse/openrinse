@@ -25,6 +25,7 @@
 #include "stm32.h"
 #include "stm32_update.h"
 #include "ui/display.h"
+#include "ui/input.h"
 
 #define PRIO_DBG		(PRIO_NET + 1)
 #define STM32_IMAGE_MAX		65536
@@ -272,6 +273,13 @@ bool devtools_cmd(int argc, char **argv, void (*out)(const char *fmt, ...))
 		out("%s\n", esp_ota_mark_app_valid_cancel_rollback() == ESP_OK ? "OK ota valid" : "ERR ota valid");
 		return true;
 	}
+	if (argc >= 3 && !strcmp(argv[0], "cart") && !strcmp(argv[1], "count")) {
+		uint8_t v = strtoul(argv[2], NULL, 10) ^ CART_COUNT_XOR;
+		int res = linkm_cart_write(CART_ADDR_BLOCK, &v, 1, 1000);
+
+		out("%s %s\n", res == LINK_RES_OK ? "OK" : "ERR", linkm_result_str(res));
+		return true;
+	}
 	if (argc >= 3 && !strcmp(argv[0], "cart") && !strcmp(argv[1], "force")) {
 		static const char *const names[] = { "none", "prime", "purge", "both" };
 		static const uint8_t flags[] = { 0, LINK_START_PRIME, LINK_START_PURGE,
@@ -296,6 +304,19 @@ bool devtools_cmd(int argc, char **argv, void (*out)(const char *fmt, ...))
 		int res = linkm_command(LINK_DEBUG, &op, 1, 500);
 
 		out("%s %s\n", res == LINK_RES_OK ? "OK" : "ERR", linkm_result_str(res));
+		return true;
+	}
+	if (argc >= 2 && !strcmp(argv[0], "key")) {
+		static const char *const names[] = { [KEY_PREV] = "prev", [KEY_NEXT] = "next", [KEY_OK] = "ok" };
+
+		for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
+			if (!strcmp(argv[1], names[k])) {
+				input_inject(k);
+				out("OK key %s\n", names[k]);
+				return true;
+			}
+		}
+		out("ERR usage: key prev|next|ok\n");
 		return true;
 	}
 	if (argc >= 2 && !strcmp(argv[0], "service")) {

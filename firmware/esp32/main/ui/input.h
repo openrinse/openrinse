@@ -10,6 +10,8 @@ enum key { KEY_PREV, KEY_NEXT, KEY_OK, KEY_TOUCH };
 void input_init(void);
 // Starts the input task: keys, panel reset check, light fades
 void input_start(void);
+// Development: queues a key as if pressed; any task
+void input_inject(uint8_t key);
 // LVGL task: next key, false if none
 bool input_key(uint8_t *key);
 // Counts button presses and touches, including touches that produce no key
