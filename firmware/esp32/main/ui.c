@@ -62,11 +62,12 @@ static const char *TAG = "ui";
 #define FADE_OUT_MS		3000
 #define FADE_IN_MS		500
 #define BL_PWM			1	// 0: backlight on/off only, off at the end of the fade-out
-// The bezel covers the left panel edge more than the right (owner photo, rev 2.4)
-#define PAD_LEFT		18
-#define PAD_RIGHT		10
-#define PAD_TOP			8
-#define PAD_BOTTOM		10
+// Visible area behind the front bezel (test pattern photo, rev 2.4): about 5 px hidden left, right and top, 3 px
+// at the bottom. Padding keeps about 7..10 px visible margin.
+#define PAD_LEFT		15
+#define PAD_RIGHT		12
+#define PAD_TOP			12
+#define PAD_BOTTOM		12
 #define TANK_W			14
 #define TANK_H			20
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
