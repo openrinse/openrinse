@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "sdkconfig.h"
+
 #include "config.h"
 #include "cycles.h"
 #include "link_msg.h"
@@ -73,6 +75,10 @@ enum cart_res cart_read(struct cart_info *ci);
 enum cart_res cart_refill(struct cart_info *ci, enum config_src src);
 // Uploads a custom recipe, reads and decrements the counter of a dosing cycle, then sends START with the dosing,
 // prime and purge flags. CART_OK: START sent, result in out->link_res
+#ifdef CONFIG_OPENRINSE_DEVTOOLS
+// Adds LINK_START_PRIME/PURGE to the next start of a dosing cycle (machine tests)
+void cart_force_flags(uint8_t flags);
+#endif
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, struct cart_start *out);
 
 // Asynchronous, for the UI; false while a request is pending. sel and fill for CART_OP_START only

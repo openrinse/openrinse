@@ -17,6 +17,7 @@
 #include "psa/crypto.h"
 
 #include "board.h"
+#include "cart.h"
 #include "devtools.h"
 #include "evlog.h"
 #include "link_image.h"
@@ -267,6 +268,21 @@ bool devtools_cmd(int argc, char **argv, void (*out)(const char *fmt, ...))
 	// boards without an STM32 never reach the automatic validity condition (link up)
 	if (argc >= 2 && !strcmp(argv[0], "ota") && !strcmp(argv[1], "valid")) {
 		out("%s\n", esp_ota_mark_app_valid_cancel_rollback() == ESP_OK ? "OK ota valid" : "ERR ota valid");
+		return true;
+	}
+	if (argc >= 3 && !strcmp(argv[0], "cart") && !strcmp(argv[1], "force")) {
+		static const char *const names[] = { "none", "prime", "purge", "both" };
+		static const uint8_t flags[] = { 0, LINK_START_PRIME, LINK_START_PURGE,
+						 LINK_START_PRIME | LINK_START_PURGE };
+
+		for (unsigned i = 0; i < 4; i++) {
+			if (!strcmp(argv[2], names[i])) {
+				cart_force_flags(flags[i]);
+				out("OK next dosing start adds %s\n", names[i]);
+				return true;
+			}
+		}
+		out("ERR usage: cart force prime|purge|both|none\n");
 		return true;
 	}
 	if (!strcmp(argv[0], "dbg")) {

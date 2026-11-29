@@ -186,6 +186,15 @@ static uint8_t cassette_flags(const struct cart_info *ci)
 	return f;
 }
 
+#ifdef CONFIG_OPENRINSE_DEVTOOLS
+static volatile uint8_t force_flags;
+
+void cart_force_flags(uint8_t flags)
+{
+	force_flags = flags;
+}
+#endif
+
 static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, struct cart_start *out)
 {
 	const struct cycle_def *def = cycle_get(sel->id);
@@ -234,6 +243,11 @@ static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, str
 		}
 		if (!out->dosing)
 			out->flags = LINK_START_NO_DOSE;
+#ifdef CONFIG_OPENRINSE_DEVTOOLS
+		if (out->dosing)
+			out->flags |= force_flags;
+		force_flags = 0;
+#endif
 	}
 	ls.flags = out->flags;
 	out->link_res = linkm_command(LINK_START, p, link_enc_start(&ls, p), START_TIMEOUT_MS);
