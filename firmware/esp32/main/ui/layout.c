@@ -20,7 +20,7 @@
 #define PAD_RIGHT		12
 #define PAD_TOP			12
 #define PAD_BOTTOM		12
-#define TANK_W			14
+#define TANK_W			18
 #define TANK_H			22	// same height as the cassette
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
 #define DROP_W			6
