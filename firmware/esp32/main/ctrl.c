@@ -108,6 +108,31 @@ static void print_time(void)
 		out("time valid=0 wifi=%d ip=%s\n", wifi_up(), ip);
 }
 
+static void print_wifi(void)
+{
+	static const char *const states[] = { "no_ssid", "connecting", "connected" };
+	struct wifi_info wi;
+	char ip[16];
+
+	wifi_info(&wi);
+	wifi_ip(ip, sizeof(ip));
+	out("wifi state=%s mode=%s ssid=%s rssi=%d ip=%s host=%s failures=%u ap_clients=%u\n",
+	    wi.state < sizeof(states) / sizeof(states[0]) ? states[wi.state] : "?", wi.portal ? "portal" : "station",
+	    wi.ssid[0] ? wi.ssid : "-", wi.rssi, ip, wifi_hostname(), wi.failures, wi.ap_clients);
+}
+
+static void cmd_wifi(const char *arg)
+{
+	if (!arg) {
+		print_wifi();
+	} else if (!strcmp(arg, "setup")) {
+		wifi_portal_request();
+		out("OK setup access point %s, " WIFI_SETUP_URL "\n", wifi_hostname());
+	} else {
+		out("ERR usage: wifi [setup]\n");
+	}
+}
+
 static void print_command(void)
 {
 	static const char *const srcs[] = { "device", "control", "web", "mqtt" };
@@ -130,19 +155,17 @@ static void print_stacks(void)
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 		"dbg_rx", "dbg_port",
 #endif
-		"tiT", "wifi", "sys_evt", "esp_timer",
+		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer",
 	};
-	char buf[240];
-	size_t n = snprintf(buf, sizeof(buf), "stack");
 
-	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]) && n < sizeof(buf); i++) {
+	out("stack");
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
 		TaskHandle_t t = xTaskGetHandle(names[i]);
 
 		if (t)
-			n += snprintf(buf + n, sizeof(buf) - n, " %s=%u", names[i],
-				      (unsigned)uxTaskGetStackHighWaterMark(t));
+			out(" %s=%u", names[i], (unsigned)uxTaskGetStackHighWaterMark(t));
 	}
-	out("%s\n", buf);
+	out("\n");
 }
 
 static void print_status(void)
@@ -163,6 +186,7 @@ static void print_status(void)
 	    sys_safe_mode(), sys_ota_state(), esp_ota_get_running_partition()->label, ui_running(),
 	    ui_standby_state(), (unsigned long)evlog_dropped());
 	print_time();
+	print_wifi();
 	out("esp reset reasons, newest first: %u %u %u %u %u %u %u %u\n", hist[0], hist[1], hist[2], hist[3],
 	    hist[4], hist[5], hist[6], hist[7]);
 	out("link up=%d incompatible=%d suspended=%d down_ms=%lu requests=%lu retries=%lu no_reply=%lu rx_errors=%lu losses=%lu "
@@ -512,7 +536,7 @@ static void print_help(void)
 {
 	out("auth <password> (first line once a password is set) | passwd <password> | ");
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | ");
-	out("stm32 info | stm32 update | ");
+	out("stm32 info | stm32 update | wifi [setup] | ");
 	config_usage("", "");
 	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | reboot\n");
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
@@ -559,6 +583,8 @@ static void cmd(char *line)
 		cmd_stm32(argv[1]);
 	} else if (!strcmp(argv[0], "cart")) {
 		cmd_cart(argv[1]);
+	} else if (!strcmp(argv[0], "wifi")) {
+		cmd_wifi(argv[1]);
 	} else if (!strcmp(argv[0], "config")) {
 		cmd_config(argv);
 	} else if (!strcmp(argv[0], "ui")) {
