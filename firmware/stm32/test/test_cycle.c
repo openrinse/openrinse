@@ -195,9 +195,46 @@ TEST(nv_water_alert)
 	CHECK_EQ(status_now().pause_reason, LINK_PAUSE_WATER);
 
 	sim.tank_l = 18.0;
+	CHECK(run_until_phase(0, 0, 2000));
+	CHECK_EQ(log_count(LINK_EV_RESUME), 2);
+}
+
+// Nothing has run before the first phase: cancel ends at once without the cancel drain
+TEST(cancel_before_first_phase)
+{
+	uint16_t a;
+
+	power_on();
+	sim.tank_l = 2.0;
 	run_ms(1000);
-	CHECK_EQ(link_cmd(LINK_RESUME, NULL, 0), LINK_RES_OK);
-	CHECK(run_until_phase(0, 0, 1000));
+	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	run_ms(100);
+	CHECK_EQ(status_now().pause_reason, LINK_PAUSE_WATER);
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	CHECK(is_idle());
+	run_ms(1000);
+	CHECK_EQ(sim.on_ms[LINK_OUT_DRAIN_PUMP], 0);
+	CHECK(log_last(LINK_EV_CYCLE_END, &a, NULL));
+	CHECK_EQ(a, LINK_END_CANCELLED);
+}
+
+// LINK_FL_DOSED: set by the first dosing pump request, kept after the end, cleared by START
+TEST(dosed_flag)
+{
+	power_on();
+	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK(run_until_phase(1, 1000, 60000));
+	CHECK_EQ(status_now().flags & LINK_FL_DOSED, 0);
+	CHECK(run_until_phase(2, 5000, 60000));
+	CHECK(status_now().flags & LINK_FL_DOSED);
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	CHECK(run_until(is_idle, 20000));
+	CHECK(status_now().flags & LINK_FL_DOSED);
+
+	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, LINK_START_NO_DOSE), LINK_RES_OK);
+	CHECK_EQ(status_now().flags & LINK_FL_DOSED, 0);
+	CHECK(run_until_phase(3, 0, 2000000));
+	CHECK_EQ(status_now().flags & LINK_FL_DOSED, 0);
 }
 
 // The float marks a full tank and drops during the first fill; NV fills do not check it

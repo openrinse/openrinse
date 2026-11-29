@@ -147,11 +147,13 @@ enum link_output {
 #define LINK_FL_FILL_YV		0x08
 #define LINK_FL_NO_DOSE		0x10
 #define LINK_FL_LINK_LOST	0x20	// link was lost since the previous STATUS
+#define LINK_FL_DOSED		0x40	// a dosing pump ran since the last START
 
 // Capabilities in INFO: optional features of the power board firmware and hardware
 #define LINK_CAP_LED_LEVEL	0x0001	// LED brightness and fades (LINK_LED_LEN payload)
 #define LINK_CAP_DOSE_SENSE	0x0002	// dosing pump feedback inputs PB6/PB7
 #define LINK_CAP_UPLOAD		0x0004	// RECIPE and LINK_RCP_UPLOADED
+#define LINK_CAP_DOSED		0x0008	// LINK_FL_DOSED
 
 #define LINK_TEMP_INVALID	INT16_MIN
 #define LINK_PHASE_NONE		0xff

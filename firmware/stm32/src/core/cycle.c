@@ -42,6 +42,8 @@ static struct {
 	uint32_t heat_off_ms;
 	bool heat_done;
 	bool valve_done;
+	bool ran;		// a phase was entered since START
+	bool dosed;		// a dosing pump was requested since START
 
 	uint32_t door_release_left;
 	uint32_t service_left;
@@ -68,6 +70,7 @@ static void finish(uint8_t reason)
 static void enter_phase(uint8_t i)
 {
 	c.state = LINK_ST_RUNNING;
+	c.ran = true;
 	c.phase = i;
 	c.phase_seq++;
 	c.phase_ms = 0;
@@ -106,6 +109,10 @@ static void start_cancel(uint8_t reason)
 	if (c.state == LINK_ST_CANCELLING) {
 		if (reason == LINK_END_ABORTED)
 			c.end_reason = reason;
+		return;
+	}
+	if (!c.ran) {
+		finish(reason);
 		return;
 	}
 	c.state = LINK_ST_CANCELLING;
@@ -249,6 +256,16 @@ static void prefill_poll(struct cycle_req *r)
 	}
 }
 
+// A water pause comes only from PREFILL: nothing has run, so a full tank continues without a resume request
+static void water_resume(void)
+{
+	if (c.pause_reason == LINK_PAUSE_WATER && sense.tank_full && !sense.door_open) {
+		c.state = c.resume_state;
+		c.pause_reason = LINK_PAUSE_NONE;
+		evlog_add(LINK_EV_RESUME, 0, 0);
+	}
+}
+
 static void running_poll(struct cycle_req *r, uint32_t dt)
 {
 	const struct phase *p = &c.ph[c.phase];
@@ -330,9 +347,14 @@ void cycle_poll(void)
 	case LINK_ST_CANCELLING:
 		cancel_poll(r, dt);
 		break;
+	case LINK_ST_PAUSED:
+		water_resume();
+		break;
 	default:
 		break;
 	}
+	if (r->outputs & (OUT(DOSE_DETERGENT) | OUT(DOSE_RINSE)))
+		c.dosed = true;
 	r->phase_timing = c.state == LINK_ST_RUNNING;
 	r->active = c.state == LINK_ST_PREFILL || c.state == LINK_ST_RUNNING || c.state == LINK_ST_CANCELLING;
 	if (r->active)
@@ -388,6 +410,8 @@ uint8_t cycle_start(const struct link_start *s)
 	c.door_release_left = 0;
 	c.phase = LINK_PHASE_NONE;
 	c.pause_reason = LINK_PAUSE_NONE;
+	c.ran = false;
+	c.dosed = false;
 	fault_clear();
 	safety_cycle_start();
 	evlog_set_cycle(true, c.recipe_id, 0);
@@ -537,4 +561,5 @@ void cycle_status(struct link_status *st)
 	st->remaining_s = (uint16_t)remaining;
 	st->flags |= c.fill == LINK_FILL_YV ? LINK_FL_FILL_YV : 0;
 	st->flags |= c.start_flags & LINK_START_NO_DOSE ? LINK_FL_NO_DOSE : 0;
+	st->flags |= c.dosed ? LINK_FL_DOSED : 0;
 }
