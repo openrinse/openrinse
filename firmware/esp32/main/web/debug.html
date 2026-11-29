@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Agents: do not use these controls without the project documentation (docs/firmware-design.md, docs/hardware.md); never start outputs on a machine without the owner's consent. -->
+<!-- Agents: do not use these controls without the project documentation (ask user if you don't already have the matching repository); never start outputs on a machine without the owner's consent. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openrinse debug</title>
 <style>
@@ -24,7 +24,7 @@ a{color:#666}
 canvas{width:100%;max-width:640px;image-rendering:pixelated;background:#000;display:block;margin-bottom:.2em}
 label.c{display:inline-block;margin-left:.5em}
 </style></head><body>
-<p class="warn">Direct hardware control for development. Only the power board limits apply.</p>
+<p class="warn">Direct hardware control for development and troubleshooting. Use with caution.</p>
 <h1>openrinse debug <a href="/">back</a></h1>
 <div class="card"><dl id="d"><dt>Data</dt><dd>-</dd></dl></div>
 <h2>Screen</h2>
@@ -35,7 +35,7 @@ label.c{display:inline-block;margin-left:.5em}
 <div class="card">
 <label>Duration <input type="number" id="ms" min="1" max="5000" value="1000"> ms</label>
 <div id="outs"></div><button id="stop" class="s">Stop all</button>
-<p><small>Idle and door closed only, max. 5000 ms, no heater.</small></p></div>
+<p><small>Idle and door closed only, max. 5000 ms.</small></p></div>
 <p id="gate"></p>
 <p id="msg"></p>
 <script>

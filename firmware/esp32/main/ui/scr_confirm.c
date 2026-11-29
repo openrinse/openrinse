@@ -42,6 +42,7 @@ static void render(const struct app_state *s)
 
 const struct screen scr_confirm = {
 	.key = key,
+	.local_ok = true,
 	.render = render,
 	.active = active,
 };

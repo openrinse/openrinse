@@ -335,7 +335,12 @@ static void tick(lv_timer_t *t)
 			pattern_req = false;
 			continue;
 		}
-		key(current(&st), k, &st);
+		scr = current(&st);
+		if ((k & KEY_REMOTE) && (k & ~KEY_REMOTE) == KEY_OK && scr->local_ok) {
+			lay_msg("%s", str(S_CONFIRM_LOCAL));
+			continue;
+		}
+		key(scr, k & ~KEY_REMOTE, &st);
 	}
 	scr = current(&st);
 	lay_begin(&st);

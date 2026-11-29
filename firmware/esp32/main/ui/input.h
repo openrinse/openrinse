@@ -7,6 +7,8 @@
 
 enum key { KEY_PREV, KEY_NEXT, KEY_OK, KEY_TOUCH };
 
+#define KEY_REMOTE		0x80	// flag: injected over the network
+
 void input_init(void);
 // Starts the input task: keys, panel reset check, light fades
 void input_start(void);

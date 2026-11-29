@@ -163,7 +163,7 @@ void input_start(void)
 
 void input_inject(uint8_t key)
 {
-	key_event(key);
+	key_event(key | KEY_REMOTE);
 }
 
 bool input_key(uint8_t *key)

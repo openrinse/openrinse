@@ -20,6 +20,7 @@ struct screen {
 	void (*track)(const struct app_state *s);
 	bool standby;			// standby allowed
 	bool door_release;		// touch key releases the door
+	bool local_ok;			// OK only from the device keys, not from key injection
 };
 
 extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_network, scr_cassette;
