@@ -25,8 +25,4 @@ config OPENRINSE_DEVTOOLS
 	  main/devtools.c: STM32 debug text on TCP 4001 (TTL link build only), HTTP POST /stm32, /flash,
 	  /restart, control port commands dbg and stm32 run.
 
-config OPENRINSE_HOSTNAME
-	string "Network host name"
-	default "openrinse"
-
 endmenu

@@ -22,7 +22,8 @@ struct screen {
 	bool door_release;		// touch key releases the door
 };
 
-extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_cassette, scr_empty;
+extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_network, scr_cassette;
+extern const struct screen scr_empty;
 extern const struct screen scr_update, scr_link, scr_end, scr_fault, scr_paused, scr_running;
 
 void nav_push(const struct screen *scr);

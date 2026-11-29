@@ -55,6 +55,8 @@ static void render(const struct app_state *s)
 	}
 	if (s->link.st.inputs & LINK_IN_DOOR_OPEN)
 		lay_str(LINE_EXTRA, S_DOOR_OPEN);
+	else if (s->portal)
+		lay_text(LINE_EXTRA, str(S_IDLE_WIFI_SETUP), s->host);
 	lay_str(LINE_HINT, sel == IDLE_START ? S_HINT_IDLE_START : S_HINT_IDLE_OPEN);
 }
 

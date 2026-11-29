@@ -21,6 +21,9 @@ struct app_state {
 	uint32_t settings_seq;
 	bool wifi_up;
 	uint32_t ip;			// IPv4, network byte order; 0 without connection
+	uint8_t wifi_state;		// enum wifi_state
+	bool portal;			// setup access point up
+	const char *host;		// host name and setup access point SSID
 	bool time_valid;
 	bool password_set;		// web/API/control port password
 };

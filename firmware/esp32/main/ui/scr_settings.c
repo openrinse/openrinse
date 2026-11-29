@@ -1,14 +1,14 @@
 // Settings: generated from the settings schema (SETTING_DEVICE, schema order), then network and back. The hidden
-// cycles mask opens the cycles screen.
+// cycles mask opens the cycles screen, network the network screen.
 #include <stdio.h>
 
 #include "esp_netif_ip_addr.h"
-#include "sdkconfig.h"
 
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
 #include "settings.h"
+#include "wifi.h"
 
 enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEM_BACK, ITEMS_MAX };
 
@@ -84,6 +84,8 @@ static void key(uint8_t key, const struct app_state *s)
 		nav_pop();
 	else if (item == SET_HIDDEN_CYCLES)
 		nav_push(&scr_visible);
+	else if (item == ITEM_NETWORK)
+		nav_push(&scr_network);
 	else if (item < SET_COUNT && editable(settings_def(item)))
 		change(item);
 }
@@ -106,17 +108,33 @@ static void render_setting(enum setting_id id)
 	lay_str(LINE_HINT, editable(d) ? S_HINT_SELECT_CHANGE : S_HINT_SELECT);
 }
 
-static void render_network(const struct app_state *s)
+static enum str_id wifi_state_str(const struct app_state *s)
+{
+	switch (s->wifi_state) {
+	case WIFI_CONNECTED:
+		return S_CONNECTED;
+	case WIFI_CONNECTING:
+		return S_NOT_CONNECTED;
+	default:
+		return S_NOT_SET_UP;
+	}
+}
+
+static void render_host_ip(enum line l, const struct app_state *s)
 {
 	esp_ip4_addr_t a = { .addr = s->ip };
 	char ip[16] = "-";
 
 	if (s->ip)
 		snprintf(ip, sizeof(ip), IPSTR, IP2STR(&a));
-	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(S_NETWORK), str(s->wifi_up ? S_CONNECTED : S_NOT_CONNECTED));
-	lay_text(LINE_DETAIL, str(S_NETWORK_DETAIL), CONFIG_OPENRINSE_HOSTNAME, ip);
-	lay_str(LINE_EXTRA, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
-	lay_str(LINE_HINT, S_HINT_SELECT);
+	lay_text(l, str(S_NETWORK_DETAIL), s->host, ip);
+}
+
+static void render_network(const struct app_state *s)
+{
+	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(S_NETWORK), str(s->portal ? S_SETUP_MODE : wifi_state_str(s)));
+	render_host_ip(LINE_DETAIL, s);
+	lay_str(LINE_HINT, S_HINT_SELECT_OPEN);
 }
 
 static void render_password(const struct app_state *s)
@@ -198,6 +216,87 @@ const struct screen scr_visible = {
 	.enter = cycles_enter,
 	.key = cycles_key,
 	.render = cycles_render,
+	.standby = true,
+	.door_release = true,
+};
+
+// ---- network: state, Wi-Fi setup with confirmation ----
+
+enum net_item { NET_STATE, NET_SETUP, NET_BACK, NET_ITEMS };
+
+static uint8_t net_sel;
+static bool net_confirm;
+
+static void net_enter(void)
+{
+	net_sel = NET_STATE;
+	net_confirm = false;
+}
+
+static void net_key(uint8_t key, const struct app_state *s)
+{
+	if (net_confirm) {
+		net_confirm = false;
+		if (key == KEY_OK)
+			wifi_portal_request();
+		return;
+	}
+	if (key != KEY_OK)
+		net_sel = step_sel(net_sel, key, NET_ITEMS);
+	else if (net_sel == NET_BACK)
+		nav_pop();
+	else if (net_sel == NET_SETUP && s->portal)
+		lay_msg("%s", str(S_WIFI_SETUP_ACTIVE));
+	else if (net_sel == NET_SETUP)
+		net_confirm = true;
+}
+
+static void net_render_state(const struct app_state *s)
+{
+	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(S_WIFI), str(wifi_state_str(s)));
+	if (s->portal) {
+		lay_text(LINE_DETAIL, str(S_WIFI_SETUP_JOIN), s->host);
+		lay_text(LINE_EXTRA, str(S_WIFI_SETUP_OPEN), WIFI_SETUP_URL);
+	} else {
+		render_host_ip(LINE_DETAIL, s);
+		lay_str(LINE_EXTRA, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
+	}
+	lay_str(LINE_HINT, S_HINT_SELECT);
+}
+
+static void net_render_setup(const struct app_state *s)
+{
+	lay_str(LINE_SUB, S_WIFI_SETUP);
+	if (net_confirm) {
+		lay_str(LINE_DETAIL, S_WIFI_SETUP_CONFIRM);
+		lay_str(LINE_HINT, S_HINT_CANCEL_CONFIRM);
+	} else if (s->portal) {
+		lay_str(LINE_DETAIL, S_WIFI_SETUP_ACTIVE);
+		lay_text(LINE_EXTRA, str(S_WIFI_SETUP_OPEN), WIFI_SETUP_URL);
+		lay_str(LINE_HINT, S_HINT_SELECT);
+	} else {
+		lay_text(LINE_DETAIL, str(S_WIFI_SETUP_START), s->host);
+		lay_str(LINE_HINT, S_HINT_SELECT_START);
+	}
+}
+
+static void net_render(const struct app_state *s)
+{
+	lay_str(LINE_MAIN, S_NETWORK);
+	if (net_sel == NET_STATE) {
+		net_render_state(s);
+	} else if (net_sel == NET_SETUP) {
+		net_render_setup(s);
+	} else {
+		lay_str(LINE_SUB, S_BACK);
+		lay_str(LINE_HINT, S_HINT_SELECT_BACK);
+	}
+}
+
+const struct screen scr_network = {
+	.enter = net_enter,
+	.key = net_key,
+	.render = net_render,
 	.standby = true,
 	.door_release = true,
 };

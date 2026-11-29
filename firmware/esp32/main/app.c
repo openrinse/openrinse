@@ -40,6 +40,9 @@ void app_get(struct app_state *s)
 	s->settings_seq = settings_seq();
 	s->ip = wifi_ip_addr();
 	s->wifi_up = s->ip != 0;
+	s->wifi_state = wifi_state();
+	s->portal = wifi_portal_active();
+	s->host = wifi_hostname();
 	s->time_valid = wallclock_valid();
 	s->password_set = auth_is_set();
 }
