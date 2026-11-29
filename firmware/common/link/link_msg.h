@@ -137,8 +137,8 @@ enum link_output {
 
 #define LINK_IN_DOOR_OPEN	0x01
 #define LINK_IN_TANK_FULL	0x02
-#define LINK_IN_PB6		0x04
-#define LINK_IN_PB7		0x08
+#define LINK_IN_DET_SENSE	0x04	// detergent pump sense: low while the pump runs
+#define LINK_IN_RINSE_SENSE	0x08	// rinse-aid pump sense
 #define LINK_IN_UV_LOW		0x10
 
 #define LINK_FL_INTERRUPTED	0x01	// last reset happened during a cycle
@@ -151,7 +151,7 @@ enum link_output {
 
 // Capabilities in INFO: optional features of the power board firmware and hardware
 #define LINK_CAP_LED_LEVEL	0x0001	// LED brightness and fades (LINK_LED_LEN payload)
-#define LINK_CAP_DOSE_SENSE	0x0002	// dosing pump feedback inputs PB6/PB7
+#define LINK_CAP_DOSE_SENSE	0x0002	// dosing pump sense inputs
 #define LINK_CAP_UPLOAD		0x0004	// RECIPE and LINK_RCP_UPLOADED
 #define LINK_CAP_DOSED		0x0008	// LINK_FL_DOSED
 
@@ -190,7 +190,7 @@ enum link_event {
 	LINK_FAULT_CYCLE_TIME	= 0x48,	// a: active cycle time [s]
 	LINK_FAULT_OUTPUTS	= 0x49,	// a: refused outputs, b: requested outputs
 	LINK_FAULT_VALVE_TIME	= 0x4a,	// a: valve on-time [s]
-	LINK_FAULT_AUX_INPUT	= 0x4b,	// a: PB6/PB7 bits
+	LINK_FAULT_AUX_INPUT	= 0x4b,	// a: bit 0 detergent, bit 1 rinse-aid pump sense
 	LINK_FAULT_DOOR_RELEASE	= 0x4c,	// a: on-time [ms]
 	LINK_FAULT_WATCHDOG	= 0x4d,	// reset by IWDG
 	LINK_FAULT_INTERRUPTED	= 0x4e,	// a: recipe id, b: phase index at reset

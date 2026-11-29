@@ -306,8 +306,8 @@ TEST(aux_input)
 		CHECK_EQ(a, bad[i]);
 		CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_FAULT);
 		CHECK(is_idle());
-		CHECK_EQ(status_now().inputs & (LINK_IN_PB6 | LINK_IN_PB7),
-			 (bad[i] & 1 ? LINK_IN_PB6 : 0) | (bad[i] & 2 ? LINK_IN_PB7 : 0));
+		CHECK_EQ(status_now().inputs & (LINK_IN_DET_SENSE | LINK_IN_RINSE_SENSE),
+			 (bad[i] & 1 ? LINK_IN_DET_SENSE : 0) | (bad[i] & 2 ? LINK_IN_RINSE_SENSE : 0));
 	}
 	sim.aux = 0x3;
 	run_ms(400);

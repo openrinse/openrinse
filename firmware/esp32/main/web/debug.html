@@ -4,7 +4,7 @@
 <title>openrinse debug</title>
 <style>
 *{box-sizing:border-box}
-body{font:14px/1.4 system-ui,sans-serif;max-width:44em;margin:0 auto;padding:0 .8em 2em;background:#f2f0ec;color:#222}
+body{font:14px/1.4 system-ui,sans-serif;max-width:72em;margin:0 auto;padding:0 .8em 2em;background:#f2f0ec;color:#222}
 h1{font-size:1.2em;margin:.7em 0 .3em}h2{font-size:1em;margin:1em 0 .3em}
 .warn{color:#fff;background:#b31b1b;font-size:1.25em;font-weight:700;padding:.6em .8em;border-radius:6px}
 .card{background:#fff;border-radius:6px;padding:.5em .8em;margin:.5em 0}
@@ -23,11 +23,12 @@ button:disabled{opacity:.45;cursor:default}
 a{color:#666}
 canvas{width:100%;max-width:640px;image-rendering:pixelated;background:#000;display:block;margin-bottom:.2em}
 label.c{display:inline-block;margin-left:.5em}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(24em,1fr));gap:0 1em;align-items:start}
 </style></head><body>
 <p class="warn">Direct hardware control for development and troubleshooting. Use with caution.</p>
 <h1>openrinse debug <a href="/">back</a></h1>
-<div class="card"><dl id="d"><dt>Data</dt><dd>-</dd></dl></div>
-<h2>Screen</h2>
+<div class="cols"><div><h2>State</h2><div class="card"><dl id="d"><dt>Data</dt><dd>-</dd></dl></div></div>
+<div><h2>Screen</h2>
 <div class="card"><canvas id="cv" width="320" height="240"></canvas>
 <button class="k" data-k="prev">&lt;</button><button class="k" data-k="ok">▶</button><button class="k" data-k="next">&gt;</button><br>
 <button id="sg" class="k">Grab</button><button id="sd" class="k" disabled>Download PNG</button><label class="c"><input type="checkbox" id="sb"> Bezel</label></div>
@@ -35,15 +36,15 @@ label.c{display:inline-block;margin-left:.5em}
 <div class="card">
 <label>Duration <input type="number" id="ms" min="1" max="5000" value="1000"> ms</label>
 <div id="outs"></div><button id="stop" class="s">Stop all</button>
-<p><small>Idle and door closed only, max. 5000 ms.</small></p></div>
+<p><small>Idle and door closed only, max. 5000 ms.</small></p></div></div></div>
 <p id="gate"></p>
 <p id="msg"></p>
 <script>
 const $=i=>document.getElementById(i);
 const ST=['idle','prefill','running','paused','cancelling'];
-const IN=['door_open','tank_full','pb6','pb7','uv_low'];
+const IN=['door_open','tank_full','det_sense','rinse_sense','uv_low'];
 const OUT=['heater','wash','drain','fill','valve','det','rinse','door'];
-const FL=['interrupted','heater_lock','ntc_valid','fill_yv','no_dose','link_lost'];
+const FL=['interrupted','heater_lock','ntc_valid','fill_yv','no_dose','link_lost','dosed'];
 let RS=false,frame=null;
 function el(t,a,...c){const e=document.createElement(t);Object.assign(e,a||{});e.append(...c);return e}
 function bits(v,names){return el('span',{},'0x'+v.toString(16)+' ',...names.map((n,i)=>el('span',{className:v>>i&1?'on':'off'},n)))}

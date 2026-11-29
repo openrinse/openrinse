@@ -22,7 +22,7 @@ TEST(server_messages)
 	CHECK_EQ(st.state, LINK_ST_IDLE);
 	CHECK_EQ(st.phase, LINK_PHASE_NONE);
 	CHECK_NEAR(st.temp_dc, 210, 3);
-	CHECK_EQ(st.inputs, LINK_IN_TANK_FULL | LINK_IN_PB6 | LINK_IN_PB7);
+	CHECK_EQ(st.inputs, LINK_IN_TANK_FULL | LINK_IN_DET_SENSE | LINK_IN_RINSE_SENSE);
 	CHECK_EQ(st.outputs, 0);
 	CHECK(st.flags & LINK_FL_NTC_VALID);
 

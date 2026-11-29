@@ -37,7 +37,7 @@ struct sim {
 	bool heater_broken;
 
 	// outputs
-	bool dose_feedback_broken;	// PB6/PB7 do not follow the dosing pumps
+	bool dose_feedback_broken;	// dosing pump sense does not follow the pumps
 	uint16_t requested;		// last mask from hw_outputs_apply
 	uint16_t effective;		// after the door reed contact
 	uint32_t on_ms[HW_OUT_COUNT];

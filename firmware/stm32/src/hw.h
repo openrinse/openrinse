@@ -36,7 +36,7 @@ enum hw_reset_cause {
 struct hw_inputs {
 	bool door_open;		// PB2 low
 	bool tank_full;		// PA1 high
-	uint8_t aux;		// bit 0 PB6, bit 1 PB7: dosing pump feedback, low while the pump runs
+	uint8_t aux;		// bit 0 detergent, bit 1 rinse-aid pump sense (PB6, PB7), low while the pump runs
 	bool uv_detect_low;	// PF7 low
 	uint16_t ntc_mv;	// NTC divider voltage, averaged; 0 until the first conversion set is complete
 };
@@ -83,7 +83,7 @@ void hw_buzzer(uint16_t hz);
 size_t hw_link_read(uint8_t *buf, size_t max);
 bool hw_link_write(const uint8_t *buf, size_t len);	// false while a previous frame is still sending
 
-// Diagnostic, called just before a dosing output is switched. The board timestamps PB6/PB7 edges (1 us) for 400 ms
+// Diagnostic, called just before a dosing output is switched. The board timestamps dosing pump sense edges (1 us) for 400 ms
 // after the call and prints one line per switch on the debug UART; edges while the pump runs are counted.
 void hw_dose_switching(enum hw_output out, bool on);
 

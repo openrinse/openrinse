@@ -12,13 +12,13 @@
 #define SLOTS			2u
 #define BURST_MAX		50u	// edges per ms; above, EXTI 6/7 stay masked until the next switch
 
-#define PB6			(1u << 6)	// detergent pump feedback
-#define PB7			(1u << 7)	// rinse-aid pump feedback
-#define LINES			(PB6 | PB7)	// EXTI line n = pin n
+#define DET			(1u << 6)	// PB6: detergent pump sense
+#define RINSE			(1u << 7)	// PB7: rinse-aid pump sense
+#define LINES			(DET | RINSE)	// EXTI line n = pin n
 
 // Edge entry: time since command [us], pin, level after the edge
 #define E_TIME			0x00ffffffu
-#define E_PB7			(1u << 24)
+#define E_RINSE			(1u << 24)
 #define E_HIGH			(1u << 25)
 
 enum { SLOT_FREE, SLOT_CAPTURE, SLOT_DONE };
@@ -97,7 +97,7 @@ void board_edgecap_init(void)
 
 static void edge(uint32_t t, unsigned p, bool high)
 {
-	uint32_t entry = (p ? E_PB7 : 0) | (high ? E_HIGH : 0);
+	uint32_t entry = (p ? E_RINSE : 0) | (high ? E_HIGH : 0);
 
 	if (pump[p].running)
 		pump[p].edges++;
@@ -134,10 +134,10 @@ void EXTI4_15_IRQHandler(void)
 	uint32_t ms = hw_millis();
 
 	EXTI->PR = pr;
-	if (pr & PB6)
-		edge(t, 0, idr & PB6);
-	if (pr & PB7)
-		edge(t, 1, idr & PB7);
+	if (pr & DET)
+		edge(t, 0, idr & DET);
+	if (pr & RINSE)
+		edge(t, 1, idr & RINSE);
 
 	if (ms != burst_ms) {
 		burst_ms = ms;
@@ -180,7 +180,7 @@ void hw_dose_switching(enum hw_output out, bool on)
 		s->run_storm = pu->storm;
 		s->n = 0;
 		s->lost = 0;
-		s->levels = (idr & PB6 ? 1 : 0) | (idr & PB7 ? 2 : 0);
+		s->levels = (idr & DET ? 1 : 0) | (idr & RINSE ? 2 : 0);
 		s->t0 = t;
 		s->run_us = on || !pu->running ? 0 : t - pu->t_on;
 		s->run_edges = pu->edges;
@@ -235,7 +235,7 @@ static void put_field(const char *name, uint32_t v)
 }
 
 // One line per window, e.g.
-// dose det on t=81234567 pb6=1 pb7=1 n=2: 6:0@8123 6:1@8200
+// dose det on t=81234567 det=1 rinse=1 n=2: d:0@8123 d:1@8200
 // Off lines add run_ms and run_edges: edges on the pump's own input while it was on.
 static void print(const struct slot *s)
 {
@@ -243,8 +243,8 @@ static void print(const struct slot *s)
 	put_str(pump_name[s->pump]);
 	put_str(s->on ? " on" : " off");
 	put_field(" t=", s->t0);
-	put_field(" pb6=", s->levels & 1);
-	put_field(" pb7=", s->levels >> 1);
+	put_field(" det=", s->levels & 1);
+	put_field(" rinse=", s->levels >> 1);
 	if (!s->on && s->run_us) {
 		put_field(" run_ms=", s->run_us / 1000u);
 		put_field(" run_edges=", s->run_edges);
@@ -266,7 +266,7 @@ static void print(const struct slot *s)
 	for (unsigned i = 0; i < s->n; i++) {
 		uint32_t e = s->e[i];
 
-		put_str(e & E_PB7 ? " 7:" : " 6:");
+		put_str(e & E_RINSE ? " r:" : " d:");
 		put_str(e & E_HIGH ? "1@" : "0@");
 		put_u32(e & E_TIME);
 	}

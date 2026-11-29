@@ -117,14 +117,14 @@ static bool get_val(const char *line, const char *key, uint32_t *v)
 }
 
 // The RS485 path corrupts the first ~11 bytes of each burst, which can hit "dose det on". A line without
-// "dose " but with pb6= and pb7= is taken as a dose line with possibly unknown pump and direction.
+// "dose " but with det= and rinse= is taken as a dose line with possibly unknown pump and direction.
 static void dose_line(const char *line)
 {
 	struct evlog_dose d = { .pump = EVLOG_PUMP_UNKNOWN, .on = EVLOG_DOSE_ON_UNKNOWN };
 	const char *at;
 	uint32_t v;
 
-	if (!strstr(line, "dose ") && !(strstr(line, "pb6=") && strstr(line, "pb7=")))
+	if (!strstr(line, "dose ") && !(strstr(line, " det=") && strstr(line, " rinse=")))
 		return;
 	if (has_word(line, "det"))
 		d.pump = EVLOG_PUMP_DET;

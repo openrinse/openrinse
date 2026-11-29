@@ -17,7 +17,7 @@
 
 #define LINK_RX_SIZE		256u
 #define LINK_TX_SIZE		256u
-#define DEBUG_SIZE		2048u	// one PB6/PB7 edge capture line, up to about 1.5 KB
+#define DEBUG_SIZE		2048u	// one dosing pump sense capture line, up to about 1.5 KB
 
 #define PRIO_DEBUG		3
 

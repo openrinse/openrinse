@@ -20,7 +20,7 @@ _Static_assert(SAME_OUTPUT(HEATER) && SAME_OUTPUT(WASH_PUMP) && SAME_OUTPUT(DRAI
 #define DOOR_CLOSE_MS		200u
 #define TANK_DEBOUNCE_MS	500u
 #define AUX_DEBOUNCE_MS		300u
-// PB6/PB7: dosing pump feedback, low while the detergent (PB6) or rinse-aid (PB7) pump runs (measured)
+// Dosing pump sense (PB6 detergent, PB7 rinse aid): low while the pump runs (measured)
 #define AUX_DOSE_DETERGENT	0x01
 #define AUX_DOSE_RINSE		0x02
 #define NTC_GRACE_MS		1000u	// hw reports 0 mV until the first conversion set
@@ -332,7 +332,7 @@ void core_status(struct link_status *st)
 	cycle_status(st);
 	st->temp_dc = sense.ntc == NTC_OK ? sense.temp_dc : LINK_TEMP_INVALID;
 	st->inputs = (sense.door_open ? LINK_IN_DOOR_OPEN : 0) | (sense.tank_full ? LINK_IN_TANK_FULL : 0) |
-		     (sense.aux & 0x1 ? LINK_IN_PB6 : 0) | (sense.aux & 0x2 ? LINK_IN_PB7 : 0) |
+		     (sense.aux & 0x1 ? LINK_IN_DET_SENSE : 0) | (sense.aux & 0x2 ? LINK_IN_RINSE_SENSE : 0) |
 		     (sense.uv_detect_low ? LINK_IN_UV_LOW : 0);
 	st->outputs = safety_applied();
 	st->fault = core.fault;
