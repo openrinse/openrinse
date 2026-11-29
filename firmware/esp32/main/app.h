@@ -1,0 +1,32 @@
+// Application state as seen by the ESP: one snapshot of link, STM32 updater, last command, cassette, settings
+// revision, network and time. Producers keep their own state and call app_changed(); readers take snapshots with
+// app_get() and may wait for changes with app_wait().
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "cart.h"
+#include "commands.h"
+#include "link_master.h"
+#include "stm32_update.h"
+
+struct app_state {
+	uint32_t seq;			// increments with every app_changed()
+	struct linkm_snapshot link;
+	struct stm32_upd_progress upd;
+	struct cmd_done last_cmd;
+	bool cart_valid;		// cart holds the last successful cassette read
+	struct cart_info cart;
+	uint32_t settings_seq;
+	bool wifi_up;
+	uint32_t ip;			// IPv4, network byte order; 0 without connection
+	bool time_valid;
+};
+
+void app_init(void);
+void app_get(struct app_state *s);
+// Waits until the state changed after *seq, at most timeout_ms; updates *seq. False on timeout.
+bool app_wait(uint32_t *seq, int timeout_ms);
+// Called by producers after their state changed; any task, not from ISRs
+void app_changed(void);

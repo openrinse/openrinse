@@ -1,0 +1,103 @@
+// Settings schema and storage. One table describes every setting (name, type, default, range, access); the device
+// UI, control port, web UI and MQTT use it instead of setting-specific code.
+//
+// Values are held in RAM and returned without blocking. A change updates RAM at once and is written to NVS by the
+// settings task; a failed write is logged (EV_CONFIG_STORE_FAIL) and counted in settings_store_errors().
+// All functions are thread-safe.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "cycles.h"
+#include "strings.h"
+
+enum setting_id {
+	SET_FILL,			// LINK_FILL_NV (manual) or LINK_FILL_YV (supply); default NV
+	SET_REMOTE_START,		// network sources may start a cycle; default off
+	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
+	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
+	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0
+	SET_TZ,				// POSIX time zone; default "UTC0"
+	SET_NTP,			// NTP server; empty (default): server from DHCP, no fallback
+	SET_RECENT_CYCLE,		// internal: last started cycle, packed struct cycle_sel
+	SET_COUNT
+};
+
+enum setting_type {
+	SETTING_BOOL,			// text: off/on
+	SETTING_ENUM,			// text: names[value]
+	SETTING_UINT,			// text: decimal
+	SETTING_MASK,			// text: 0x hex, or a list via setting-specific helpers
+	SETTING_STRING,			// text: the string; "" allowed if min is 0
+};
+
+// Access flags
+#define SETTING_DEVICE		0x01	// shown and changed on the device settings screen
+#define SETTING_REMOTE		0x02	// changed by network sources (control port, web UI, MQTT)
+#define SETTING_CONFIRM		0x04	// network change waits for a button press on the device (M4)
+#define SETTING_BOOT		0x08	// takes effect at the next boot
+#define SETTING_INTERNAL	0x10	// not listed, not changed by name
+
+#define SETTING_STR_MAX		63
+#define SETTING_ENUM_MAX	4
+
+enum setting_src {
+	SETTING_SRC_DEVICE,
+	SETTING_SRC_NETWORK,
+	SETTING_SRC_INTERNAL,
+};
+
+struct setting_def {
+	const char *name;		// control port, web UI, MQTT; also the NVS key (<= 15 characters)
+	enum setting_type type;
+	uint8_t access;
+	uint8_t log_id;			// enum evlog_setting, 0: not logged
+	uint32_t def;			// numeric default
+	uint32_t min, max;		// numeric range; SETTING_STRING: length range
+	const char *def_str;		// SETTING_STRING default
+	const char *names[SETTING_ENUM_MAX];	// SETTING_ENUM value names (text form)
+	enum str_id label;		// device and web UI label
+	enum str_id hint;		// web UI hint, S_NONE: none
+};
+
+enum settings_err {
+	SETTINGS_OK = 0,
+	SETTINGS_ERR_ID = -1,		// unknown id or name
+	SETTINGS_ERR_ACCESS = -2,	// not changeable from this source
+	SETTINGS_ERR_VALUE = -3,	// out of range or malformed text
+	SETTINGS_ERR_CONFIRM = -4,	// waits for device confirmation (M4)
+};
+
+// Loads all values from NVS (defaults for missing or invalid entries) and starts the settings task
+void settings_init(void);
+
+const struct setting_def *settings_def(enum setting_id id);
+// -1 for an unknown or internal name
+int settings_find(const char *name);
+
+// Numeric settings
+uint32_t settings_get(enum setting_id id);
+int settings_set(enum setting_id id, uint32_t value, enum setting_src src);
+
+// String settings: copies into buf (NUL-terminated, truncated to len)
+void settings_get_str(enum setting_id id, char *buf, size_t len);
+int settings_set_str(enum setting_id id, const char *value, enum setting_src src);
+
+// Text form used by the control port, web UI and MQTT; settings_parse validates and sets
+int settings_parse(enum setting_id id, const char *text, enum setting_src src);
+void settings_format(enum setting_id id, char *buf, size_t len);
+
+// Increments on every change; for change detection by the UI and services
+uint32_t settings_seq(void);
+uint32_t settings_store_errors(void);
+
+// Typed helpers
+bool settings_cycle_visible(uint8_t cycle_id);
+// Most recently started cycle; the first visible cycle if it is hidden
+void settings_recent_cycle(struct cycle_sel *sel);
+// A fixed cycle keeps the last custom time and temperature
+void settings_set_recent_cycle(const struct cycle_sel *sel);
+
+const char *settings_err_str(int err);
