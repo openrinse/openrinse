@@ -165,6 +165,8 @@ static volatile uint32_t flushes_done;
 
 static volatile enum standby standby;
 static volatile bool standby_req, wake_req;
+static volatile bool pattern_req;
+static lv_obj_t *pattern;
 static volatile uint8_t shown_scr;
 
 // ---- display ----
@@ -1362,6 +1364,67 @@ static void standby_update(enum screen scr, const struct linkm_snapshot *s, bool
 		standby_dark();
 }
 
+// ---- viewport test pattern ----
+
+#define PATTERN_LINES		20
+
+static lv_color_t pattern_colour(int i)
+{
+	if (i % 10 == 0)
+		return lv_color_hex(0xff0000);
+	if (i % 10 == 5)
+		return lv_color_hex(0x0000ff);
+	return lv_color_hex(i % 2 ? 0xffffff : 0x000000);
+}
+
+// 1 px outlines at insets 0..19 (red at 0 and 10, blue at 5 and 15, otherwise black/white alternating), centre
+// cross. A photo of the panel shows which insets the bezel hides.
+static void pattern_build(void)
+{
+	lv_obj_t *l;
+
+	pattern = lv_obj_create(lv_layer_top());
+	lv_obj_remove_style_all(pattern);
+	lv_obj_set_size(pattern, LCD_H_RES, LCD_V_RES);
+	lv_obj_set_style_bg_color(pattern, lv_color_hex(0x808080), 0);
+	lv_obj_set_style_bg_opa(pattern, LV_OPA_COVER, 0);
+	for (int i = 0; i < PATTERN_LINES; i++) {
+		lv_obj_t *r = lv_obj_create(pattern);
+
+		lv_obj_remove_style_all(r);
+		lv_obj_set_pos(r, i, i);
+		lv_obj_set_size(r, LCD_H_RES - 2 * i, LCD_V_RES - 2 * i);
+		lv_obj_set_style_border_width(r, 1, 0);
+		lv_obj_set_style_border_color(r, pattern_colour(i), 0);
+		lv_obj_set_style_border_opa(r, LV_OPA_COVER, 0);
+	}
+	for (int v = 0; v < 2; v++) {
+		lv_obj_t *c = lv_obj_create(pattern);
+
+		lv_obj_remove_style_all(c);
+		lv_obj_set_style_bg_color(c, lv_color_hex(0x000000), 0);
+		lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+		lv_obj_set_size(c, v ? 1 : 41, v ? 41 : 1);
+		lv_obj_set_pos(c, v ? LCD_H_RES / 2 : LCD_H_RES / 2 - 20, v ? LCD_V_RES / 2 - 20 : LCD_V_RES / 2);
+	}
+	l = lv_label_create(pattern);
+	lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+	lv_obj_set_style_text_color(l, lv_color_hex(0x000000), 0);
+	lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+	lv_label_set_text(l, "320 x 240\nlines at inset 0..19 px\nred 0, 10   blue 5, 15");
+	lv_obj_align(l, LV_ALIGN_CENTER, 0, 50);
+}
+
+static void pattern_update(void)
+{
+	if (pattern_req && !pattern) {
+		pattern_build();
+	} else if (!pattern_req && pattern) {
+		lv_obj_delete(pattern);
+		pattern = NULL;
+	}
+}
+
 static void tick(lv_timer_t *t)
 {
 	static bool wdt_added;
@@ -1389,6 +1452,10 @@ static void tick(lv_timer_t *t)
 		// in standby a button only wakes, the touch key also acts
 		if (dark && key != KEY_TOUCH)
 			continue;
+		if (pattern_req) {
+			pattern_req = false;
+			continue;
+		}
 		handle_key(select_screen(&s, &u), key, &s, &c);
 	}
 	scr = select_screen(&s, &u);
@@ -1397,7 +1464,8 @@ static void tick(lv_timer_t *t)
 		scr = select_screen(&s, &u);
 	}
 	render(scr, &s, &u, &c);
-	standby_update(scr, &s, input);
+	pattern_update();
+	standby_update(scr, &s, input || pattern_req);
 	interior_led_send(&s);
 	shown_scr = scr;
 	alive = true;
@@ -1551,6 +1619,14 @@ bool ui_standby(void)
 	if (!alive || !standby_allowed(shown_scr))
 		return false;
 	standby_req = true;
+	return true;
+}
+
+bool ui_pattern(bool on)
+{
+	if (!alive)
+		return false;
+	pattern_req = on;
 	return true;
 }
 

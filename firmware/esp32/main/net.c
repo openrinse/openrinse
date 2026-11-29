@@ -460,6 +460,10 @@ static void cmd(char *line)
 		uint8_t p[LINK_LED_LEN];
 
 		link_cmd(LINK_LED, p, link_enc_led_ext(&l, p));
+	} else if (!strcmp(argv[0], "pattern")) {
+		bool on = !argv[1] || strcmp(argv[1], "off");
+
+		out("%s\n", ui_pattern(on) ? (on ? "OK pattern on" : "OK pattern off") : "ERR UI not running");
 	} else if (!strcmp(argv[0], "wake")) {
 		out("%s\n", ui_wake() ? "OK wake" : "ERR UI not running");
 	} else if (!strcmp(argv[0], "reboot")) {
@@ -472,7 +476,7 @@ static void cmd(char *line)
 		esp_restart();
 	} else if (!strcmp(argv[0], "help")) {
 		out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | "
-		    "stm32 info | stm32 update | config [" CONFIG_USAGE "] | ui | standby | wake | reboot\n");
+		    "stm32 info | stm32 update | config [" CONFIG_USAGE "] | ui | standby | wake | pattern [off] | reboot\n");
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 		out("devtools: " DEVTOOLS_HELP "\n");
 #endif
