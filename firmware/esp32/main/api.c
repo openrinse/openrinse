@@ -1,25 +1,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "cJSON.h"
 #include "esp_http_server.h"
-#include "esp_netif_ip_addr.h"
-#include "esp_timer.h"
 #include "mbedtls/platform_util.h"
 
 #include "api.h"
 #include "app.h"
 #include "auth.h"
-#include "build_id.h"
 #include "commands.h"
 #include "debug.h"
 #include "cycles.h"
 #include "evlog.h"
 #include "settings.h"
+#include "status.h"
 #include "strings.h"
-#include "wallclock.h"
 #include "web.h"
 
 #define CMD_WAIT_MS		10000
@@ -34,13 +30,6 @@ extern const char page_end[] asm("_binary_index_html_gz_end");
 
 #define NAME(tab, i)	((unsigned)(i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")
 
-static const char *const state_names[] = { "idle", "prefill", "running", "paused", "cancelling" };
-static const char *const pause_names[] = { "none", "user", "door", "water" };
-static const char *const phase_names[] = {
-	[LINK_PH_EMPTY] = "empty", [LINK_PH_DRAIN] = "drain", [LINK_PH_FILL] = "fill", [LINK_PH_BATH] = "bath",
-	[LINK_PH_BATH_PULSED] = "bath_pulsed", [LINK_PH_DRY] = "dry", [LINK_PH_WAIT] = "wait",
-	[LINK_PH_DOOR_DRY] = "door_dry",
-};
 static const char *const type_names[] = {
 	[SETTING_BOOL] = "bool", [SETTING_ENUM] = "enum", [SETTING_UINT] = "uint", [SETTING_MASK] = "mask",
 	[SETTING_STRING] = "string",
@@ -174,99 +163,13 @@ static int query_int(httpd_req_t *req, const char *key, int def)
 
 // ---- status ----
 
-static void add_finish(cJSON *j, unsigned remaining_s)
-{
-	time_t t = time(NULL) + remaining_s;
-	struct tm tm;
-	char buf[8];
-
-	if (!wallclock_local(t, &tm))
-		return;
-	snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
-	cJSON_AddStringToObject(j, "finish", buf);
-	cJSON_AddNumberToObject(j, "finish_unix", (double)t);
-}
-
-static void add_cycle(cJSON *j, const struct link_status *st)
-{
-	cJSON_AddStringToObject(j, "recipe", cycle_recipe_name(st->recipe));
-	cJSON_AddNumberToObject(j, "phase", st->phase);
-	cJSON_AddStringToObject(j, "phase_type", NAME(phase_names, st->phase_type & LINK_PH_TYPE_MASK));
-	cJSON_AddNumberToObject(j, "phase_elapsed", st->phase_elapsed_s);
-	cJSON_AddNumberToObject(j, "phase_total", st->phase_total_s);
-	cJSON_AddNumberToObject(j, "remaining", st->remaining_s);
-	if (st->state == LINK_ST_PAUSED)
-		cJSON_AddStringToObject(j, "pause", NAME(pause_names, st->pause_reason));
-	add_finish(j, st->remaining_s);
-}
-
-static void add_machine(cJSON *j, const struct linkm_snapshot *s)
-{
-	const struct link_status *st = &s->st;
-
-	cJSON_AddBoolToObject(j, "link", s->up);
-	if (!s->status_valid) {
-		cJSON_AddStringToObject(j, "state", "unknown");
-		return;
-	}
-	cJSON_AddStringToObject(j, "state", NAME(state_names, st->state));
-	if (st->state != LINK_ST_IDLE)
-		add_cycle(j, st);
-	if (st->temp_dc == LINK_TEMP_INVALID)
-		cJSON_AddNullToObject(j, "temp");
-	else
-		cJSON_AddNumberToObject(j, "temp", st->temp_dc / 10.0);
-	cJSON_AddNumberToObject(j, "setpoint", st->setpoint_c);
-	cJSON_AddBoolToObject(j, "door_open", st->inputs & LINK_IN_DOOR_OPEN);
-	cJSON_AddBoolToObject(j, "tank_full", st->inputs & LINK_IN_TANK_FULL);
-	cJSON_AddNumberToObject(j, "fault", st->fault);
-}
-
-static cJSON *cart_json(const struct cart_info *ci)
-{
-	cJSON *c = cJSON_CreateObject();
-
-	cJSON_AddBoolToObject(c, "present", ci->present);
-	if (!ci->present)
-		return c;
-	cJSON_AddStringToObject(c, "type", ci->name);
-	cJSON_AddNumberToObject(c, "count", ci->count);
-	if (ci->full)
-		cJSON_AddNumberToObject(c, "full", ci->full);
-	else
-		cJSON_AddNullToObject(c, "full");
-	return c;
-}
-
-static void add_system(cJSON *j, const struct app_state *a)
-{
-	esp_ip4_addr_t ip = { .addr = a->ip };
-	char buf[24];
-	struct tm tm;
-
-	cJSON_AddBoolToObject(j, "remote_start", settings_get(SET_REMOTE_START));
-	cJSON_AddBoolToObject(j, "password_set", auth_is_set());
-	cJSON_AddBoolToObject(j, "wifi", a->wifi_up);
-	snprintf(buf, sizeof(buf), IPSTR, IP2STR(&ip));
-	cJSON_AddStringToObject(j, "ip", a->ip ? buf : "");
-	if (wallclock_local(time(NULL), &tm)) {
-		strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
-		cJSON_AddStringToObject(j, "time", buf);
-	}
-	snprintf(buf, sizeof(buf), "0x%08lx%s", (unsigned long)OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY ? "-dirty" : "");
-	cJSON_AddStringToObject(j, "build", buf);
-	cJSON_AddNumberToObject(j, "uptime", (double)(esp_timer_get_time() / 1000000));
-}
-
 static esp_err_t status_get(httpd_req_t *req)
 {
 	struct app_state a;
 	cJSON *j = cJSON_CreateObject();
 
 	app_get(&a);
-	add_machine(j, &a.link);
-	cJSON_AddItemToObject(j, "cassette", a.cart_valid ? cart_json(&a.cart) : cJSON_CreateNull());
-	add_system(j, &a);
+	status_json(j, &a);
 	return send_json(req, j, NULL);
 }
 
@@ -409,11 +312,11 @@ static esp_err_t cassette_get(httpd_req_t *req)
 
 	if (query_int(req, "read", 0)) {
 		res = cmd_run(&rq, CMD_SRC_WEB, CMD_WAIT_MS, &d);
-		j = res == CMD_OK ? cart_json(&d.ci) : cJSON_CreateObject();
+		j = res == CMD_OK ? status_cart_json(&d.ci) : cJSON_CreateObject();
 		return send_result(req, res, &d, j);
 	}
 	app_get(&a);
-	j = a.cart_valid ? cart_json(&a.cart) : cJSON_CreateObject();
+	j = a.cart_valid ? status_cart_json(&a.cart) : cJSON_CreateObject();
 	cJSON_AddBoolToObject(j, "valid", a.cart_valid);
 	return send_json(req, j, NULL);
 }

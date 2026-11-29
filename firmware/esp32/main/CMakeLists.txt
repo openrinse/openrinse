@@ -5,8 +5,8 @@ set(WEB_DIR ${CMAKE_CURRENT_LIST_DIR}/web)
 set(WEB_GZ_DIR ${CMAKE_BINARY_DIR}/web)
 set(WEB_PAGES index.html debug.html)
 
-set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "debug.c" "dns.c" "evlog.c" "link_master.c"
-	 "net.c" "portal.c" "settings.c"
+set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "debug.c" "dns.c" "evlog.c"
+	 "link_master.c" "net.c" "portal.c" "settings.c" "status.c"
 	 "stm32.c" "stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/input.c" "ui/layout.c" "ui/lights.c"
 	 "ui/scr_cassette.c" "ui/scr_custom.c" "ui/scr_cycles.c" "ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c"
 	 "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_running.c" "ui/scr_settings.c" "ui/sound.c" "wallclock.c" "web.c" "wifi.c")
