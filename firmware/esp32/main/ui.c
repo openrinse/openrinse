@@ -62,6 +62,11 @@ static const char *TAG = "ui";
 #define FADE_OUT_MS		3000
 #define FADE_IN_MS		500
 #define BL_PWM			1	// 0: backlight on/off only, off at the end of the fade-out
+// The bezel covers the left panel edge more than the right (owner photo, rev 2.4)
+#define PAD_LEFT		18
+#define PAD_RIGHT		10
+#define PAD_TOP			8
+#define PAD_BOTTOM		10
 #define TANK_W			14
 #define TANK_H			20
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
@@ -1403,7 +1408,7 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_align_t align
 	lv_obj_t *l = lv_label_create(parent);
 
 	lv_obj_set_style_text_font(l, font, 0);
-	lv_obj_set_width(l, LCD_H_RES - 16);
+	lv_obj_set_width(l, LV_PCT(100));
 	lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
 	lv_label_set_text(l, "");
 	lv_obj_align(l, align, 0, y);
@@ -1448,7 +1453,10 @@ static void screen_build(void)
 
 	lv_obj_set_style_bg_color(scr, lv_color_hex(COL_BG), 0);
 	lv_obj_set_style_text_color(scr, lv_color_hex(COL_TEXT), 0);
-	lv_obj_set_style_pad_all(scr, 8, 0);
+	lv_obj_set_style_pad_top(scr, PAD_TOP, 0);
+	lv_obj_set_style_pad_bottom(scr, PAD_BOTTOM, 0);
+	lv_obj_set_style_pad_left(scr, PAD_LEFT, 0);
+	lv_obj_set_style_pad_right(scr, PAD_RIGHT, 0);
 	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
 	status_bar_build(scr);
@@ -1460,7 +1468,7 @@ static void screen_build(void)
 	lv_obj_set_style_text_color(lbl_extra, lv_color_hex(COL_MUTED), 0);
 
 	bar = lv_bar_create(scr);
-	lv_obj_set_size(bar, LCD_H_RES - 16, 14);
+	lv_obj_set_size(bar, LV_PCT(100), 14);
 	lv_obj_align(bar, LV_ALIGN_TOP_LEFT, 0, 172);
 	lv_bar_set_range(bar, 0, 100);
 	lv_obj_set_style_bg_color(bar, lv_color_hex(COL_TRACK), LV_PART_MAIN);

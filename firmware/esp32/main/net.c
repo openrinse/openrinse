@@ -114,8 +114,8 @@ static void print_status(void)
 	print_time();
 	out("esp reset reasons, newest first: %u %u %u %u %u %u %u %u\n", hist[0], hist[1], hist[2], hist[3],
 	    hist[4], hist[5], hist[6], hist[7]);
-	out("link up=%d suspended=%d down_ms=%lu requests=%lu retries=%lu no_reply=%lu rx_errors=%lu losses=%lu "
-	    "stm32_resets=%lu\n", s.up, s.suspended, (unsigned long)s.down_ms, (unsigned long)k->requests,
+	out("link up=%d incompatible=%d suspended=%d down_ms=%lu requests=%lu retries=%lu no_reply=%lu rx_errors=%lu losses=%lu "
+	    "stm32_resets=%lu\n", s.up, s.incompatible, s.suspended, (unsigned long)s.down_ms, (unsigned long)k->requests,
 	    (unsigned long)k->retries, (unsigned long)k->no_reply, (unsigned long)k->rx_errors,
 	    (unsigned long)k->losses, (unsigned long)k->stm32_resets);
 	if (s.status_valid)
