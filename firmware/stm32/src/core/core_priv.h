@@ -33,6 +33,7 @@ void fault_clear(void);
 void core_status(struct link_status *st);
 void core_info(struct link_info *info);
 uint8_t core_led(const struct link_led *led);
+uint8_t core_debug(uint8_t op);
 
 enum core_module {
 	MOD_INPUTS,

@@ -67,6 +67,7 @@ static struct {
 	uint32_t init_ms;
 	uint32_t last_poll;
 	bool loop_overrun;
+	bool stall;
 	uint32_t stamp[MOD_COUNT];
 
 	uint32_t door_closed_since;
@@ -357,6 +358,16 @@ void core_info(struct link_info *info)
 	info->flash_kb = hw_flash_kb();
 }
 
+uint8_t core_debug(uint8_t op)
+{
+	if (op != LINK_DBG_STALL)
+		return LINK_RES_BAD_PARAM;
+	if (cycle_state() != LINK_ST_IDLE)
+		return LINK_RES_BAD_STATE;
+	core.stall = true;
+	return LINK_RES_OK;
+}
+
 uint8_t core_led(const struct link_led *led)
 {
 	if (led->mode > LINK_LED_FIXED || led->rgb > LED_WHITE)
@@ -414,6 +425,14 @@ void core_poll(void)
 	uint32_t now = hw_millis();
 	uint32_t dt = now - core.last_poll;
 
+	if (core.stall) {
+		hw_outputs_apply(0);
+#ifndef CORE_TEST
+		for (;;)
+			;
+#endif
+		return;
+	}
 	if (dt > LOOP_MAX_MS)
 		core.loop_overrun = true;
 	core.last_poll = now;
@@ -432,7 +451,7 @@ bool core_alive(void)
 {
 	uint32_t now = hw_millis();
 
-	if (core.loop_overrun)
+	if (core.loop_overrun || core.stall)
 		return false;
 	for (int m = 0; m < MOD_COUNT; m++)
 		if (now - core.stamp[m] > MODULE_DEADLINE_MS)

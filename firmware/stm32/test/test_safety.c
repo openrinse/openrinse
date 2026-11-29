@@ -511,6 +511,25 @@ TEST(clock_event)
 	CHECK_EQ(log_count(LINK_EV_CLOCK), 1);
 }
 
+TEST(debug_stall)
+{
+	uint8_t p[1] = { LINK_DBG_STALL };
+
+	power_on();
+	run_ms(100);
+	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_DEBUG, p, 1), LINK_RES_BAD_STATE);
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	CHECK(run_until(is_idle, 60000));
+	p[0] = 0;
+	CHECK_EQ(link_cmd(LINK_DEBUG, p, 1), LINK_RES_BAD_PARAM);
+	p[0] = LINK_DBG_STALL;
+	CHECK_EQ(link_cmd(LINK_DEBUG, p, 1), LINK_RES_OK);
+	run_ms(10);
+	CHECK(!core_alive());
+	CHECK_EQ(sim.requested, 0);
+}
+
 TEST(core_alive)
 {
 	power_on();

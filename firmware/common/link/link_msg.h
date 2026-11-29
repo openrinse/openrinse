@@ -33,6 +33,11 @@ enum link_type {
 	LINK_CART_WRITE		= 0x16,
 	LINK_SERVICE_OUTPUT	= 0x17,
 	LINK_RECIPE		= 0x18,
+	LINK_DEBUG		= 0x19,	// payload: enum link_debug_op; idle only
+};
+
+enum link_debug_op {
+	LINK_DBG_STALL		= 1,	// main loop stops with all outputs off: IWDG reset test
 };
 
 #define LINK_REPLY		0x80

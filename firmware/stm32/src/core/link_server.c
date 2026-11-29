@@ -187,6 +187,8 @@ static uint8_t dispatch(const struct link_frame *f, uint8_t *p)
 		return link_enc_result(p, service(f));
 	case LINK_RECIPE:
 		return link_enc_result(p, recipe(f));
+	case LINK_DEBUG:
+		return link_enc_result(p, f->len == 1 ? core_debug(f->payload[0]) : LINK_RES_BAD_LENGTH);
 	default:
 		return link_enc_result(p, LINK_RES_UNKNOWN_TYPE);
 	}

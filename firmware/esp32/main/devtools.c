@@ -21,6 +21,7 @@
 #include "devtools.h"
 #include "evlog.h"
 #include "link_image.h"
+#include "link_master.h"
 #include "stm32.h"
 #include "stm32_update.h"
 
@@ -287,6 +288,13 @@ bool devtools_cmd(int argc, char **argv, void (*out)(const char *fmt, ...))
 	}
 	if (!strcmp(argv[0], "dbg")) {
 		dbg_dump(out);
+		return true;
+	}
+	if (argc >= 2 && !strcmp(argv[0], "stm32") && !strcmp(argv[1], "stall")) {
+		uint8_t op = LINK_DBG_STALL;
+		int res = linkm_command(LINK_DEBUG, &op, 1, 500);
+
+		out("%s %s\n", res == LINK_RES_OK ? "OK" : "ERR", linkm_result_str(res));
 		return true;
 	}
 	if (argc >= 2 && !strcmp(argv[0], "stm32") && !strcmp(argv[1], "run")) {

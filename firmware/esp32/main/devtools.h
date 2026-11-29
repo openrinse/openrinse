@@ -5,7 +5,7 @@
 
 #include "esp_http_server.h"
 
-#define DEVTOOLS_HELP		"dbg | stm32 run | cart force prime|purge|both|none"
+#define DEVTOOLS_HELP		"dbg | stm32 run | stm32 stall | cart force prime|purge|both|none"
 
 void devtools_start(void);
 void devtools_http_register(httpd_handle_t srv);
