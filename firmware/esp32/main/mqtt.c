@@ -19,6 +19,7 @@
 #include "mqtt_ha.h"
 #include "settings.h"
 #include "status.h"
+#include "stm32_update.h"
 #include "update.h"
 #include "wifi.h"
 
@@ -78,6 +79,7 @@ static uint8_t cycle;
 static struct pending pending;
 static struct state_key last_key;
 static bool state_due;
+static int8_t can_start = -1, can_cancel = -1;	// last published control availability, -1: none
 static TickType_t state_tick;
 static char topic[MQTT_TOPIC_MAX];
 static char payload[MQTT_PAYLOAD_MAX];
@@ -192,6 +194,15 @@ static void remove_configs(void)
 			publish(topic, "", true);
 }
 
+static void remove_stale(void)
+{
+	struct mqtt_dev d;
+
+	dev_info(&d);
+	for (unsigned i = 0; mqtt_ha_stale_topic(i, &d, topic, sizeof(topic)); i++)
+		publish(topic, "", true);
+}
+
 static void publish_cycle(void)
 {
 	publish(own_topic("cycle"), cycle_get(cycle)->name, true);
@@ -262,11 +273,45 @@ static void make_key(struct state_key *k, const struct app_state *a)
 	k->time_valid = a->time_valid;
 }
 
+static void get_machine(struct mqtt_machine *m, const struct linkm_snapshot *s)
+{
+	*m = (struct mqtt_machine){
+		.valid = s->up && s->status_valid,
+		.state = s->st.state,
+		.pause = s->st.pause_reason,
+		.inputs = s->st.inputs,
+		.fault = s->st.fault,
+		.remote_start = settings_get(SET_REMOTE_START),
+		.supply = settings_get(SET_FILL) == LINK_FILL_YV,
+		.busy = stm32_update_busy(),
+	};
+}
+
+static void publish_avail(int8_t *last, bool now, const char *sub)
+{
+	if (*last == now)
+		return;
+	if (publish(own_topic(sub), now ? "online" : "offline", true))
+		*last = now;
+}
+
+static void update_controls(const struct linkm_snapshot *s)
+{
+	struct mqtt_machine m;
+
+	get_machine(&m, s);
+	publish_avail(&can_start, !mqtt_ha_start_block(&m), MQTT_START_AVAIL);
+	publish_avail(&can_cancel, mqtt_ha_can_cancel(&m), MQTT_CANCEL_AVAIL);
+}
+
 static void publish_state(const struct app_state *a)
 {
 	cJSON *j = cJSON_CreateObject();
+	struct mqtt_machine m;
 
+	get_machine(&m, &a->link);
 	status_json(j, a);
+	cJSON_AddStringToObject(j, "activity", mqtt_ha_activity(&m));
 	if (cJSON_PrintPreallocated(j, payload, sizeof(payload), false))
 		publish(own_topic("state"), payload, true);
 	else
@@ -284,6 +329,7 @@ static void update_state(bool changed)
 	if (!changed && !state_due && since < pdMS_TO_TICKS(STATE_PERIOD_MS))
 		return;
 	app_get(&a);
+	update_controls(&a.link);
 	make_key(&k, &a);
 	if (memcmp(&k, &last_key, sizeof(k)))
 		state_due = true;
@@ -308,7 +354,9 @@ static void announce(void)
 	esp_mqtt_client_subscribe_single(client, t, 0);
 	for (unsigned i = 0; i < mqtt_ha_count(); i++)
 		publish_config(i);
+	remove_stale();
 	publish_cycle();
+	can_start = can_cancel = -1;
 	state_due = true;
 	state_tick = xTaskGetTickCount() - pdMS_TO_TICKS(STATE_GAP_MS);
 }
@@ -346,6 +394,28 @@ static int start_cycle(const char *data)
 	return mqtt_ha_cycle_find(data);
 }
 
+// remote_start off is left to cmd_submit, which logs the refusal
+static bool start_ready(const char *name, int cyc)
+{
+	struct linkm_snapshot s;
+	struct mqtt_machine m;
+	const char *block;
+	cJSON *j;
+
+	linkm_get(&s);
+	get_machine(&m, &s);
+	block = mqtt_ha_start_block(&m);
+	if (!block || !m.remote_start)
+		return true;
+	j = cJSON_CreateObject();
+	cJSON_AddStringToObject(j, "cmd", name);
+	cJSON_AddStringToObject(j, "cycle", cycle_get(cyc)->name);
+	cJSON_AddBoolToObject(j, "ok", false);
+	cJSON_AddStringToObject(j, "result", block);
+	publish_json(j);
+	return false;
+}
+
 static void command(const char *name, const char *data)
 {
 	struct cmd_req rq = { 0 };
@@ -379,6 +449,8 @@ static void command(const char *name, const char *data)
 		}
 		rq.start.sel.id = cyc;
 		rq.start.fill = CMD_FILL_SETTING;
+		if (!start_ready(name, cyc))
+			return;
 	}
 	res = cmd_submit(&rq, CMD_SRC_MQTT, &ticket);
 	if (res != CMD_OK) {

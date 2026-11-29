@@ -4,11 +4,13 @@
 #include <string.h>
 
 #include "cycles.h"
+#include "link_msg.h"
 #include "mqtt_ha.h"
 
 // Templates render "None" for missing values: Home Assistant shows those as unknown. Booleans render as
 // "True"/"False".
 #define STATE(tpl)	"\"stat_t\":\"~/state\",\"val_tpl\":\"" tpl "\""
+#define ATTR(tpl)	",\"json_attr_t\":\"~/state\",\"json_attr_tpl\":\"{{ {" tpl "}|tojson }}\""
 #define CMD(name)	"\"cmd_t\":\"~/cmd/" name "\""
 #define BOOL		",\"pl_on\":\"True\",\"pl_off\":\"False\""
 #define CLASS(c)	",\"dev_cla\":\"" c "\""
@@ -16,44 +18,87 @@
 #define DIAG		",\"ent_cat\":\"diagnostic\""
 #define CART		"value_json.cassette and value_json.cassette.present"
 
+enum activity {
+	ACT_IDLE,
+	ACT_RUNNING,
+	ACT_PAUSED,
+	ACT_DOOR_OPEN,
+	ACT_TANK_NOT_FULL,
+	ACT_CANCELLING,
+	ACT_FAULT,
+	ACT_NO_LINK,
+	ACT_COUNT
+};
+
+static const char *const activities[ACT_COUNT] = {
+	[ACT_IDLE] = "idle", [ACT_RUNNING] = "running", [ACT_PAUSED] = "paused", [ACT_DOOR_OPEN] = "door_open",
+	[ACT_TANK_NOT_FULL] = "tank_not_full", [ACT_CANCELLING] = "cancelling", [ACT_FAULT] = "fault",
+	[ACT_NO_LINK] = "no_link",
+};
+
+enum options {
+	OPT_NONE,
+	OPT_ACTIVITY,
+	OPT_CYCLES,
+};
+
 struct entity {
 	const char *comp;
 	const char *obj;
 	const char *name;
+	const char *avail;		// second availability topic, NULL: device availability only
+	enum options ops;
 	const char *extra;
 };
 
 static const struct entity entities[] = {
-	{ "sensor", "state", "State", STATE("{{value_json.state}}") ICON("dishwasher") },
-	{ "sensor", "cycle", "Cycle", STATE("{{value_json.recipe|default('none')}}") },
-	{ "sensor", "phase", "Phase", STATE("{{value_json.phase_type|default('none')}}") },
-	{ "sensor", "remaining", "Remaining",
+	{ "sensor", "state", "State", NULL, OPT_ACTIVITY,
+	  STATE("{{value_json.activity}}") CLASS("enum") ICON("dishwasher")
+	  ATTR("'cycle':value_json.recipe|default(None),'phase':value_json.phase_type|default(None)") },
+	{ "sensor", "remaining", "Remaining", NULL, OPT_NONE,
 	  STATE("{{((value_json.remaining|default(0))/60)|round(0,'ceil')|int}}") CLASS("duration")
 	  ",\"unit_of_meas\":\"min\"" },
-	{ "sensor", "finish", "Finish",
+	{ "sensor", "finish", "Finish", NULL, OPT_NONE,
 	  STATE("{{value_json.finish_unix|int|timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00',false)"
 		" if value_json.finish_unix is defined else None}}") CLASS("timestamp") },
-	{ "sensor", "temperature", "Temperature",
+	{ "sensor", "temperature", "Temperature", NULL, OPT_NONE,
 	  STATE("{{value_json.temp|default(None)}}") CLASS("temperature")
-	  ",\"unit_of_meas\":\"°C\",\"stat_cla\":\"measurement\"" },
-	{ "sensor", "cassette", "Cassette", STATE("{{value_json.cassette.type if " CART " else 'none'}}") },
-	{ "sensor", "cassette_count", "Cassette count",
+	  ",\"unit_of_meas\":\"°C\",\"stat_cla\":\"measurement\"" DIAG },
+	{ "sensor", "cassette", "Cassette", NULL, OPT_NONE,
+	  STATE("{{value_json.cassette.type if " CART " else 'none'}}") DIAG },
+	{ "sensor", "cassette_remaining", "Cassette remaining", NULL, OPT_NONE,
 	  STATE("{{value_json.cassette.count if " CART " else None}}") ICON("counter") },
-	{ "sensor", "fault_code", "Fault code", STATE("{{value_json.fault|default(None)}}") DIAG },
-	{ "binary_sensor", "door", "Door", STATE("{{value_json.door_open|default(None)}}") BOOL CLASS("door") },
-	{ "binary_sensor", "tank", "Tank water", STATE("{{value_json.tank_full|default(None)}}") BOOL CLASS("moisture") },
-	{ "binary_sensor", "fault", "Fault", STATE("{{(value_json.fault|default(0))>0}}") BOOL CLASS("problem") },
-	{ "binary_sensor", "link", "Link", STATE("{{value_json.link}}") BOOL CLASS("connectivity") DIAG },
-	{ "binary_sensor", "remote_start", "Remote start", STATE("{{value_json.remote_start}}") BOOL DIAG },
-	{ "select", "cycle_select", "Cycle selection", CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
-	{ "button", "start", "Start", CMD("start") ICON("play") },
-	{ "button", "pause", "Pause", CMD("pause") ICON("pause") },
-	{ "button", "resume", "Resume", CMD("resume") ICON("play-pause") },
-	{ "button", "cancel", "Cancel", CMD("cancel") ICON("stop") },
-	{ "button", "update_check", "Check for update", CMD("update_check") ",\"ent_cat\":\"config\"" },
+	{ "binary_sensor", "door", "Door", NULL, OPT_NONE,
+	  STATE("{{value_json.door_open|default(None)}}") BOOL CLASS("door") },
+	{ "binary_sensor", "tank", "Tank water", NULL, OPT_NONE,
+	  STATE("{{value_json.tank_full|default(None)}}") BOOL CLASS("moisture") },
+	{ "binary_sensor", "fault", "Fault", NULL, OPT_NONE,
+	  STATE("{{(value_json.fault|default(0))>0}}") BOOL CLASS("problem")
+	  ATTR("'code':value_json.fault|default(None)") },
+	{ "select", "cycle_select", "Cycle", MQTT_START_AVAIL, OPT_CYCLES, CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
+	{ "button", "start", "Start", MQTT_START_AVAIL, OPT_NONE, CMD("start") ICON("play") },
+	{ "button", "cancel", "Cancel", MQTT_CANCEL_AVAIL, OPT_NONE, CMD("cancel") ICON("stop") },
 };
 
 #define ENTITY_COUNT	(sizeof(entities) / sizeof(entities[0]))
+
+// Entities of earlier versions: their retained discovery configs are cleared
+static const struct {
+	const char *comp;
+	const char *obj;
+} stale[] = {
+	{ "sensor", "cycle" },
+	{ "sensor", "phase" },
+	{ "sensor", "cassette_count" },
+	{ "sensor", "fault_code" },
+	{ "binary_sensor", "link" },
+	{ "binary_sensor", "remote_start" },
+	{ "button", "pause" },
+	{ "button", "resume" },
+	{ "button", "update_check" },
+};
+
+#define STALE_COUNT	(sizeof(stale) / sizeof(stale[0]))
 
 struct out {
 	char *buf;
@@ -84,32 +129,50 @@ unsigned mqtt_ha_count(void)
 
 bool mqtt_ha_uses_cycles(unsigned i)
 {
-	return i < ENTITY_COUNT && !strcmp(entities[i].comp, "select");
+	return i < ENTITY_COUNT && entities[i].ops == OPT_CYCLES;
+}
+
+static bool config_topic(const char *comp, const char *obj, const struct mqtt_dev *d, char *topic, size_t len)
+{
+	int n = snprintf(topic, len, "%s/%s/" MQTT_ROOT "_%s/%s/config", d->prefix, comp, d->id, obj);
+
+	return n > 0 && (size_t)n < len;
 }
 
 bool mqtt_ha_topic(unsigned i, const struct mqtt_dev *d, char *topic, size_t len)
 {
-	int n;
-
-	if (i >= ENTITY_COUNT)
-		return false;
-	n = snprintf(topic, len, "%s/%s/" MQTT_ROOT "_%s/%s/config", d->prefix, entities[i].comp, d->id,
-		     entities[i].obj);
-	return n > 0 && (size_t)n < len;
+	return i < ENTITY_COUNT && config_topic(entities[i].comp, entities[i].obj, d, topic, len);
 }
 
-static void put_cycles(struct out *o, uint32_t hidden)
+bool mqtt_ha_stale_topic(unsigned i, const struct mqtt_dev *d, char *topic, size_t len)
+{
+	return i < STALE_COUNT && config_topic(stale[i].comp, stale[i].obj, d, topic, len);
+}
+
+static void put_options(struct out *o, enum options ops, uint32_t hidden)
 {
 	bool first = true;
 
 	put(o, ",\"ops\":[");
-	for (unsigned c = 0; c < CYC_COUNT; c++) {
-		if (hidden >> c & 1)
-			continue;
-		put(o, "%s\"%s\"", first ? "" : ",", cycle_get(c)->name);
-		first = false;
-	}
+	if (ops == OPT_ACTIVITY)
+		for (unsigned a = 0; a < ACT_COUNT; a++)
+			put(o, "%s\"%s\"", a ? "," : "", activities[a]);
+	else
+		for (unsigned c = 0; c < CYC_COUNT; c++) {
+			if (hidden >> c & 1)
+				continue;
+			put(o, "%s\"%s\"", first ? "" : ",", cycle_get(c)->name);
+			first = false;
+		}
 	put(o, "]");
+}
+
+static void put_availability(struct out *o, const char *avail)
+{
+	if (avail)
+		put(o, "\"avty\":[{\"t\":\"~/availability\"},{\"t\":\"~/%s\"}],\"avty_mode\":\"all\",", avail);
+	else
+		put(o, "\"avty_t\":\"~/availability\",");
 }
 
 int mqtt_ha_config(unsigned i, const struct mqtt_dev *d, char *buf, size_t len)
@@ -120,13 +183,60 @@ int mqtt_ha_config(unsigned i, const struct mqtt_dev *d, char *buf, size_t len)
 	if (i >= ENTITY_COUNT || !len)
 		return -1;
 	e = &entities[i];
-	put(&o, "{\"~\":\"" MQTT_ROOT "/%s\",\"name\":\"%s\",\"uniq_id\":\"" MQTT_ROOT "_%s_%s\","
-		"\"avty_t\":\"~/availability\",%s", d->id, e->name, d->id, e->obj, e->extra);
-	if (mqtt_ha_uses_cycles(i))
-		put_cycles(&o, d->hidden_cycles);
+	put(&o, "{\"~\":\"" MQTT_ROOT "/%s\",\"name\":\"%s\",\"uniq_id\":\"" MQTT_ROOT "_%s_%s\",",
+	    d->id, e->name, d->id, e->obj);
+	put_availability(&o, e->avail);
+	put(&o, "%s", e->extra);
+	if (e->ops != OPT_NONE)
+		put_options(&o, e->ops, d->hidden_cycles);
 	put(&o, ",\"dev\":{\"ids\":[\"%s\"],\"name\":\"%s\",\"mf\":\"openrinse\",\"mdl\":\"Smart dishwasher\","
 		"\"sw\":\"%s\",\"cu\":\"http://%s.local/\"}}", d->host, d->host, d->sw, d->host);
 	return o.overflow ? -1 : (int)o.n;
+}
+
+const char *mqtt_ha_activity(const struct mqtt_machine *m)
+{
+	if (!m->valid)
+		return activities[ACT_NO_LINK];
+	switch (m->state) {
+	case LINK_ST_IDLE:
+		return activities[m->fault ? ACT_FAULT : ACT_IDLE];
+	case LINK_ST_PREFILL:
+	case LINK_ST_RUNNING:
+		return activities[ACT_RUNNING];
+	case LINK_ST_PAUSED:
+		return activities[m->pause == LINK_PAUSE_DOOR ? ACT_DOOR_OPEN :
+				  m->pause == LINK_PAUSE_WATER ? ACT_TANK_NOT_FULL : ACT_PAUSED];
+	case LINK_ST_CANCELLING:
+		return activities[ACT_CANCELLING];
+	default:
+		return activities[ACT_NO_LINK];
+	}
+}
+
+// A latched fault blocks remote starts until a start on the device clears it
+const char *mqtt_ha_start_block(const struct mqtt_machine *m)
+{
+	if (!m->valid)
+		return "no link";
+	if (m->busy)
+		return "STM32 update";
+	if (m->state != LINK_ST_IDLE)
+		return "cycle running";
+	if (m->fault)
+		return "fault";
+	if (!m->remote_start)
+		return "remote start disabled";
+	if (m->inputs & LINK_IN_DOOR_OPEN)
+		return "door open";
+	if (!m->supply && !(m->inputs & LINK_IN_TANK_FULL))
+		return "tank not full";
+	return NULL;
+}
+
+bool mqtt_ha_can_cancel(const struct mqtt_machine *m)
+{
+	return m->valid && (m->state == LINK_ST_PREFILL || m->state == LINK_ST_RUNNING || m->state == LINK_ST_PAUSED);
 }
 
 int mqtt_ha_cycle_find(const char *s)
