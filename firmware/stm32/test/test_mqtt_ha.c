@@ -71,7 +71,8 @@ TEST(mqtt_entities)
 		"sensor/openrinse_a1b2c3/cycle/", "sensor/openrinse_a1b2c3/phase/", "sensor/openrinse_a1b2c3/fault_code/",
 		"binary_sensor/openrinse_a1b2c3/link/", "binary_sensor/openrinse_a1b2c3/remote_start/",
 		"button/openrinse_a1b2c3/pause/", "button/openrinse_a1b2c3/resume/", "button/openrinse_a1b2c3/update_check/",
-		"sensor/openrinse_a1b2c3/cassette_count/",
+		"sensor/openrinse_a1b2c3/cassette_count/", "binary_sensor/openrinse_a1b2c3/tank/",
+		"binary_sensor/openrinse_a1b2c3/fault/",
 	};
 	char t[MQTT_TOPIC_MAX], b[MQTT_PAYLOAD_MAX];
 	unsigned n;

@@ -10,6 +10,7 @@
 #include "cycles.h"
 #include "settings.h"
 #include "status.h"
+#include "strings.h"
 #include "wallclock.h"
 
 #define NAME(tab, i)	((unsigned)(i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")
@@ -68,6 +69,8 @@ static void add_machine(cJSON *j, const struct linkm_snapshot *s)
 	cJSON_AddBoolToObject(j, "door_open", st->inputs & LINK_IN_DOOR_OPEN);
 	cJSON_AddBoolToObject(j, "tank_full", st->inputs & LINK_IN_TANK_FULL);
 	cJSON_AddNumberToObject(j, "fault", st->fault);
+	if (st->fault)
+		cJSON_AddStringToObject(j, "fault_text", str(str_fault(st->fault)));
 }
 
 cJSON *status_cart_json(const struct cart_info *ci)

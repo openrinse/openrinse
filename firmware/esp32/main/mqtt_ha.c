@@ -70,10 +70,11 @@ static const struct entity entities[] = {
 	  STATE("{{value_json.cassette.count if " CART " else None}}") ICON("counter") },
 	{ "binary_sensor", "door", "Door", NULL, OPT_NONE,
 	  STATE("{{value_json.door_open|default(None)}}") BOOL CLASS("door") },
-	{ "binary_sensor", "tank", "Water tank", NULL, OPT_NONE,
-	  STATE("{{value_json.tank_full|default(None)}}") BOOL CLASS("moisture") },
-	{ "binary_sensor", "fault", "Fault", NULL, OPT_NONE,
-	  STATE("{{(value_json.fault|default(0))>0}}") BOOL CLASS("problem")
+	{ "sensor", "water_tank", "Water tank", NULL, OPT_NONE,
+	  STATE("{{('Full' if value_json.tank_full else 'Not full') if value_json.tank_full is defined else None}}")
+	  ICON("water") },
+	{ "sensor", "fault_text", "Fault", NULL, OPT_NONE,
+	  STATE("{{value_json.fault_text|default('None')}}") ICON("alert-circle-outline")
 	  ATTR("'code':value_json.fault|default(None)") },
 	{ "select", "cycle_select", "Cycle", MQTT_START_AVAIL, OPT_CYCLES, CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
 	{ "button", "start", "Start", MQTT_START_AVAIL, OPT_NONE, CMD("start") ICON("play") },
@@ -96,6 +97,8 @@ static const struct {
 	{ "button", "pause" },
 	{ "button", "resume" },
 	{ "button", "update_check" },
+	{ "binary_sensor", "tank" },
+	{ "binary_sensor", "fault" },
 };
 
 #define STALE_COUNT	(sizeof(stale) / sizeof(stale[0]))

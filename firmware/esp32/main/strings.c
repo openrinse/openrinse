@@ -1,3 +1,7 @@
+#include <stddef.h>
+#include <stdint.h>
+
+#include "link_msg.h"
 #include "strings.h"
 
 static const char *const table[S_COUNT] = {
@@ -206,4 +210,48 @@ static const char *const table[S_COUNT] = {
 const char *str(enum str_id id)
 {
 	return (unsigned)id < S_COUNT && table[id] ? table[id] : "";
+}
+
+struct fault_text {
+	uint8_t code;
+	enum str_id text;
+	enum str_id action;
+};
+
+static const struct fault_text faults[] = {
+	{ LINK_FAULT_NTC_OPEN,		S_FAULT_NTC_OPEN,	S_FAULT_NTC_OPEN_ACTION },
+	{ LINK_FAULT_NTC_SHORT,		S_FAULT_NTC_SHORT,	S_FAULT_NTC_SHORT_ACTION },
+	{ LINK_FAULT_NTC_RANGE,		S_FAULT_NTC_RANGE,	S_FAULT_NTC_RANGE_ACTION },
+	{ LINK_FAULT_OVERTEMP,		S_FAULT_OVERTEMP,	S_FAULT_OVERTEMP_ACTION },
+	{ LINK_FAULT_HEAT_NO_EFFECT,	S_FAULT_HEAT,		S_FAULT_HEAT_ACTION },
+	{ LINK_FAULT_PHASE_TIME,	S_FAULT_PHASE_TIME,	S_FAULT_RESTART_ACTION },
+	{ LINK_FAULT_CYCLE_TIME,	S_FAULT_CYCLE_TIME,	S_FAULT_RESTART_ACTION },
+	{ LINK_FAULT_OUTPUTS,		S_FAULT_OUTPUTS,	S_FAULT_OUTPUTS_ACTION },
+	{ LINK_FAULT_VALVE_TIME,	S_FAULT_VALVE_TIME,	S_FAULT_VALVE_TIME_ACTION },
+	{ LINK_FAULT_AUX_INPUT,		S_FAULT_AUX_INPUT,	S_FAULT_AUX_INPUT_ACTION },
+	{ LINK_FAULT_DOOR_RELEASE,	S_FAULT_DOOR_RELEASE,	S_FAULT_DOOR_RELEASE_ACTION },
+	{ LINK_FAULT_WATCHDOG,		S_FAULT_WATCHDOG,	S_FAULT_WATCHDOG_ACTION },
+	{ LINK_FAULT_INTERRUPTED,	S_FAULT_INTERRUPTED,	S_FAULT_INTERRUPTED_ACTION },
+};
+
+static const struct fault_text *fault_lookup(uint8_t code)
+{
+	for (size_t i = 0; i < sizeof(faults) / sizeof(faults[0]); i++)
+		if (faults[i].code == code)
+			return &faults[i];
+	return NULL;
+}
+
+enum str_id str_fault(uint8_t code)
+{
+	const struct fault_text *f = fault_lookup(code);
+
+	return f ? f->text : S_FAULT_UNKNOWN;
+}
+
+enum str_id str_fault_action(uint8_t code)
+{
+	const struct fault_text *f = fault_lookup(code);
+
+	return f ? f->action : S_NONE;
 }

@@ -2,6 +2,8 @@
 // translations: callers use ids, never literals. Control port and log texts are not included.
 #pragma once
 
+#include <stdint.h>
+
 enum str_id {
 	S_NONE,
 
@@ -221,3 +223,6 @@ enum str_id {
 };
 
 const char *str(enum str_id id);
+// STM32 fault code: text, recommended action (S_NONE for an unknown code)
+enum str_id str_fault(uint8_t code);
+enum str_id str_fault_action(uint8_t code);
