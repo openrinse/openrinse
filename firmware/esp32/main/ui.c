@@ -266,17 +266,17 @@ static void standby_exit(void)
 
 static void standby_update(const struct screen *scr, const struct app_state *s, bool input)
 {
-	static bool door_was_open;
+	static uint8_t inputs_were;
 	static uint32_t losses;
 	static int64_t active_us;
 	int64_t now = esp_timer_get_time();
-	bool door = s->link.status_valid && (s->link.st.inputs & LINK_IN_DOOR_OPEN);
+	uint8_t inputs = s->link.status_valid ? s->link.st.inputs & (LINK_IN_DOOR_OPEN | LINK_IN_TANK_FULL) : inputs_were;
 	// STM32 resets are not a wake source: the panel is re-initialised in the background (panel_reinit)
-	bool event = (door && !door_was_open) || s->link.stats.losses != losses;
+	bool event = inputs != inputs_were || s->link.stats.losses != losses;
 	int64_t timeout_us = settings_get(SET_STANDBY_S) * 1000000LL;
 	bool req = standby_req;
 
-	door_was_open = door;
+	inputs_were = inputs;
 	losses = s->link.stats.losses;
 	if (input || event || wake_req || !active_us || !scr->standby) {
 		wake_req = false;

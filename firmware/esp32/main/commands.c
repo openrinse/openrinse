@@ -19,6 +19,7 @@
 #define LINK_TIMEOUT_MS		1000
 #define DOOR_RELEASE_MS		600	// stock
 #define REBOOT_DELAY_MS		300	// lets the caller send its reply
+#define CART_POLL_MS		3000	// no presence input: the cassette is detected by reading its EEPROM
 
 struct item {
 	struct cmd_req rq;
@@ -165,6 +166,16 @@ static void publish(const struct cmd_done *d)
 	app_changed();
 }
 
+static void cart_poll(void)
+{
+	struct linkm_snapshot s;
+	struct cart_info ci;
+
+	linkm_get(&s);
+	if (s.up && s.status_valid && s.st.state == LINK_ST_IDLE && !s.incompatible && !stm32_update_busy())
+		cart_read(&ci);
+}
+
 static void cmd_task(void *arg)
 {
 	struct item it;
@@ -172,7 +183,10 @@ static void cmd_task(void *arg)
 	for (;;) {
 		struct cmd_done d;
 
-		xQueueReceive(q, &it, portMAX_DELAY);
+		if (xQueueReceive(q, &it, pdMS_TO_TICKS(CART_POLL_MS)) != pdTRUE) {
+			cart_poll();
+			continue;
+		}
 		memset(&d, 0, sizeof(d));
 		d.ticket = it.ticket;
 		d.type = it.rq.type;

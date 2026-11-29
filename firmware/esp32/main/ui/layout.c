@@ -22,10 +22,15 @@
 #define TANK_W			14
 #define TANK_H			20
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
+#define CASS_W			32
+#define CASS_H			22
+#define CASS_X			(TANK_X + TANK_W + 8)
+#define NOTCH_W			10
+#define NOTCH_H			5
 
 #define PATTERN_LINES		20
 
-static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill, *bar, *pattern;
+static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill, *cass, *cass_notch, *cass_count, *bar, *pattern;
 static lv_obj_t *lbl[LINE_COUNT];
 static char lines[LINE_COUNT][TEXT_MAX];
 static uint32_t colour, colour_shown;
@@ -49,10 +54,11 @@ static void set_text(lv_obj_t *l, const char *s)
 		lv_label_set_text(l, s);
 }
 
-// Clock (only with valid wall time) left; tank float and Wi-Fi right
+// Clock (only with valid wall time) left; cassette with remaining cycles, tank float and Wi-Fi right
 static void status_bar(const struct app_state *s)
 {
-	char clock[8] = "";
+	bool cassette = s->link.status_valid && s->cart_valid && s->cart.present;
+	char clock[8] = "", count[4];
 	struct tm tm;
 
 	if (wallclock_local(time(NULL), &tm))
@@ -61,6 +67,12 @@ static void status_bar(const struct app_state *s)
 	lv_obj_set_style_text_opa(lbl_wifi, s->wifi_up ? LV_OPA_COVER : LV_OPA_40, 0);
 	visible(tank, s->link.status_valid);
 	visible(tank_fill, s->link.status_valid && (s->link.st.inputs & LINK_IN_TANK_FULL));
+	visible(cass, cassette);
+	visible(cass_notch, cassette);
+	if (cassette) {
+		snprintf(count, sizeof(count), "%u", s->cart.count);
+		set_text(cass_count, count);
+	}
 }
 
 void lay_begin(const struct app_state *s)
@@ -162,6 +174,32 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_set_style_bg_opa(tank_fill, LV_OPA_COVER, 0);
 	lv_obj_set_style_radius(tank_fill, 1, 0);
 	lv_obj_add_flag(tank_fill, LV_OBJ_FLAG_HIDDEN);
+
+	cass = lv_obj_create(scr);
+	lv_obj_remove_style_all(cass);
+	lv_obj_set_size(cass, CASS_W, CASS_H);
+	lv_obj_set_style_border_width(cass, 2, 0);
+	lv_obj_set_style_border_color(cass, lv_color_hex(COL_TEXT), 0);
+	lv_obj_set_style_radius(cass, 3, 0);
+	lv_obj_align(cass, LV_ALIGN_TOP_RIGHT, -CASS_X, 0);
+	lv_obj_add_flag(cass, LV_OBJ_FLAG_HIDDEN);
+
+	cass_count = lv_label_create(cass);
+	lv_obj_set_style_text_font(cass_count, &lv_font_montserrat_14, 0);
+	lv_label_set_text(cass_count, "");
+	lv_obj_align(cass_count, LV_ALIGN_CENTER, 0, -2);
+
+	// Indent between the two compartments, drawn over the bottom edge
+	cass_notch = lv_obj_create(scr);
+	lv_obj_remove_style_all(cass_notch);
+	lv_obj_set_size(cass_notch, NOTCH_W, NOTCH_H);
+	lv_obj_set_style_bg_color(cass_notch, lv_color_hex(COL_BG), 0);
+	lv_obj_set_style_bg_opa(cass_notch, LV_OPA_COVER, 0);
+	lv_obj_set_style_border_width(cass_notch, 2, 0);
+	lv_obj_set_style_border_side(cass_notch, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT, 0);
+	lv_obj_set_style_border_color(cass_notch, lv_color_hex(COL_TEXT), 0);
+	lv_obj_align(cass_notch, LV_ALIGN_TOP_RIGHT, -(CASS_X + (CASS_W - NOTCH_W) / 2), CASS_H - NOTCH_H);
+	lv_obj_add_flag(cass_notch, LV_OBJ_FLAG_HIDDEN);
 }
 
 void lay_build(void)
