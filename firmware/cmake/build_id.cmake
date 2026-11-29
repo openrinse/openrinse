@@ -14,7 +14,7 @@ if(GIT)
 	if(res EQUAL 0 AND hash MATCHES "^[0-9a-f]+$")
 		string(SUBSTRING ${hash} 0 8 build_id)
 		set(build_id 0x${build_id})
-		execute_process(COMMAND ${GIT} -C ${SRC_DIR} status --porcelain -- ${CMAKE_CURRENT_LIST_DIR}/..
+		execute_process(COMMAND ${GIT} -C ${SRC_DIR} status --porcelain --untracked-files=no -- ${CMAKE_CURRENT_LIST_DIR}/..
 			OUTPUT_VARIABLE changes RESULT_VARIABLE res ERROR_QUIET)
 		if(res EQUAL 0 AND changes STREQUAL "")
 			set(build_dirty 0)
