@@ -2,7 +2,7 @@ set(STM32_DIR ${CMAKE_CURRENT_LIST_DIR}/../../stm32)
 set(OPENRINSE_STM32_IMAGE "${STM32_DIR}/build/openrinse.bin" CACHE FILEPATH "STM32 image embedded in the application")
 set(STM32_IMAGE_COPY ${CMAKE_BINARY_DIR}/stm32_image.bin)
 
-set(srcs "main.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "evlog.c" "link_master.c" "net.c" "settings.c"
+set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "evlog.c" "link_master.c" "net.c" "settings.c"
 	 "stm32.c" "stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/input.c" "ui/layout.c" "ui/lights.c"
 	 "ui/scr_cassette.c" "ui/scr_custom.c" "ui/scr_cycles.c" "ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c"
 	 "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_running.c" "ui/scr_settings.c" "ui/sound.c" "wallclock.c" "web.c" "wifi.c")
@@ -14,7 +14,7 @@ idf_component_register(SRCS ${srcs}
 		       PRIV_REQUIRES openrinse_link esp_driver_uart esp_driver_gpio esp_driver_spi esp_driver_ledc
 				     esp_driver_touch_sens esp_lcd esp_wifi esp_netif esp_event esp_http_server
 				     esp_partition app_update nvs_flash esp_timer espcoredump lwip spi_flash mbedtls
-		       EMBED_FILES ${STM32_IMAGE_COPY})
+		       EMBED_FILES ${STM32_IMAGE_COPY} "api_page.html")
 
 if(CMAKE_BUILD_EARLY_EXPANSION)
 	return()
