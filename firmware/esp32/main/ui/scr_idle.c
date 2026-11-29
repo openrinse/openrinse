@@ -34,7 +34,7 @@ static void key(uint8_t key, const struct app_state *s)
 		nav_push(&scr_cycles);
 	} else {
 		settings_recent_cycle(&recent);
-		start_cycle(&recent);
+		start_cycle(&recent, s);
 	}
 }
 

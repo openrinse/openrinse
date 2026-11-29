@@ -4,7 +4,7 @@ set(STM32_IMAGE_COPY ${CMAKE_BINARY_DIR}/stm32_image.bin)
 
 set(srcs "main.c" "app.c" "cart.c" "commands.c" "cycles.c" "evlog.c" "link_master.c" "net.c" "settings.c"
 	 "stm32.c" "stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/input.c" "ui/layout.c" "ui/lights.c"
-	 "ui/scr_cassette.c" "ui/scr_custom.c" "ui/scr_cycles.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c"
+	 "ui/scr_cassette.c" "ui/scr_custom.c" "ui/scr_cycles.c" "ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c"
 	 "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_running.c" "ui/scr_settings.c" "ui/sound.c" "wallclock.c")
 if(CONFIG_OPENRINSE_DEVTOOLS)
 	list(APPEND srcs "devtools.c")

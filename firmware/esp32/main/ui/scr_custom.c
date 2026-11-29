@@ -25,7 +25,7 @@ static void key(uint8_t key, const struct app_state *s)
 	else if (sel == CUS_TEMP)
 		custom.temp_c = custom_next_temp(custom.temp_c);
 	else if (sel == CUS_START)
-		start_cycle(&custom);
+		start_cycle(&custom, s);
 	else
 		nav_pop();
 }

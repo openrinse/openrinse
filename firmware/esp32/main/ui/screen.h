@@ -22,7 +22,7 @@ struct screen {
 	bool door_release;		// touch key releases the door
 };
 
-extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_cassette;
+extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_cassette, scr_empty;
 extern const struct screen scr_update, scr_link, scr_end, scr_fault, scr_paused, scr_running;
 
 void nav_push(const struct screen *scr);
@@ -34,8 +34,10 @@ bool ui_cmd(const struct cmd_req *rq);
 bool ui_cmd_type(uint8_t type);
 // Type of the queued or executing device command, CMD_COUNT if none
 uint8_t ui_cmd_pending(void);
-// CMD_START with the fill mode setting
-void start_cycle(const struct cycle_sel *sel);
+// CMD_START with the fill mode setting; asks for confirmation first if the cassette is empty
+void start_cycle(const struct cycle_sel *sel, const struct app_state *s);
+void start_cycle_now(const struct cycle_sel *sel);
+void scr_empty_set(const struct cycle_sel *sel);
 
 // Next or previous entry of a wrapping list
 uint8_t step_sel(uint8_t sel, uint8_t key, uint8_t count);

@@ -161,11 +161,22 @@ bool ui_cmd_type(uint8_t type)
 	return ui_cmd(&rq);
 }
 
-void start_cycle(const struct cycle_sel *sel)
+void start_cycle_now(const struct cycle_sel *sel)
 {
 	struct cmd_req rq = { .type = CMD_START, .start = { .sel = *sel, .fill = CMD_FILL_SETTING } };
 
 	ui_cmd(&rq);
+}
+
+// The cassette is read again at start: a cassette inserted before OK is used
+void start_cycle(const struct cycle_sel *sel, const struct app_state *s)
+{
+	if (cycle_get(sel->id)->dosing && s->cart_valid && s->cart.present && !s->cart.count) {
+		scr_empty_set(sel);
+		nav_push(&scr_empty);
+	} else {
+		start_cycle_now(sel);
+	}
 }
 
 static void refused(const struct cmd_done *d)

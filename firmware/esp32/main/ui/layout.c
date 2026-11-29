@@ -21,7 +21,7 @@
 #define PAD_TOP			12
 #define PAD_BOTTOM		12
 #define TANK_W			14
-#define TANK_H			20
+#define TANK_H			22	// same height as the cassette
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
 #define DROP_W			6
 #define DROP_H			8
@@ -55,6 +55,19 @@ static void set_text(lv_obj_t *l, const char *s)
 {
 	if (strcmp(lv_label_get_text(l), s))
 		lv_label_set_text(l, s);
+}
+
+static void cass_colour(uint32_t rgb)
+{
+	static uint32_t shown = COL_TEXT;
+	lv_color_t c = lv_color_hex(rgb);
+
+	if (rgb == shown)
+		return;
+	shown = rgb;
+	lv_obj_set_style_border_color(cass, c, 0);
+	lv_obj_set_style_border_color(cass_notch, c, 0);
+	lv_obj_set_style_text_color(cass_count, c, 0);
 }
 
 // Circle at the bottom, triangle to the tip; tangent points at 30 degrees
@@ -104,6 +117,7 @@ static void status_bar(const struct app_state *s)
 	if (cassette) {
 		snprintf(count, sizeof(count), "%u", s->cart.count);
 		set_text(cass_count, count);
+		cass_colour(s->cart.count ? COL_TEXT : COL_FAULT);
 	}
 }
 
@@ -196,7 +210,7 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_set_style_border_color(tank, lv_color_hex(COL_TEXT), 0);
 	lv_obj_set_style_radius(tank, 3, 0);
 	lv_obj_set_style_pad_all(tank, 2, 0);
-	lv_obj_align(tank, LV_ALIGN_TOP_RIGHT, -TANK_X, 1);
+	lv_obj_align(tank, LV_ALIGN_TOP_RIGHT, -TANK_X, 0);
 	lv_obj_add_flag(tank, LV_OBJ_FLAG_HIDDEN);
 
 	tank_fill = lv_obj_create(tank);
@@ -225,7 +239,7 @@ static void status_bar_build(lv_obj_t *scr)
 	cass_count = lv_label_create(cass);
 	lv_obj_set_style_text_font(cass_count, &lv_font_montserrat_14, 0);
 	lv_label_set_text(cass_count, "");
-	lv_obj_align(cass_count, LV_ALIGN_CENTER, 0, -2);
+	lv_obj_align(cass_count, LV_ALIGN_CENTER, 0, -1);
 
 	// Indent between the two compartments, drawn over the bottom edge
 	cass_notch = lv_obj_create(scr);

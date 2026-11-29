@@ -25,7 +25,7 @@ static void key(uint8_t key, const struct app_state *s)
 	else if (sel == CYC_CUSTOM)
 		nav_push(&scr_custom);
 	else
-		start_cycle(&cs);
+		start_cycle(&cs, s);
 }
 
 static void render(const struct app_state *s)
