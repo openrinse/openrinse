@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch the current UI frame from a devtools build (GET /frame) and write it as PNG.
+"""Fetch the current UI frame (GET /api/frame) and write it as PNG.
 
 usage: frame.py HOST OUT.png [--bezel] [--scale N]
   password from the environment variable OPENRINSE_PASS (HTTP Basic auth)
@@ -76,7 +76,7 @@ def main():
     ap.add_argument("--scale", type=int, default=1)
     a = ap.parse_args()
 
-    raw = urllib.request.urlopen(request(f"http://{a.host}/frame"), timeout=10).read()
+    raw = urllib.request.urlopen(request(f"http://{a.host}/api/frame"), timeout=10).read()
     if len(raw) != W * H * 2:
         raise SystemExit(f"short frame: {len(raw)} bytes")
     rows = rgb565_to_rows(raw)

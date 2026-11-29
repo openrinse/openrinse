@@ -5,7 +5,7 @@
 
 #include "esp_http_server.h"
 
-#define WEB_ROUTES_MAX		32
+#define WEB_ROUTES_MAX		48
 
 typedef esp_err_t (*web_handler_t)(httpd_req_t *req);
 

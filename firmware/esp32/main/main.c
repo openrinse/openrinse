@@ -10,6 +10,8 @@
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nvs_flash.h"
 
 #include "app.h"
@@ -68,6 +70,24 @@ const char *sys_ota_state(void)
 		return "valid";
 	default:
 		return "undefined";
+	}
+}
+
+void sys_stacks(void (*fn)(const char *name, unsigned free_b, void *arg), void *arg)
+{
+	static const char *const names[] = {
+		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "ctrl", "httpd",
+#ifdef CONFIG_OPENRINSE_DEVTOOLS
+		"dbg_rx", "dbg_port",
+#endif
+		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer",
+	};
+
+	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		TaskHandle_t t = xTaskGetHandle(names[i]);
+
+		if (t)
+			fn(names[i], uxTaskGetStackHighWaterMark(t), arg);
 	}
 }
 

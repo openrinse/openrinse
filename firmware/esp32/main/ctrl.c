@@ -147,24 +147,15 @@ static void print_command(void)
 		    linkm_result_str(d.link_res), (unsigned long)d.ticket, cmd_busy());
 }
 
-// Unused stack in bytes; tasks not running are left out
+static void print_stack(const char *name, unsigned free_b, void *arg)
+{
+	out(" %s=%u", name, free_b);
+}
+
 static void print_stacks(void)
 {
-	static const char *const names[] = {
-		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "ctrl", "httpd",
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-		"dbg_rx", "dbg_port",
-#endif
-		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer",
-	};
-
 	out("stack");
-	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-		TaskHandle_t t = xTaskGetHandle(names[i]);
-
-		if (t)
-			out(" %s=%u", names[i], (unsigned)uxTaskGetStackHighWaterMark(t));
-	}
+	sys_stacks(print_stack, NULL);
 	out("\n");
 }
 

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openrinse</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.4 system-ui,sans-serif;max-width:40em;margin:0 auto;padding:0 .8em 2em;background:#f2f0ec;color:#222}
+header{display:flex;align-items:baseline;gap:.6em;padding:.7em 0 .3em}
+h1{font-size:1.3em;margin:0}h2{font-size:1.05em;margin:1.2em 0 .4em}
+#hs{color:#555;font-size:.9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav{display:flex;flex-wrap:wrap;gap:.3em;border-bottom:1px solid #ccc;padding-bottom:.4em}
+nav a{padding:.3em .7em;border-radius:4px;color:#245;text-decoration:none;background:#e4e1db}
+nav a.on{background:#2a5d9f;color:#fff}
+section{display:none;padding-top:.4em}section.on{display:block}
+.card{background:#fff;border-radius:6px;padding:.6em .8em;margin:.5em 0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.15em .9em;margin:0}
+dt{color:#666}dd{margin:0}
+label{display:block;margin-top:.8em;font-weight:600}
+label>select,label>span{display:block;margin-top:.2em}
+small{display:block;color:#666;font-weight:normal}
+.note{color:#8a5a00}
+input,select,button{font:inherit}
+input[type=text],input[type=number],input[type=password]{width:100%;padding:.3em;border:1px solid #bbb;border-radius:4px}
+select{padding:.25em}
+.c{display:inline-block;margin-right:1em;font-weight:normal}
+button{margin:.3em .3em 0 0;padding:.35em .9em;border:1px solid #2a5d9f;border-radius:4px;background:#fff;color:#2a5d9f;cursor:pointer}
+button.p{background:#2a5d9f;color:#fff}button.w{border-color:#b33;color:#b33}
+button:disabled{opacity:.45;cursor:default}
+#msg{position:sticky;bottom:0;margin:1em 0 0;white-space:pre-line}
+#msg:not(:empty){background:#fff3d6;border:1px solid #e0c070;border-radius:4px;padding:.5em}
+#cf{background:#fff3d6;border:1px solid #e0c070;border-radius:6px;padding:.5em .8em;margin:.5em 0}
+.bad{color:#b33}.ok{color:#2a7a2a}
+progress{width:100%;height:1em}
+table{border-collapse:collapse;width:100%;font-size:.88em}
+td{padding:.2em .4em;border-top:1px solid #e6e3de;vertical-align:top}
+td:first-child{white-space:nowrap;color:#666}
+canvas{width:100%;max-width:640px;image-rendering:pixelated;background:#000;display:block}
+pre{white-space:pre-wrap;margin:.3em 0;font:inherit}
+footer{margin-top:2em;font-size:.85em}footer a{color:#666}
+</style></head><body>
+<header><h1>openrinse</h1><span id="hs"></span></header>
+<nav id="nav"><a href="#status">Status</a><a href="#control">Control</a><a href="#settings">Settings</a><a href="#cassette">Cassette</a><a href="#log">Log</a><a href="#update">Update</a><a href="#screen">Screen</a><a href="#password">Password</a></nav>
+<div id="cf" hidden></div>
+
+<section id="status"><div class="card"><dl id="st"><dt>State</dt><dd>-</dd></dl></div></section>
+
+<section id="control">
+<div class="card"><button data-c="pause">Pause</button><button data-c="resume">Resume</button><button data-c="cancel" class="w">Cancel</button><button data-c="drain">Drain</button><button data-c="door">Door release</button></div>
+<div id="start" hidden><h2>Start</h2><div class="card"><div id="cyc"></div>
+<label>Custom <small>time and temperature preset</small></label><select id="cm"></select> min <select id="ct"></select> °C <button id="cs" class="p">Start custom</button></div></div>
+<p id="nostart"><small>Start from the network is off. Enable remote start in Settings.</small></p>
+</section>
+
+<section id="settings"><div class="card"><form id="f"></form><button id="save" class="p">Save</button></div></section>
+
+<section id="cassette"><div class="card"><dl id="ca"></dl>
+<button id="cread">Read</button><button id="crefill" class="w">Refill</button>
+<small>Refill sets the counter to the full count. Use only after the cassette was refilled.</small></div></section>
+
+<section id="log"><div class="card">
+<select id="lf"><option value="">All</option><option value="esp">ESP</option><option value="stm32">STM32</option></select>
+<button id="lr">Refresh</button><button id="lp">Newer</button><button id="ln">Older</button> <span id="lpg"></span>
+<table><tbody id="lt"></tbody></table></div></section>
+
+<section id="update"><div class="card" id="up">-</div>
+<div class="card"><label>Package upload <small>openrinse_esp32.bin; installs after confirmation on the device</small></label>
+<input type="file" id="uf" accept=".bin"><button id="ub">Upload</button><progress id="upr" max="1" value="0" hidden></progress></div></section>
+
+<section id="screen"><div class="card">
+<canvas id="cv" width="320" height="240"></canvas>
+<button id="sg" class="p">Grab</button><button id="sd" disabled>Download PNG</button>
+<label class="c"><input type="checkbox" id="sb"> Bezel</label>
+<small>Grabbing wakes the display from standby.</small></div></section>
+
+<section id="password"><div class="card"><small id="pws"></small>
+<input id="pw" type="password" minlength="8" maxlength="63" placeholder="new password, 8..63 characters" autocomplete="new-password">
+<button id="pwset" class="p">Set</button><button id="pwdel" class="w">Remove</button></div></section>
+
+<p id="msg"></p>
+<footer><a href="/debug">Debug</a></footer>
+<script>
+const $=i=>document.getElementById(i);
+const RUN=['prefill','running','paused','cancelling'];
+let S=[],ST={},LOG=[],lpage=0,frame=null,timer,cfOn=true,upOn=true;
+function api(p,b,raw){
+ const o=b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)};
+ return fetch('/api/'+p,o).then(r=>raw?r:r.json().catch(()=>({})).then(j=>(j._s=r.status,j)));
+}
+function msg(t){$('msg').textContent=t||''}
+function el(t,a,...c){const e=document.createElement(t);Object.assign(e,a||{});e.append(...c);return e}
+function opt(s,v,t){s.add(el('option',{value:v,text:t==null?v:t}))}
+function dl(id,rows){$(id).replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]))}
+function hm(s){s=Math.round(s/60);return s>=60?Math.floor(s/60)+' h '+s%60+' min':s+' min'}
+function hms(s){s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return (h?h+' h ':'')+m+' min '+s%60+' s'}
+function err(r){return (r.error||r.result||'HTTP '+r._s)+(r.link&&r.link!='OK'?': '+r.link:'')+(r.cassette?': '+r.cassette:'')}
+
+/* ---- tabs ---- */
+function tab(){
+ const h=location.hash.slice(1)||'status';
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==h));
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash=='#'+h));
+ if(h=='log'&&!LOG.length)logLoad();
+ if(h=='cassette')cart();
+ if(h=='update')upd();
+}
+window.onhashchange=tab;
+
+/* ---- status ---- */
+function cassTxt(c){return c?(c.present?c.type+' '+c.count+(c.full?'/'+c.full:''):'no cassette'):'not read'}
+function status(){
+ clearTimeout(timer);
+ api('status').then(s=>{
+  ST=s;const run=RUN.includes(s.state);
+  dl('st',[
+   ['State',s.state+(s.pause?' ('+s.pause+')':'')],
+   s.recipe&&['Cycle',s.recipe],
+   s.recipe&&['Phase',s.phase+' '+s.phase_type+' '+hm(s.phase_elapsed)+' / '+hm(s.phase_total)],
+   s.recipe&&['Remaining',hm(s.remaining)],
+   s.finish&&['Finish',s.finish],
+   s.temp!==undefined&&['Temperature',(s.temp==null?'-':s.temp.toFixed(1)+' °C')+(s.setpoint?', setpoint '+s.setpoint+' °C':'')],
+   s.door_open!==undefined&&['Door',s.door_open?'open':'closed'],
+   s.tank_full!==undefined&&['Tank',s.tank_full?'full':'empty'],
+   ['Cassette',cassTxt(s.cassette)],
+   ['Fault',s.fault?el('span',{className:'bad'},'0x'+s.fault.toString(16)):'none'],
+   ['Link',s.link?'up':el('span',{className:'bad'},'no link to power board')],
+   ['Wi-Fi',s.wifi?'connected, '+s.ip:'not connected'],
+   ['Time',s.time||'not set'],
+   ['Build',s.build],
+   ['Uptime',hms(s.uptime)]]);
+  $('hs').textContent=s.state+(s.recipe?' · '+s.recipe+' · '+hm(s.remaining):'')+(s.link?'':' · no link');
+  $('start').hidden=!s.remote_start;$('nostart').hidden=s.remote_start;
+  $('pws').textContent=s.password_set?'Password set: required for this page, the API and the control port.':'No password: open to the local network.';
+  $('pwdel').hidden=!s.password_set;
+  timer=setTimeout(status,run?2000:10000);
+ }).catch(()=>{$('hs').textContent='no connection';timer=setTimeout(status,10000)});
+ confirmPoll();
+}
+function confirmPoll(){
+ if(!cfOn)return;
+ api('confirm').then(c=>{
+  if(c._s==404){cfOn=false;return}
+  $('cf').hidden=!c.type;
+  if(c.type)$('cf').textContent='Waiting for confirmation on the device ('+c.type+(c.detail?': '+c.detail:'')+'): press OK on the device to confirm, < or > to reject. '+(c.remaining_s|0)+' s left.';
+ }).catch(()=>{});
+}
+function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?'Done':err(r));status();return r})}
+
+/* ---- control ---- */
+function cycles(s){
+ const d=$('cyc'),m=parseInt(s.value);d.textContent='';
+ s.names.forEach((n,i)=>{if(n=='custom'||m>>i&1)return;
+  d.append(el('button',{className:'p',textContent:s.labels[i],onclick:()=>confirm('Start '+s.labels[i]+'?')&&run('start',{cycle:n})}))});
+}
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const c=b.dataset.c;if(c!='cancel'||confirm('Cancel the cycle?'))run(c)});
+[15,20,25,30,40,50,60,70,80,100,120].forEach(v=>opt($('cm'),v));
+[30,40,50,60,70].forEach(v=>opt($('ct'),v));
+$('cm').value=60;$('ct').value=50;
+$('cs').onclick=()=>confirm('Start custom '+$('cm').value+' min, '+$('ct').value+' °C?')&&run('start',{cycle:'custom',minutes:+$('cm').value,temp:+$('ct').value});
+
+/* ---- settings ---- */
+function field(s){
+ const ro=!s.flags.includes('remote');let e;
+ if(s.flags.includes('secret')){
+  e=el('span');const set=s.value!='',i=el('input',{type:'password',placeholder:set?'set; leave empty to keep':'not set',maxLength:s.max,autocomplete:'new-password'});
+  i.dataset.s=1;e.append(i);
+  if(set&&!s.min)e.append(el('label',{className:'c'},el('input',{type:'checkbox'}),' remove'));
+ }else if(s.type=='bool'||s.type=='enum'){e=el('select');(s.names||['off','on']).forEach(v=>opt(e,v));e.value=s.value}
+ else if(s.type=='mask'){e=el('span');const m=parseInt(s.value);s.names.forEach((n,i)=>{
+  const c=el('input',{type:'checkbox',checked:!(m>>i&1),disabled:ro});c.dataset.b=i;
+  e.append(el('label',{className:'c'},c,' '+s.labels[i]))})}
+ else e=el('input',s.type=='uint'?{type:'number',min:s.min,max:s.max,value:s.value}:{type:'text',maxLength:s.max,value:s.value});
+ e.querySelectorAll('input').forEach(i=>i.disabled=ro);
+ e.disabled=ro;e.dataset.n=s.name;return e;
+}
+/* undefined: unchanged, not posted */
+function cur(e,s){
+ if(s.flags.includes('secret')){const c=e.querySelector('[type=checkbox]');if(c&&c.checked)return '';const v=e.querySelector('input').value;return v?v:undefined}
+ if(s.type!='mask')return e.value==s.value?undefined:e.value;
+ let m=0;e.querySelectorAll('input').forEach(c=>{if(!c.checked)m|=1<<c.dataset.b});
+ return m==parseInt(s.value)?undefined:'0x'+m.toString(16).padStart(3,'0');
+}
+function load(){api('settings').then(l=>{
+ S=l;const f=$('f');f.textContent='';
+ l.forEach(s=>{const lb=el('label',{},s.label,field(s));
+  const h=[s.hint,s.flags.includes('boot')&&'Applied after reboot.'].filter(x=>x).join(' ');
+  if(h)lb.append(el('small',{},h));
+  if(s.flags.includes('confirm'))lb.append(el('small',{className:'note'},'Change to off waits for a button press on the device.'));
+  f.append(lb);
+  if(s.name=='hidden_cycles')cycles(s)});
+})}
+$('save').onclick=()=>{
+ const b={};
+ S.forEach(s=>{const e=$('f').querySelector('[data-n="'+s.name+'"]');if(e&&!e.disabled){const v=cur(e,s);if(v!==undefined)b[s.name]=v}});
+ if(!Object.keys(b).length){msg('No changes');return}
+ api('settings',b).then(r=>{
+  const k=Object.keys(r).filter(k=>k[0]!='_'&&r[k]!='OK');
+  msg(k.map(k=>k+': '+r[k]).join('\n')||'Saved');load();confirmPoll()});
+};
+$('f').onsubmit=e=>e.preventDefault();
+
+/* ---- cassette ---- */
+function cartShow(c){dl('ca',[['Cassette',c.present===undefined?'not read':cassTxt(c)]])}
+function cart(){api('cassette').then(c=>c.valid===false?dl('ca',[['Cassette','not read']]):cartShow(c))}
+$('cread').onclick=()=>{msg('Reading…');api('cassette?read=1').then(c=>{if(c.ok){cartShow(c);msg('')}else msg(err(c))})};
+$('crefill').onclick=()=>confirm('Set the cassette counter to full? Only after refilling the cassette.')&&run('cassette/refill').then(r=>r.ok&&cart());
+
+/* ---- log ---- */
+const LPP=25;
+function ltime(r){
+ if(r.unix)return new Date(r.unix*1000).toLocaleString();
+ return 'boot '+r.boot+' +'+hms(r.up_ms/1000);
+}
+function logShow(){
+ const f=$('lf').value,l=LOG.filter(r=>!f||(f=='esp'?r.src=='esp':r.src!='esp')).reverse();
+ const pages=Math.max(1,Math.ceil(l.length/LPP));lpage=Math.min(lpage,pages-1);
+ $('lt').replaceChildren(...l.slice(lpage*LPP,(lpage+1)*LPP).map(r=>el('tr',{},el('td',{},ltime(r)),el('td',{},r.src),el('td',{},r.text))));
+ $('lpg').textContent=(lpage+1)+' / '+pages+' ('+l.length+')';
+ $('lp').disabled=!lpage;$('ln').disabled=lpage>=pages-1;
+}
+function logLoad(){api('log?n=200').then(l=>{LOG=Array.isArray(l)?l:[];logShow()})}
+$('lr').onclick=()=>{lpage=0;logLoad()};
+$('lf').onchange=()=>{lpage=0;logShow()};
+$('lp').onclick=()=>{lpage--;logShow()};
+$('ln').onclick=()=>{lpage++;logShow()};
+
+/* ---- update ---- */
+let utimer;
+function upd(){
+ clearTimeout(utimer);
+ if(!upOn)return;
+ api('update').then(u=>{
+  const d=$('up');
+  if(u._s==404){upOn=false;d.textContent='Firmware update not available in this build.';$('ub').disabled=true;return}
+  const a=u.available,busy=['checking','downloading','installing'].includes(u.state),idle=u.state=='idle'||u.state=='error';
+  const rows=[['Version',u.version+(u.dirty?'-dirty':'')],['Build',u.build],['State',u.state+(u.state=='downloading'?' '+(u.progress|0)+' %':'')],
+   u.error&&['Error',el('span',{className:'bad'},u.error)],
+   ['Last check',u.last_check?new Date(u.last_check*1000).toLocaleString():'never'],
+   ['Available',a?a.version+(a.size?' ('+Math.round(a.size/1024)+' KB)':''):'no newer version known']];
+  const g=el('dl');d.replaceChildren(g);
+  g.replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));
+  if(a&&a.notes)d.append(el('pre',{},a.notes));
+  if(u.state=='downloading')d.append(el('progress',{max:100,value:u.progress|0}));
+  if(u.state=='confirm')d.append(el('p',{className:'note'},'Confirm on the device: OK installs, < or > rejects.'));
+  d.append(el('button',{textContent:'Check',disabled:!idle,onclick:()=>upost('check')}));
+  if(a)d.append(el('button',{className:'p',textContent:'Download and install '+a.version,disabled:!idle,onclick:()=>confirm('Download and install '+a.version+'? The device restarts after confirmation.')&&upost('install')}));
+  if(busy||u.state=='confirm'||location.hash=='#update')utimer=setTimeout(upd,busy?1000:3000);
+  if(u.state=='confirm')confirmPoll();
+ }).catch(()=>{utimer=setTimeout(upd,5000)});
+}
+function upost(p){api('update/'+p,{}).then(r=>{msg(r._s<300?'':err(r));upd()})}
+$('ub').onclick=()=>{
+ const f=$('uf').files[0];if(!f){msg('Choose a file');return}
+ const x=new XMLHttpRequest(),pr=$('upr');
+ x.open('POST','/api/update/upload');x.setRequestHeader('Content-Type','application/octet-stream');
+ x.upload.onprogress=e=>{if(e.lengthComputable){pr.max=e.total;pr.value=e.loaded}};
+ x.onload=()=>{pr.hidden=true;let r={};try{r=JSON.parse(x.responseText)}catch(e){}
+  r._s=x.status;msg(x.status==202?'Uploaded. Confirm on the device.':x.status<300?'Uploaded':err(r));$('ub').disabled=false;upd()};
+ x.onerror=()=>{pr.hidden=true;msg('Upload failed');$('ub').disabled=false};
+ pr.hidden=false;pr.value=0;$('ub').disabled=true;msg('Uploading…');x.send(f);
+};
+
+/* ---- screen ---- */
+const W=320,H=240,BZ=[5,5,5,3];
+function draw(){
+ if(!frame)return;
+ const cx=$('cv').getContext('2d'),img=cx.createImageData(W,H),p=img.data,v=new DataView(frame),bz=$('sb').checked;
+ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+  const c=v.getUint16(i*2,true),k=bz&&(x<BZ[0]||x>=W-BZ[1]||y<BZ[2]||y>=H-BZ[3])?4:1,o=i*4;
+  p[o]=((c>>11)*527+23>>6)/k;p[o+1]=((c>>5&63)*259+33>>6)/k;p[o+2]=((c&31)*527+23>>6)/k;p[o+3]=255;
+ }
+ cx.putImageData(img,0,0);
+}
+$('sg').onclick=()=>{msg('Grabbing…');$('sg').disabled=true;
+ api('frame',undefined,true).then(r=>r.ok?r.arrayBuffer():r.json().then(j=>{throw err(j)},()=>{throw 'HTTP '+r.status}))
+ .then(b=>{if(b.byteLength!=W*H*2)throw 'short frame: '+b.byteLength+' B';frame=b;draw();$('sd').disabled=false;msg('')})
+ .catch(e=>msg('Frame: '+e)).finally(()=>$('sg').disabled=false)};
+$('sb').onchange=draw;
+$('sd').onclick=()=>$('cv').toBlob(b=>{const a=el('a',{href:URL.createObjectURL(b),download:'openrinse-'+new Date().toISOString().slice(0,19).replace(/:/g,'')+'.png'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+
+/* ---- password ---- */
+$('pwset').onclick=()=>{const v=$('pw').value;if(v.length<8||v.length>63){msg('Password: 8..63 characters');return}
+ api('password',{password:v}).then(r=>{msg(r.ok?'Password set. The browser asks for it on the next request.':err(r));$('pw').value='';status()})};
+$('pwdel').onclick=()=>confirm('Remove the password?')&&api('password',{password:''}).then(r=>{msg(r.ok?'Password removed':err(r));status()});
+
+load();status();tab();
+</script></body></html>

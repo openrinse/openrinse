@@ -24,7 +24,6 @@
 #include "link_master.h"
 #include "stm32.h"
 #include "stm32_update.h"
-#include "ui/display.h"
 #include "web.h"
 #include "ui/input.h"
 
@@ -488,43 +487,11 @@ static esp_err_t restart_post(httpd_req_t *req)
 	return ESP_OK;
 }
 
-#define FRAME_BYTES		(LCD_H_RES * LCD_V_RES * 2)
-#define FRAME_CHUNK		1024
-#define FRAME_TIMEOUT_MS	2000
-
-// GET /frame: raw RGB565 little endian, 320x240; tools convert to PNG
-static esp_err_t frame_get(httpd_req_t *req)
-{
-	StreamBufferHandle_t sb = xStreamBufferCreate(4 * FRAME_CHUNK, 1);
-	static uint8_t buf[FRAME_CHUNK];
-	size_t sent = 0, n;
-
-	if (!sb)
-		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "memory");
-	if (!display_grab(sb)) {
-		vStreamBufferDelete(sb);
-		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "standby or busy");
-	}
-	httpd_resp_set_type(req, "application/octet-stream");
-	while (sent < FRAME_BYTES) {
-		n = xStreamBufferReceive(sb, buf, sizeof(buf), pdMS_TO_TICKS(FRAME_TIMEOUT_MS));
-		if (!n || httpd_resp_send_chunk(req, (char *)buf, n) != ESP_OK)
-			break;
-		sent += n;
-	}
-	display_grab_cancel();
-	vStreamBufferDelete(sb);
-	if (sent < FRAME_BYTES)
-		return ESP_FAIL;
-	return httpd_resp_send_chunk(req, NULL, 0);
-}
-
 void devtools_http_register(void)
 {
 	web_register("/stm32", HTTP_POST, stm32_post, true);
 	web_register("/flash", HTTP_POST, flash_post, true);
 	web_register("/restart", HTTP_POST, restart_post, true);
-	web_register("/frame", HTTP_GET, frame_get, true);
 }
 
 void devtools_start(void)

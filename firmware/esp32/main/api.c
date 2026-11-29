@@ -14,6 +14,7 @@
 #include "auth.h"
 #include "build_id.h"
 #include "commands.h"
+#include "debug.h"
 #include "cycles.h"
 #include "evlog.h"
 #include "settings.h"
@@ -28,8 +29,8 @@
 #define LOG_MAX			200
 #define RECV_TIMEOUTS_MAX	3
 
-extern const char page_start[] asm("_binary_api_page_html_start");
-extern const char page_end[] asm("_binary_api_page_html_end");
+extern const char page_start[] asm("_binary_index_html_gz_start");
+extern const char page_end[] asm("_binary_index_html_gz_end");
 
 #define NAME(tab, i)	((unsigned)(i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")
 
@@ -139,6 +140,26 @@ static esp_err_t stream_end(struct stream *st)
 		httpd_resp_set_type(st->req, "application/json");
 	httpd_resp_sendstr_chunk(st->req, st->started ? "]" : "[]");
 	return httpd_resp_sendstr_chunk(st->req, NULL);
+}
+
+esp_err_t api_send_json(httpd_req_t *req, cJSON *j, const char *status)
+{
+	return send_json(req, j, status);
+}
+
+esp_err_t api_send_error(httpd_req_t *req, const char *status, const char *msg)
+{
+	return send_error(req, status, msg);
+}
+
+bool api_json_type(httpd_req_t *req)
+{
+	return json_type(req);
+}
+
+cJSON *api_recv_json(httpd_req_t *req)
+{
+	return recv_json(req);
 }
 
 static int query_int(httpd_req_t *req, const char *key, int def)
@@ -562,12 +583,19 @@ static esp_err_t log_get(httpd_req_t *req)
 	return stream_end(&st);
 }
 
-// ---- config page ----
+// ---- web UI ----
+
+esp_err_t api_send_page(httpd_req_t *req, const char *gz, size_t len)
+{
+	httpd_resp_set_type(req, "text/html");
+	httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+	httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+	return httpd_resp_send(req, gz, len);
+}
 
 static esp_err_t page_get(httpd_req_t *req)
 {
-	httpd_resp_set_type(req, "text/html");
-	return httpd_resp_send(req, page_start, page_end - page_start);
+	return api_send_page(req, page_start, page_end - page_start);
 }
 
 void api_register(void)
@@ -587,4 +615,5 @@ void api_register(void)
 	web_register("/api/password", HTTP_POST, password_post, true);
 	web_register("/api/cassette", HTTP_GET, cassette_get, true);
 	web_register("/api/cassette/refill", HTTP_POST, refill_post, true);
+	debug_register();
 }

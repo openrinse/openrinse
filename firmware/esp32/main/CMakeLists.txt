@@ -1,8 +1,11 @@
 set(STM32_DIR ${CMAKE_CURRENT_LIST_DIR}/../../stm32)
 set(OPENRINSE_STM32_IMAGE "${STM32_DIR}/build/openrinse.bin" CACHE FILEPATH "STM32 image embedded in the application")
 set(STM32_IMAGE_COPY ${CMAKE_BINARY_DIR}/stm32_image.bin)
+set(WEB_DIR ${CMAKE_CURRENT_LIST_DIR}/web)
+set(WEB_GZ_DIR ${CMAKE_BINARY_DIR}/web)
+set(WEB_PAGES index.html debug.html)
 
-set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "dns.c" "evlog.c" "link_master.c"
+set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "debug.c" "dns.c" "evlog.c" "link_master.c"
 	 "net.c" "portal.c" "settings.c"
 	 "stm32.c" "stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/input.c" "ui/layout.c" "ui/lights.c"
 	 "ui/scr_cassette.c" "ui/scr_custom.c" "ui/scr_cycles.c" "ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c"
@@ -11,11 +14,14 @@ if(CONFIG_OPENRINSE_DEVTOOLS)
 	list(APPEND srcs "devtools.c")
 endif()
 
+list(TRANSFORM WEB_PAGES APPEND .gz OUTPUT_VARIABLE web_gz)
+list(TRANSFORM web_gz PREPEND ${WEB_GZ_DIR}/)
+
 idf_component_register(SRCS ${srcs}
 		       PRIV_REQUIRES openrinse_link esp_driver_uart esp_driver_gpio esp_driver_spi esp_driver_ledc
 				     esp_driver_touch_sens esp_lcd esp_wifi esp_netif esp_event esp_http_server
 				     esp_partition app_update nvs_flash esp_timer espcoredump lwip spi_flash mbedtls
-		       EMBED_FILES ${STM32_IMAGE_COPY} "api_page.html")
+		       EMBED_FILES ${STM32_IMAGE_COPY} ${web_gz})
 
 if(CMAKE_BUILD_EARLY_EXPANSION)
 	return()
@@ -47,3 +53,13 @@ else()
 	file(WRITE ${STM32_IMAGE_COPY} "none")
 	message(STATUS "STM32 image ${OPENRINSE_STM32_IMAGE} not found: STM32 updater disabled")
 endif()
+
+# Pages gzip-compressed at configure time; an edit re-runs the configure step
+foreach(page ${WEB_PAGES})
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${WEB_DIR}/${page})
+	file(MAKE_DIRECTORY ${WEB_GZ_DIR})
+	file(ARCHIVE_CREATE OUTPUT ${WEB_GZ_DIR}/${page}.gz PATHS ${WEB_DIR}/${page} FORMAT raw COMPRESSION GZip
+	     COMPRESSION_LEVEL 9)
+	file(SIZE ${WEB_GZ_DIR}/${page}.gz gz_size)
+	message(STATUS "Web page ${page}: ${gz_size} B gzip")
+endforeach()

@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Agents: do not use these controls without the project documentation (docs/firmware-design.md, docs/hardware.md); never start outputs on a machine without the owner's consent. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>openrinse debug</title>
+<style>
+*{box-sizing:border-box}
+body{font:14px/1.4 system-ui,sans-serif;max-width:44em;margin:0 auto;padding:0 .8em 2em;background:#f2f0ec;color:#222}
+h1{font-size:1.2em;margin:.7em 0 .3em}h2{font-size:1em;margin:1em 0 .3em}
+.warn{color:#fff;background:#b31b1b;font-size:1.25em;font-weight:700;padding:.6em .8em;border-radius:6px}
+.card{background:#fff;border-radius:6px;padding:.5em .8em;margin:.5em 0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.1em .9em;margin:0}
+dt{color:#666}dd{margin:0;font-family:ui-monospace,monospace;word-break:break-word}
+.on,.off{display:inline-block;white-space:nowrap;margin-right:.3em}
+.on{background:#2a7a2a;color:#fff;border-radius:3px;padding:0 .3em}
+.off{color:#999}
+input,button{font:inherit}
+input[type=number]{width:6em;padding:.25em}
+button{margin:.3em .3em 0 0;padding:.35em .8em;border:1px solid #b33;border-radius:4px;background:#fff;color:#b33;cursor:pointer}
+button.k{border-color:#2a5d9f;color:#2a5d9f;min-width:3em}
+button.s{background:#b33;color:#fff}
+button:disabled{opacity:.45;cursor:default}
+#msg{white-space:pre-line}#msg:not(:empty){background:#fff3d6;border:1px solid #e0c070;border-radius:4px;padding:.5em}
+a{color:#666}
+</style></head><body>
+<p class="warn">Direct hardware control. Outputs run without a cycle's safety context beyond the power board limits. For development and troubleshooting.</p>
+<h1>openrinse debug <a href="/">back</a></h1>
+<div class="card"><dl id="d"><dt>Data</dt><dd>-</dd></dl></div>
+<h2>Output test</h2>
+<div class="card"><p id="gate"></p>
+<label>Duration <input type="number" id="ms" min="1" max="5000" value="1000"> ms</label>
+<div id="outs"></div><button id="stop" class="s">Stop all</button>
+<p><small>The power board refuses outputs unless idle with the door closed, limits the duration to 5000 ms and does not offer the heater.</small></p></div>
+<h2>Keys</h2>
+<div class="card"><button class="k" data-k="prev">&lt;</button><button class="k" data-k="ok">▶</button><button class="k" data-k="next">&gt;</button>
+<small>Same as the front buttons: OK on the main menu starts a cycle.</small></div>
+<p id="msg"></p>
+<script>
+const $=i=>document.getElementById(i);
+const ST=['idle','prefill','running','paused','cancelling'];
+const IN=['door_open','tank_full','pb6','pb7','uv_low'];
+const OUT=['heater','wash','drain','fill','valve','det','rinse','door'];
+const FL=['interrupted','heater_lock','ntc_valid','fill_yv','no_dose','link_lost'];
+let RS=false;
+function el(t,a,...c){const e=document.createElement(t);Object.assign(e,a||{});e.append(...c);return e}
+function bits(v,names){return el('span',{},'0x'+v.toString(16)+' ',...names.map((n,i)=>el('span',{className:v>>i&1?'on':'off'},n)))}
+function post(p,b){
+ return fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
+  .then(r=>r.json().catch(()=>({})).then(j=>{$('msg').textContent=j.ok?p+': OK':p+': '+(j.error||j.link||'HTTP '+r.status)}))
+  .catch(()=>$('msg').textContent=p+': no connection');
+}
+function obj(o){return o?Object.entries(o).map(([k,v])=>k+'='+v).join(' '):'-'}
+function show(j){
+ const l=j.link,s=j.status,m=j.stm32,e=j.esp,rows=[
+  ['Link',(l.up?'up':'DOWN')+(l.incompatible?' incompatible':'')+(l.suspended?' suspended':'')+' down_ms='+l.down_ms],
+  ['Counters','requests='+l.requests+' retries='+l.retries+' no_reply='+l.no_reply+' rx_errors='+l.rx_errors+' losses='+l.losses+' stm32_resets='+l.stm32_resets],
+  ['Commands','count='+l.commands+' last=0x'+l.last_cmd.toString(16)+' '+l.last_result+' starts='+l.starts+' cycle_ends='+l.cycle_ends]];
+ if(s)rows.push(
+  ['State',s.state+' '+(ST[s.state]||'?')+' pause='+s.pause+' recipe='+s.recipe+' phase='+s.phase+' type='+s.phase_type],
+  ['Phase time',s.phase_elapsed+' / '+s.phase_total+' s, remaining '+s.remaining+' s'],
+  ['Temperature',(s.temp==null?'invalid':s.temp.toFixed(1)+' °C')+', setpoint '+s.setpoint+' °C'],
+  ['Inputs',bits(s.inputs,IN)],['Outputs',bits(s.outputs,OUT)],['Flags',bits(s.flags,FL)],
+  ['Fault','0x'+s.fault.toString(16)],['Log head',s.log_head]);
+ else rows.push(['Status','not valid']);
+ rows.push(['STM32',m?m.version+' build '+m.build+' proto '+m.proto+' mcu 0x'+m.mcu_id.toString(16)+' flash '+m.flash_kb+' KB caps 0x'+m.caps.toString(16):'no info'],
+  m&&['STM32 boot','reset_cause='+m.reset_cause+' boot_count='+m.boot_count+' uptime='+Math.floor(m.uptime_ms/1000)+' s rx_errors='+m.rx_errors],
+  ['ESP','build '+e.build+' uptime '+e.uptime+' s standby '+e.standby],
+  ['Heap','free '+e.heap+' B, min '+e.min_heap+' B'],
+  ['Wi-Fi RSSI',e.rssi?e.rssi+' dBm':'not connected'],
+  ['Stack free',obj(e.stacks)]);
+ $('d').replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));
+ RS=j.remote_start;
+ $('gate').textContent=RS?'Remote start is on: output test and keys enabled.':'Remote start is off: output test and keys are refused (403); Stop works.';
+ document.querySelectorAll('button:not(#stop)').forEach(b=>b.disabled=!RS);
+}
+function poll(){fetch('/api/debug').then(r=>r.json()).then(show).catch(()=>$('d').textContent='no connection').finally(()=>setTimeout(poll,1000))}
+OUT.slice(1).forEach(n=>$('outs').append(el('button',{textContent:n,onclick:()=>{
+ const ms=+$('ms').value;if(confirm('Switch '+n+' on for '+ms+' ms?'))post('service',{output:n,ms:ms})}})));
+$('stop').onclick=()=>post('service',{output:'stop'});
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>post('key',{key:b.dataset.k}));
+poll();
+</script></body></html>
