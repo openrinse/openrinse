@@ -3,7 +3,7 @@
 #include "freertos/task.h"
 
 #include "app.h"
-#include "net.h"
+#include "wifi.h"
 #include "settings.h"
 #include "wallclock.h"
 
@@ -37,7 +37,7 @@ void app_get(struct app_state *s)
 	cmd_last(&s->last_cmd);
 	s->cart_valid = cart_last(&s->cart);
 	s->settings_seq = settings_seq();
-	s->ip = net_ip_addr();
+	s->ip = wifi_ip_addr();
 	s->wifi_up = s->ip != 0;
 	s->time_valid = wallclock_valid();
 }
