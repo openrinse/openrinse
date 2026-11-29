@@ -40,7 +40,7 @@ enum cart_res {
 
 enum cart_use {
 	CART_USE_COUNTED,	// decremented, dosing
-	CART_USE_UNCOUNTED,	// unknown type, counter unchanged, dosing
+	CART_USE_UNCOUNTED,	// unknown type or count above full, counter unchanged, dosing
 	CART_USE_EMPTY,		// counter 0, no dosing
 	CART_USE_ABSENT,	// no cassette, dosing per dose_without_cassette
 	CART_USE_NONE,		// cycle without doses, cassette not read

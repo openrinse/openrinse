@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "driver/gpio.h"
 #include "driver/ledc.h"
@@ -27,9 +28,11 @@
 #include "config.h"
 #include "cycles.h"
 #include "link_master.h"
+#include "net.h"
 #include "stm32.h"
 #include "stm32_update.h"
 #include "ui.h"
+#include "wallclock.h"
 
 static const char *TAG = "ui";
 
@@ -59,6 +62,9 @@ static const char *TAG = "ui";
 #define FADE_OUT_MS		3000
 #define FADE_IN_MS		500
 #define BL_PWM			1	// 0: backlight on/off only, off at the end of the fade-out
+#define TANK_W			14
+#define TANK_H			20
+#define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
 
 // Light theme: dark colours on this panel suffer most from the narrow viewing angle
 #define COL_BG			0xebe7e0
@@ -80,7 +86,9 @@ enum idle_item { IDLE_START, IDLE_CHOOSE, IDLE_CASSETTE, IDLE_SETTINGS, IDLE_ITE
 
 enum custom_item { CUS_TIME, CUS_TEMP, CUS_START, CUS_BACK, CUS_ITEMS };
 
-enum settings_item { SET_FILL, SET_REMOTE_START, SET_DOSE_WITHOUT_CASSETTE, SET_CYCLES, SET_BACK, SET_ITEMS };
+enum settings_item {
+	SET_FILL, SET_REMOTE_START, SET_DOSE_WITHOUT_CASSETTE, SET_CYCLES, SET_NETWORK, SET_BACK, SET_ITEMS
+};
 
 // Cycle list and visibility list: one entry per enum cycle_id, then back
 #define LIST_BACK		CYC_COUNT
@@ -113,9 +121,9 @@ static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
 static lv_display_t *lcd_disp;
 static volatile bool alive;
-static char ip_text[20] = "-";
 
-static lv_obj_t *lbl_title, *lbl_net, *lbl_main, *lbl_sub, *lbl_detail, *lbl_extra, *lbl_hint, *bar;
+static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill;
+static lv_obj_t *lbl_main, *lbl_sub, *lbl_detail, *lbl_extra, *lbl_hint, *bar;
 
 // UI state, LVGL task only
 static uint8_t idle_sel = IDLE_START;
@@ -645,6 +653,17 @@ static void fmt_temp(char *buf, size_t len, int16_t dc)
 		snprintf(buf, len, "%s%d.%d", dc < 0 ? "-" : "", (dc < 0 ? -dc : dc) / 10, (dc < 0 ? -dc : dc) % 10);
 }
 
+// Finish time for a cycle of s seconds from now; false without valid wall time
+static bool fmt_ready(char *buf, size_t len, unsigned s)
+{
+	struct tm tm;
+
+	if (!wallclock_local(time(NULL) + s, &tm))
+		return false;
+	snprintf(buf, len, "Ready at %02d:%02d", tm.tm_hour, tm.tm_min);
+	return true;
+}
+
 // ---- screen logic ----
 
 static enum screen select_screen(const struct linkm_snapshot *s, const struct stm32_upd_progress *u)
@@ -794,6 +813,8 @@ static void settings_key(uint8_t key)
 		visible_open = true;
 		visible_sel = 0;
 		break;
+	case SET_NETWORK:
+		break;
 	default:
 		settings_open = false;
 	}
@@ -909,6 +930,12 @@ static void handle_key(enum screen scr, uint8_t key, const struct linkm_snapshot
 			upd_fail_acked = true;
 		break;
 	case SCR_LINK:
+		if (key == KEY_OK && s->incompatible) {
+			int err = stm32_update_request(true);
+
+			if (err != UPD_OK)
+				show_msg("Update: %s", stm32_update_err_str(err));
+		}
 		break;
 	}
 }
@@ -985,6 +1012,16 @@ static void show_bar(int percent)
 	lv_bar_set_value(bar, percent, LV_ANIM_OFF);
 }
 
+static void visible(lv_obj_t *o, bool show)
+{
+	if (show == lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+		if (show)
+			lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+		else
+			lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+	}
+}
+
 __attribute__((format(printf, 2, 3)))
 static void text(lv_obj_t *l, const char *fmt, ...)
 {
@@ -998,17 +1035,31 @@ static void text(lv_obj_t *l, const char *fmt, ...)
 		lv_label_set_text(l, buf);
 }
 
+static void status_bar(const struct linkm_snapshot *s)
+{
+	struct tm tm;
+	bool wifi = net_wifi_up();
+
+	if (wallclock_local(time(NULL), &tm))
+		text(lbl_clock, "%02d:%02d", tm.tm_hour, tm.tm_min);
+	else
+		text(lbl_clock, "%s", "");
+	lv_obj_set_style_text_opa(lbl_wifi, wifi ? LV_OPA_COVER : LV_OPA_40, 0);
+	visible(tank, s->status_valid);
+	visible(tank_fill, s->status_valid && (s->st.inputs & LINK_IN_TANK_FULL));
+}
+
 static void render(enum screen scr, const struct linkm_snapshot *s, const struct stm32_upd_progress *u,
 		   const struct cart_snapshot *c)
 {
 	const struct link_status *st = &s->st;
 	const struct fault_text *f;
-	char t1[16], t2[16], line[48];
+	char t1[24], t2[24], line[48];
 	uint32_t colour = COL_TEXT;
 	int percent = -1;
 	struct cycle_sel cs;
 
-	text(lbl_net, "%s  %s", ip_text, s->up ? "link" : "no link");
+	status_bar(s);
 	text(lbl_extra, "%s", "");
 	switch (scr) {
 	case SCR_IDLE:
@@ -1017,16 +1068,15 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 			text(lbl_main, "Start %s", cycle_title(&cs));
 			cycle_summary(line, sizeof(line), &cs);
 			text(lbl_sub, "%s", line);
-			text(lbl_detail, "%s", fill_text());
+			if (!fmt_ready(line, sizeof(line), cycle_duration_s(&cs)))
+				line[0] = 0;
+			text(lbl_detail, "%s", line);
 		} else {
 			text(lbl_main, "%s", idle_text(idle_sel));
 			text(lbl_sub, "%s", "");
 			text(lbl_detail, "%s", "");
 		}
-		fmt_temp(t1, sizeof(t1), st->temp_dc);
-		text(lbl_extra, "Water %s \xc2\xb0" "C   Tank %s   Door %s", t1,
-				     st->inputs & LINK_IN_TANK_FULL ? "full" : "not full",
-				     st->inputs & LINK_IN_DOOR_OPEN ? "open" : "closed");
+		text(lbl_extra, "%s", st->inputs & LINK_IN_DOOR_OPEN ? "Door open" : "");
 		text(lbl_hint, "%s", idle_sel == IDLE_START ? "OK: start   < >: select" : "OK: open   < >: select");
 		break;
 	case SCR_CYCLES:
@@ -1041,6 +1091,8 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 			cs = (struct cycle_sel){ .id = cycles_sel };
 			text(lbl_sub, "%s", cycle_get(cycles_sel)->name);
 			cycle_summary(line, sizeof(line), &cs);
+			if (fmt_ready(t1, sizeof(t1), cycle_duration_s(&cs)))
+				text(lbl_extra, "%s", t1);
 		}
 		text(lbl_detail, "%s", line);
 		text(lbl_hint, "%s", cycles_sel == LIST_BACK ? "< >: select   OK: back" :
@@ -1058,6 +1110,8 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 			text(lbl_sub, "Back");
 		cycle_summary(line, sizeof(line), &custom);
 		text(lbl_detail, "%s", line);
+		if (fmt_ready(t1, sizeof(t1), cycle_duration_s(&custom)))
+			text(lbl_extra, "%s", t1);
 		text(lbl_hint, "%s", custom_sel == CUS_START ? "< >: select   OK: start" :
 				     custom_sel == CUS_BACK ? "< >: select   OK: back" : "< >: select   OK: change");
 		break;
@@ -1077,12 +1131,19 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 		} else if (settings_sel == SET_CYCLES) {
 			text(lbl_sub, "Cycles");
 			snprintf(line, sizeof(line), "%u of %u shown", visible_count(), CYC_COUNT);
+		} else if (settings_sel == SET_NETWORK) {
+			char ip[16];
+
+			net_ip(ip, sizeof(ip));
+			text(lbl_sub, "Network: %s", net_wifi_up() ? "connected" : "not connected");
+			snprintf(line, sizeof(line), "%s   IP %s", CONFIG_OPENRINSE_HOSTNAME, ip);
 		} else {
 			text(lbl_sub, "Back");
 		}
 		text(lbl_detail, "%s", line);
 		text(lbl_hint, "%s", settings_sel == SET_BACK ? "< >: select   OK: back" :
-				     settings_sel == SET_CYCLES ? "< >: select   OK: open" : "< >: select   OK: change");
+				     settings_sel == SET_CYCLES ? "< >: select   OK: open" :
+				     settings_sel == SET_NETWORK ? "< >: select" : "< >: select   OK: change");
 		break;
 	case SCR_VISIBLE:
 		text(lbl_main, "Cycles");
@@ -1130,6 +1191,8 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 		else
 			text(lbl_detail, "Water %s \xc2\xb0" "C%s", t2,
 					      st->flags & LINK_FL_NO_DOSE ? "   No dosing" : "");
+		if (st->state != LINK_ST_CANCELLING && fmt_ready(line, sizeof(line), st->remaining_s))
+			text(lbl_extra, "%s", line);
 		if (cycle_total_s)
 			percent = 100 * (cycle_total_s - st->remaining_s) / cycle_total_s;
 		text(lbl_hint, "%s", st->state == LINK_ST_CANCELLING ? "" : "OK: pause");
@@ -1158,6 +1221,15 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 		text(lbl_hint, "OK: continue");
 		break;
 	case SCR_LINK:
+		if (s->incompatible) {
+			colour = COL_WARN;
+			text(lbl_main, "Power board update");
+			text(lbl_sub, "Firmware protocol %u, required %u", s->info.proto, LINK_PROTO);
+			text(lbl_detail, "%s", stm32_image_present() ? "Update writes the included firmware" :
+					       "No power board firmware included");
+			text(lbl_hint, "%s", stm32_image_present() ? "OK: update" : "");
+			break;
+		}
 		colour = COL_FAULT;
 		if (!s->ever_up) {
 			colour = COL_TEXT;
@@ -1167,7 +1239,7 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 		}
 		text(lbl_sub, "No reply from power board for %lu s",
 				      (unsigned long)(s->down_ms / 1000));
-		text(lbl_detail, "Power board is reset after 30 s");
+		text(lbl_detail, "%s", "");
 		text(lbl_hint, "%s", "");
 		break;
 	case SCR_UPDATE:
@@ -1338,6 +1410,38 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_align_t align
 	return l;
 }
 
+// Status bar: clock (only with valid wall time) left; tank float and Wi-Fi right
+static void status_bar_build(lv_obj_t *scr)
+{
+	lbl_clock = lv_label_create(scr);
+	lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
+	lv_label_set_text(lbl_clock, "");
+	lv_obj_align(lbl_clock, LV_ALIGN_TOP_LEFT, 0, 0);
+
+	lbl_wifi = lv_label_create(scr);
+	lv_obj_set_style_text_font(lbl_wifi, &lv_font_montserrat_20, 0);
+	lv_label_set_text(lbl_wifi, LV_SYMBOL_WIFI);
+	lv_obj_align(lbl_wifi, LV_ALIGN_TOP_RIGHT, 0, 0);
+
+	tank = lv_obj_create(scr);
+	lv_obj_remove_style_all(tank);
+	lv_obj_set_size(tank, TANK_W, TANK_H);
+	lv_obj_set_style_border_width(tank, 2, 0);
+	lv_obj_set_style_border_color(tank, lv_color_hex(COL_TEXT), 0);
+	lv_obj_set_style_radius(tank, 3, 0);
+	lv_obj_set_style_pad_all(tank, 2, 0);
+	lv_obj_align(tank, LV_ALIGN_TOP_RIGHT, -TANK_X, 1);
+	lv_obj_add_flag(tank, LV_OBJ_FLAG_HIDDEN);
+
+	tank_fill = lv_obj_create(tank);
+	lv_obj_remove_style_all(tank_fill);
+	lv_obj_set_size(tank_fill, LV_PCT(100), LV_PCT(100));
+	lv_obj_set_style_bg_color(tank_fill, lv_color_hex(COL_ACCENT), 0);
+	lv_obj_set_style_bg_opa(tank_fill, LV_OPA_COVER, 0);
+	lv_obj_set_style_radius(tank_fill, 1, 0);
+	lv_obj_add_flag(tank_fill, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void screen_build(void)
 {
 	lv_obj_t *scr = lv_screen_active();
@@ -1347,14 +1451,7 @@ static void screen_build(void)
 	lv_obj_set_style_pad_all(scr, 8, 0);
 	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-	lbl_title = label(scr, &lv_font_montserrat_14, LV_ALIGN_TOP_LEFT, 0);
-	lv_obj_set_width(lbl_title, 80);
-	lv_label_set_text(lbl_title, "openrinse");
-	lv_obj_set_style_text_color(lbl_title, lv_color_hex(COL_ACCENT), 0);
-	lbl_net = label(scr, &lv_font_montserrat_14, LV_ALIGN_TOP_RIGHT, 0);
-	lv_obj_set_width(lbl_net, 200);
-	lv_obj_set_style_text_align(lbl_net, LV_TEXT_ALIGN_RIGHT, 0);
-	lv_obj_set_style_text_color(lbl_net, lv_color_hex(COL_MUTED), 0);
+	status_bar_build(scr);
 
 	lbl_main = label(scr, &lv_font_montserrat_28, LV_ALIGN_TOP_LEFT, 36);
 	lbl_sub = label(scr, &lv_font_montserrat_20, LV_ALIGN_TOP_LEFT, 80);
@@ -1364,7 +1461,7 @@ static void screen_build(void)
 
 	bar = lv_bar_create(scr);
 	lv_obj_set_size(bar, LCD_H_RES - 16, 14);
-	lv_obj_align(bar, LV_ALIGN_TOP_LEFT, 0, 148);
+	lv_obj_align(bar, LV_ALIGN_TOP_LEFT, 0, 172);
 	lv_bar_set_range(bar, 0, 100);
 	lv_obj_set_style_bg_color(bar, lv_color_hex(COL_TRACK), LV_PART_MAIN);
 	lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
@@ -1417,9 +1514,9 @@ void ui_start(void)
 		},
 	};
 	lcd_disp = lvgl_port_add_disp(&disp_cfg);
-	flush_hooks_init();
 
 	lvgl_port_lock(0);
+	flush_hooks_init();
 	screen_build();
 	lvgl_port_unlock();
 
@@ -1431,11 +1528,6 @@ void ui_start(void)
 bool ui_running(void)
 {
 	return alive;
-}
-
-void ui_set_ip(const char *ip)
-{
-	snprintf(ip_text, sizeof(ip_text), "%s", ip);
 }
 
 void ui_status(char *buf, size_t len)

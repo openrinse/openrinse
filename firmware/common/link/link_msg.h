@@ -4,13 +4,19 @@
 // is a result code; data follows only if the result is LINK_RES_OK.
 //
 // Encoders return the payload length. Decoders return false on a length or structure mismatch; they do not
-// check value ranges (done by the receiver).
+// check value ranges (done by the receiver). STATUS and INFO decoders accept trailing bytes: fields appended by a
+// newer peer are ignored.
+//
+// LINK_PROTO is the message set version, reported in INFO at a fixed offset. It changes on incompatible message
+// changes; appended fields and new capability bits do not change it. LINK_VERSION (link.h) is the frame format.
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "link.h"
+
+#define LINK_PROTO		2
 
 enum link_type {
 	LINK_STATUS_REQ		= 0x01,
@@ -137,6 +143,11 @@ enum link_output {
 #define LINK_FL_NO_DOSE		0x10
 #define LINK_FL_LINK_LOST	0x20	// link was lost since the previous STATUS
 
+// Capabilities in INFO: optional features of the power board firmware and hardware
+#define LINK_CAP_LED_LEVEL	0x0001	// LED brightness and fades (LINK_LED_LEN payload)
+#define LINK_CAP_DOSE_SENSE	0x0002	// dosing pump feedback inputs PB6/PB7
+#define LINK_CAP_UPLOAD		0x0004	// RECIPE and LINK_RCP_UPLOADED
+
 #define LINK_TEMP_INVALID	INT16_MIN
 #define LINK_PHASE_NONE		0xff
 
@@ -159,6 +170,7 @@ enum link_event {
 	LINK_EV_LINK_UP		= 0x0a,
 	LINK_EV_HEATER		= 0x0b,	// a: 1 on / 0 off, b: temperature [0.1 °C]
 	LINK_EV_SERVICE		= 0x0c,	// a: output, b: duration [ms]
+	LINK_EV_CLOCK		= 0x0d,	// a: clock source (hw_clock_source), logged when not HSE
 
 	LINK_FAULT_NTC_OPEN	= 0x40,	// a: mV
 	LINK_FAULT_NTC_SHORT	= 0x41,	// a: mV
@@ -214,6 +226,9 @@ struct link_info {
 	uint8_t boot_count;
 	uint32_t uptime_ms;
 	uint16_t rx_errors;
+	uint16_t caps;
+	uint16_t mcu_id;	// DBGMCU_IDCODE DEV_ID
+	uint16_t flash_kb;
 };
 
 struct link_log_entry {

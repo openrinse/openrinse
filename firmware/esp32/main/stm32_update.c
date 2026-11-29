@@ -13,6 +13,7 @@
 #include "link_master.h"
 #include "stm32.h"
 #include "stm32_update.h"
+#include "sys.h"
 
 static const char *TAG = "stm32_update";
 
@@ -48,7 +49,7 @@ static TaskHandle_t task;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static struct stm32_upd_progress prog;
 static volatile bool busy;
-static uint32_t req_cmd_count;
+static uint32_t req_starts;
 static uint32_t mismatch_logged_build;
 static uint32_t mismatch_logged_ver = 0xffffffffu;
 
@@ -107,11 +108,6 @@ static void image_check(void)
 bool stm32_image_present(void)
 {
 	return img_valid;
-}
-
-uint32_t stm32_image_size(void)
-{
-	return img_valid ? img_rec.length : 0;
 }
 
 const struct link_image_record *stm32_image_record(void)
@@ -291,6 +287,24 @@ static void step(uint8_t s, uint8_t percent)
 	PROG(prog.step = s; prog.percent = percent);
 }
 
+static int write_block(uint32_t off, uint8_t *buf)
+{
+	return bl_write(FLASH_BASE + off, buf, image_block(off, buf));
+}
+
+static int verify_block(uint32_t off, uint8_t *buf, uint8_t *back)
+{
+	size_t n = image_block(off, buf);
+	int err = bl_read_mem(FLASH_BASE + off, back, n);
+
+	if (err)
+		return err;
+	return memcmp(buf, back, n) ? UPD_ERR_VERIFY : UPD_OK;
+}
+
+// The first block (vector table, image record) is written last, after all other blocks are verified. An
+// interrupted update leaves erased vectors: the core locks up at reset instead of running a partial image, and
+// the next update attempt starts from the ROM bootloader as usual.
 static int program(void)
 {
 	uint32_t size = src_len;
@@ -309,25 +323,22 @@ static int program(void)
 	err = bl_erase((size + FLASH_PAGE - 1) / FLASH_PAGE);
 	if (err)
 		return err;
-	for (uint32_t off = 0; off < size; off += BL_BLOCK) {
-		size_t n = image_block(off, buf);
-
+	for (uint32_t off = BL_BLOCK; off < size; off += BL_BLOCK) {
 		step(UPD_STEP_WRITE, 10 + 70 * off / size);
-		err = bl_write(FLASH_BASE + off, buf, n);
+		err = write_block(off, buf);
 		if (err)
 			return err;
 	}
-	for (uint32_t off = 0; off < size; off += BL_BLOCK) {
-		size_t n = image_block(off, buf);
-
+	for (uint32_t off = BL_BLOCK; off < size; off += BL_BLOCK) {
 		step(UPD_STEP_VERIFY, 80 + 20 * off / size);
-		err = bl_read_mem(FLASH_BASE + off, back, n);
+		err = verify_block(off, buf, back);
 		if (err)
 			return err;
-		if (memcmp(buf, back, n))
-			return UPD_ERR_VERIFY;
 	}
-	return UPD_OK;
+	err = write_block(0, buf);
+	if (!err)
+		err = verify_block(0, buf, back);
+	return err;
 }
 
 static void uart_bootloader_mode(bool on)
@@ -337,17 +348,20 @@ static void uart_bootloader_mode(bool on)
 	uart_flush_input(STM_UART);
 }
 
-// A START accepted between the request and the suspension also counts as a running cycle
-static bool stm32_idle(const struct linkm_snapshot *s, uint32_t cmd_count)
+// A START accepted between the request and the suspension counts as a running cycle. An incompatible STM32 is
+// updated only from its reported idle state.
+static bool stm32_idle(const struct linkm_snapshot *s, uint32_t starts)
 {
+	if (s->incompatible)
+		return s->incompatible_state == LINK_ST_IDLE;
 	if (!s->up)
 		return s->down_ms >= LINK_DEAD_MIN_MS;
 	if (s->status_valid && s->st.state != LINK_ST_IDLE)
 		return false;
-	return !(s->cmd_count != cmd_count && s->cmd_type == LINK_START && s->cmd_result == LINK_RES_OK);
+	return s->starts == starts;
 }
 
-static void run(uint32_t source, uint32_t cmd_count)
+static void run(uint32_t source, uint32_t starts)
 {
 	struct linkm_snapshot s;
 	int64_t t0 = esp_timer_get_time();
@@ -360,7 +374,7 @@ static void run(uint32_t source, uint32_t cmd_count)
 		goto fail;
 	}
 	linkm_get(&s);
-	if (!stm32_idle(&s, cmd_count)) {
+	if (!stm32_idle(&s, starts)) {
 		linkm_resume();
 		err = UPD_ERR_CYCLE;
 		goto fail;
@@ -394,7 +408,7 @@ static void update_task(void *arg)
 		uint32_t v;
 
 		xTaskNotifyWait(0, ~0u, &v, portMAX_DELAY);
-		run(v, req_cmd_count);
+		run(v, req_starts);
 		busy = false;
 	}
 }
@@ -411,12 +425,12 @@ static int request(const uint8_t *data, uint32_t len, uint32_t source)
 	bool claimed = false;
 
 	linkm_get(&s);
-	if (!stm32_idle(&s, s.cmd_count))
-		return s.up ? UPD_ERR_CYCLE : UPD_ERR_LINK;
+	if (!stm32_idle(&s, s.starts))
+		return s.up || s.incompatible ? UPD_ERR_CYCLE : UPD_ERR_LINK;
 	PROG(if (!busy) { busy = true; claimed = true; });
 	if (!claimed)
 		return UPD_ERR_BUSY;
-	req_cmd_count = s.cmd_count;
+	req_starts = s.starts;
 	src = data;
 	src_len = len;
 	PROG(prog.state = UPD_RUNNING; prog.step = UPD_STEP_NONE; prog.percent = 0; prog.err = UPD_OK);
@@ -457,6 +471,9 @@ static void auto_update(void)
 #ifdef CONFIG_OPENRINSE_STM32_AUTO_UPDATE
 	static unsigned auto_attempts;
 
+	// the embedded image may belong to an ESP image that is rolled back
+	if (!strcmp(sys_ota_state(), "pending"))
+		return;
 	if (auto_attempts < AUTO_ATTEMPTS && stm32_update_request(false) == UPD_OK) {
 		auto_attempts++;
 		ESP_LOGI(TAG, "automatic update %u started", auto_attempts);

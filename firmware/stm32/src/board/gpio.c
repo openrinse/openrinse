@@ -107,10 +107,25 @@ void board_gpio_init(void)
 	NVIC_EnableIRQ(EXTI2_3_IRQn);
 }
 
+// door_tripped holds the outputs off from the first open edge until the core has seen the door closed for its
+// debounce time; a reed contact bounce does not re-enable loads in between.
+static volatile bool door_tripped;
+
 void EXTI2_3_IRQHandler(void)
 {
 	EXTI->PR = EXTI_PR_PR2;
+	door_tripped = true;
 	board_outputs_off();
+}
+
+void hw_door_rearm(void)
+{
+	uint32_t primask = __get_PRIMASK();
+
+	__disable_irq();
+	if (!door_open())
+		door_tripped = false;
+	__set_PRIMASK(primask);
 }
 
 void hw_outputs_apply(uint16_t mask)
@@ -119,6 +134,8 @@ void hw_outputs_apply(uint16_t mask)
 
 	__disable_irq();
 	if (door_open())
+		door_tripped = true;
+	if (door_tripped)
 		mask = 0;
 	for (unsigned i = 0; i < HW_OUT_COUNT; i++) {
 		const struct out_pin *o = &out_pin[i];

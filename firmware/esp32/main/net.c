@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "esp_event.h"
 #include "esp_http_server.h"
@@ -28,6 +29,7 @@
 #include "stm32_update.h"
 #include "sys.h"
 #include "ui.h"
+#include "wallclock.h"
 
 static const char *TAG = "net";
 
@@ -37,6 +39,7 @@ static const char *TAG = "net";
 #define LOG_MAX			2000
 #define CTRL_LINE_MAX		96
 #define CTRL_ARGS_MAX		6
+#define RECV_TIMEOUTS_MAX	3	// consecutive httpd receive timeouts (recv_wait_timeout each) before abort
 
 static int client = -1;
 
@@ -77,6 +80,20 @@ static void print_menu(void)
 	    config_get(CONFIG_HIDDEN_CYCLES));
 }
 
+static void print_time(void)
+{
+	time_t now = time(NULL);
+	struct tm tm;
+	char ip[16];
+
+	net_ip(ip, sizeof(ip));
+	if (wallclock_local(now, &tm))
+		out("time valid=1 local=%04d-%02d-%02d %02d:%02d:%02d unix=%lld wifi=%d ip=%s\n", tm.tm_year + 1900,
+		    tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, (long long)now, net_wifi_up(), ip);
+	else
+		out("time valid=0 wifi=%d ip=%s\n", net_wifi_up(), ip);
+}
+
 static void print_status(void)
 {
 	struct linkm_snapshot s;
@@ -94,6 +111,7 @@ static void print_status(void)
 	    (unsigned long)esp_get_minimum_free_heap_size(), evlog_esp_boot(), (unsigned long)sys_crash_boots(),
 	    sys_safe_mode(), sys_ota_state(), esp_ota_get_running_partition()->label, ui_running(),
 	    ui_standby_state(), (unsigned long)evlog_dropped());
+	print_time();
 	out("esp reset reasons, newest first: %u %u %u %u %u %u %u %u\n", hist[0], hist[1], hist[2], hist[3],
 	    hist[4], hist[5], hist[6], hist[7]);
 	out("link up=%d suspended=%d down_ms=%lu requests=%lu retries=%lu no_reply=%lu rx_errors=%lu losses=%lu "
@@ -153,6 +171,18 @@ static void link_cmd(uint8_t type, const uint8_t *p, uint8_t len)
 #define START_USAGE	"start [nv|yv] | start daily|express|glass|eco|eco2|intensive|fruit|maintenance|flush [nv|yv] | " \
 			"start custom <minutes> <temp> [nv|yv]"
 
+// Decimal 0..255; -1 otherwise
+static int parse_u8(const char *s)
+{
+	char *end;
+	unsigned long v;
+
+	if (!s)
+		return -1;
+	v = strtoul(s, &end, 10);
+	return *s && !*end && v <= 255 ? (int)v : -1;
+}
+
 static bool is_fill(const char *arg)
 {
 	return !strcmp(arg, "nv") || !strcmp(arg, "yv");
@@ -172,12 +202,14 @@ static void cmd_start(int argc, char **argv)
 		id = cycle_find(argv[1]);
 		next = 2;
 		if (id == CYC_CUSTOM) {
-			sel.minutes = argc >= 4 ? (uint8_t)atoi(argv[2]) : 0;
-			sel.temp_c = argc >= 4 ? (uint8_t)atoi(argv[3]) : 0;
-			if (!custom_valid(sel.minutes, sel.temp_c)) {
+			int min = parse_u8(argv[2]), temp = parse_u8(argv[3]);
+
+			if (min < 0 || temp < 0 || !custom_valid((uint8_t)min, (uint8_t)temp)) {
 				out("ERR custom: minutes 15 20 25 30 40 50 60 70 80 100 120, temp 30 40 50 60 70\n");
 				return;
 			}
+			sel.minutes = (uint8_t)min;
+			sel.temp_c = (uint8_t)temp;
 			next = 4;
 		}
 	}
@@ -266,7 +298,7 @@ static void cmd_stm32(const char *arg)
 }
 
 #define CONFIG_USAGE	"remote_start|dose_without_cassette on|off | fill nv|yv | standby_s 0..86400 | " \
-			"hidden_cycles <mask> | cycle <name> on|off"
+			"hidden_cycles <mask> | cycle <name> on|off | tz <POSIX TZ>"
 
 static void print_config(void)
 {
@@ -276,6 +308,7 @@ static void print_config(void)
 		else
 			out("%s=%u\n", config_name(k), config_get(k));
 	}
+	out("tz=%s\n", config_tz());
 	out("visible_cycles=");
 	for (int i = 0, n = 0; i < CYC_COUNT; i++)
 		if (config_cycle_visible(i))
@@ -319,6 +352,17 @@ static void cmd_config(int argc, char **argv)
 		cmd_config_cycle(argv[2], argv[3]);
 		return;
 	}
+	if (!strcmp(key, "tz")) {
+		if (!val || !wallclock_tz_valid(val))
+			goto usage;
+		if (config_set_tz(val) != ESP_OK) {
+			out("ERR not stored\n");
+			return;
+		}
+		wallclock_tz_apply(val);
+		out("OK tz=%s\n", val);
+		return;
+	}
 	for (k = 0; k < CONFIG_COUNT && strcmp(key, config_name(k)); k++)
 		;
 	if (k == CONFIG_COUNT || !val)
@@ -350,8 +394,13 @@ static void cmd(char *line)
 	char *save;
 	int argc = 0;
 
-	for (char *t = strtok_r(line, " \t", &save); t && argc < CTRL_ARGS_MAX; t = strtok_r(NULL, " \t", &save))
+	for (char *t = strtok_r(line, " \t", &save); t; t = strtok_r(NULL, " \t", &save)) {
+		if (argc == CTRL_ARGS_MAX) {
+			out("ERR too many arguments\n");
+			return;
+		}
 		argv[argc++] = t;
+	}
 	if (!argc)
 		return;
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
@@ -401,6 +450,10 @@ static void cmd(char *line)
 	} else if (!strcmp(argv[0], "wake")) {
 		out("%s\n", ui_wake() ? "OK wake" : "ERR UI not running");
 	} else if (!strcmp(argv[0], "reboot")) {
+		if (stm32_update_busy()) {
+			out("ERR STM32 update running\n");
+			return;
+		}
 		out("OK reboot\n");
 		vTaskDelay(pdMS_TO_TICKS(300));
 		esp_restart();
@@ -413,6 +466,17 @@ static void cmd(char *line)
 	} else {
 		out("ERR unknown command %s\n", argv[0]);
 	}
+}
+
+// A half-open connection (client asleep or out of range) is closed after about 45 s
+static void keepalive(int s)
+{
+	int on = 1, idle = 30, intvl = 5, cnt = 3;
+
+	setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+	setsockopt(s, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+	setsockopt(s, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
+	setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
 }
 
 static void ctrl_task(void *arg)
@@ -433,11 +497,13 @@ static void ctrl_task(void *arg)
 	}
 	for (;;) {
 		int c = accept(ls, NULL, NULL);
+		bool overlong = false;
 		int len = 0;
 
 		if (c < 0)
 			continue;
 		setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+		keepalive(c);
 		client = c;
 		out("openrinse ready\n");
 		for (;;) {
@@ -447,11 +513,16 @@ static void ctrl_task(void *arg)
 				break;
 			if (ch == '\n' || ch == '\r') {
 				line[len] = 0;
-				if (len)
+				if (overlong)
+					out("ERR line longer than %d characters\n", CTRL_LINE_MAX - 1);
+				else if (len)
 					cmd(line);
 				len = 0;
+				overlong = false;
 			} else if (len < (int)sizeof(line) - 1) {
 				line[len++] = ch;
+			} else {
+				overlong = true;
 			}
 		}
 		client = -1;
@@ -465,16 +536,23 @@ static esp_err_t ota_post(httpd_req_t *req)
 {
 	const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
 	esp_ota_handle_t h;
+	struct linkm_snapshot s;
 	char buf[1024];
-	int left = req->content_len;
+	int left = req->content_len, timeouts = 0;
 
+	linkm_get(&s);
+	if (stm32_update_busy())
+		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "STM32 update running");
+	if (s.status_valid && s.st.state != LINK_ST_IDLE)
+		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "cycle running");
 	if (!part || esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK)
 		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota begin");
 	while (left > 0) {
 		int n = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
 
-		if (n == HTTPD_SOCK_ERR_TIMEOUT)
+		if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS_MAX)
 			continue;
+		timeouts = 0;
 		if (n <= 0 || esp_ota_write(h, buf, n) != ESP_OK) {
 			esp_ota_abort(h);
 			evlog_esp(EV_OTA_FAIL, req->content_len - left, 0);
@@ -511,17 +589,33 @@ static void http_start(void)
 
 // ---- Wi-Fi ----
 
+static volatile uint32_t ip_addr;
+
+bool net_wifi_up(void)
+{
+	return ip_addr != 0;
+}
+
+void net_ip(char *buf, size_t len)
+{
+	esp_ip4_addr_t a = { .addr = ip_addr };
+
+	if (a.addr)
+		snprintf(buf, len, IPSTR, IP2STR(&a));
+	else
+		snprintf(buf, len, "-");
+}
+
 static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
 	if (base == WIFI_EVENT && (id == WIFI_EVENT_STA_START || id == WIFI_EVENT_STA_DISCONNECTED)) {
+		ip_addr = 0;
 		esp_wifi_connect();
 	} else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
 		ip_event_got_ip_t *e = data;
-		char ip[16];
 
-		snprintf(ip, sizeof(ip), IPSTR, IP2STR(&e->ip_info.ip));
-		ui_set_ip(ip);
-		ESP_LOGI(TAG, "ip %s", ip);
+		ip_addr = e->ip_info.ip.addr;
+		ESP_LOGI(TAG, "ip " IPSTR, IP2STR(&e->ip_info.ip));
 	}
 }
 
@@ -544,6 +638,7 @@ static void wifi_start(void)
 	ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
 	ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 	ESP_ERROR_CHECK(esp_wifi_start());
+	wallclock_start();
 }
 
 void net_start(void)

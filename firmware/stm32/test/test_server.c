@@ -28,7 +28,10 @@ TEST(server_messages)
 
 	CHECK(link_request(LINK_INFO_REQ, NULL, 0, &r));
 	CHECK(link_dec_info(r.payload, r.len, &info));
-	CHECK_EQ(info.proto, LINK_VERSION);
+	CHECK_EQ(info.proto, LINK_PROTO);
+	CHECK_EQ(info.mcu_id, 0x440);
+	CHECK_EQ(info.flash_kb, 64);
+	CHECK(info.caps & LINK_CAP_UPLOAD);
 	CHECK_EQ(info.reset_cause, HW_RESET_POWER_ON);
 	CHECK_EQ(info.uptime_ms, sim.now);
 

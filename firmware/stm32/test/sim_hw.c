@@ -126,6 +126,11 @@ void hw_outputs_apply(uint16_t mask)
 	sim.apply_calls++;
 }
 
+// The board door gate is not simulated; tests check that the core keeps outputs off with the door open
+void hw_door_rearm(void)
+{
+}
+
 uint16_t hw_outputs_state(void)
 {
 	return sim.effective;
@@ -219,6 +224,21 @@ bool hw_eeprom_write(uint8_t addr, const uint8_t *buf, size_t len)
 	return true;
 }
 
+uint8_t hw_clock_source(void)
+{
+	return sim.clock;
+}
+
+uint16_t hw_mcu_id(void)
+{
+	return 0x440;
+}
+
+uint16_t hw_flash_kb(void)
+{
+	return 64;
+}
+
 enum hw_reset_cause hw_reset_cause(void)
 {
 	return sim.reset_cause;
@@ -229,7 +249,3 @@ void hw_watchdog_kick(void)
 	sim.kicks++;
 }
 
-void hw_system_reset(void)
-{
-	sim.reset_requested = true;
-}

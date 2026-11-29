@@ -27,6 +27,11 @@ enum board_clock board_clock_source(void)
 	return clock_source;
 }
 
+uint8_t hw_clock_source(void)
+{
+	return (uint8_t)clock_source;
+}
+
 // Before the SysTick interrupt runs (boot) and inside the NMI (CSS switch), SYSCLK is HSI 8 MHz.
 // SysTick then serves as a polled 1 ms timebase.
 static void tick_polled_hsi(void)
@@ -126,10 +131,12 @@ void board_clock_init(void)
 	if (wait_polled(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY, HSE_START_MS)) {
 		// CSS can switch off a failing HSE; RM0360 7.2.1 recommends it whenever HSE is on
 		RCC->CR |= RCC_CR_CSSON;
-		if (pll_start(RCC_CFGR_PLLSRC_HSE_PREDIV | RCC_CFGR_PLLMUL6))
+		if (pll_start(RCC_CFGR_PLLSRC_HSE_PREDIV | RCC_CFGR_PLLMUL6)) {
 			clock_source = BOARD_CLOCK_HSE;
-		else
+		} else {
+			RCC->CR &= ~(RCC_CR_CSSON | RCC_CR_HSEON);
 			clock_source = pll_from_hsi(BOARD_CLOCK_HSI_NO_HSE);
+		}
 	} else {
 		RCC->CR &= ~RCC_CR_HSEON;
 		clock_source = pll_from_hsi(BOARD_CLOCK_HSI_NO_HSE);
@@ -147,6 +154,9 @@ void NMI_Handler(void)
 		return;
 	}
 	RCC->CIR |= RCC_CIR_CSSC;
+	// SYSCLK still from the PLL: the PLL runs from HSI, nothing to restore
+	if ((RCC->CFGR & RCC_CFGR_SWS) == RCC_CFGR_SWS_PLL)
+		return;
 	tick_polled_hsi();
 	clock_source = pll_from_hsi(BOARD_CLOCK_HSI_CSS);
 	tick_for_source();

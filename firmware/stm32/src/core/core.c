@@ -63,6 +63,7 @@ struct debounce {
 
 static struct {
 	enum hw_reset_cause reset_cause;
+	uint8_t clock;
 	uint32_t init_ms;
 	uint32_t last_poll;
 	bool loop_overrun;
@@ -148,7 +149,10 @@ static void door_update(bool open)
 		core.door_closed = true;
 		core.door_closed_since = sense.now;
 	}
-	sense.door_open = sense.now - core.door_closed_since < DOOR_CLOSE_MS;
+	if (sense.door_open)
+		sense.door_open = sense.now - core.door_closed_since < DOOR_CLOSE_MS;
+	if (!sense.door_open)
+		hw_door_rearm();
 }
 
 static void ntc_update(uint16_t mv)
@@ -204,7 +208,7 @@ static void inputs_poll(void)
 		tank_full_chime();
 	sense.uv_detect_low = in.uv_detect_low;
 	sense.aux = in.aux;
-	aux_fault = debounce(&core.aux, (in.aux & 0x03) != aux_expected(hw_outputs_state()), AUX_DEBOUNCE_MS);
+	aux_fault = debounce(&core.aux, (in.aux & (AUX_DOSE_DETERGENT | AUX_DOSE_RINSE)) != aux_expected(hw_outputs_state()), AUX_DEBOUNCE_MS);
 	if (aux_fault && !sense.aux_fault)
 		fault_raise(LINK_FAULT_AUX_INPUT, in.aux, 0);
 	sense.aux_fault = aux_fault;
@@ -343,11 +347,14 @@ void core_info(struct link_info *info)
 	info->fw_major = FW_VERSION_MAJOR;
 	info->fw_minor = FW_VERSION_MINOR;
 	info->fw_patch = FW_VERSION_PATCH;
-	info->proto = LINK_VERSION;
+	info->proto = LINK_PROTO;
 	info->build_id = OPENRINSE_BUILD_ID;
 	info->reset_cause = (uint8_t)core.reset_cause;
 	info->boot_count = evlog_boot();
 	info->uptime_ms = sense.now;
+	info->caps = LINK_CAP_LED_LEVEL | LINK_CAP_DOSE_SENSE | LINK_CAP_UPLOAD;
+	info->mcu_id = hw_mcu_id();
+	info->flash_kb = hw_flash_kb();
 }
 
 uint8_t core_led(const struct link_led *led)
@@ -392,6 +399,16 @@ void core_init(void)
 	led_poll();
 }
 
+static void clock_check(void)
+{
+	uint8_t c = hw_clock_source();
+
+	if (c != core.clock) {
+		core.clock = c;
+		evlog_add(LINK_EV_CLOCK, c, 0);
+	}
+}
+
 void core_poll(void)
 {
 	uint32_t now = hw_millis();
@@ -403,6 +420,7 @@ void core_poll(void)
 	sense.now = now;
 	sound_poll(dt);
 
+	clock_check();
 	run(MOD_INPUTS, inputs_poll);
 	run(MOD_LINK, lsrv_poll);
 	run(MOD_CYCLE, cycle_module);

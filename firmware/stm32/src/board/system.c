@@ -41,6 +41,17 @@ enum hw_reset_cause hw_reset_cause(void)
 	return reset_cause;
 }
 
+uint16_t hw_mcu_id(void)
+{
+	RCC->APB2ENR |= RCC_APB2ENR_DBGMCUEN;
+	return (uint16_t)(DBGMCU->IDCODE & DBGMCU_IDCODE_DEV_ID_Msk);
+}
+
+uint16_t hw_flash_kb(void)
+{
+	return *(const volatile uint16_t *)FLASHSIZE_BASE;
+}
+
 // Sequence per RM0360 19.3.2; PCLK 48 MHz > 2 x LSI as required by ES0219 2.6.4/2.6.5
 void board_watchdog_start(void)
 {
@@ -57,12 +68,6 @@ void hw_watchdog_kick(void)
 	IWDG->KR = IWDG_KEY_RELOAD;
 }
 
-void hw_system_reset(void)
-{
-	__disable_irq();
-	board_outputs_off();
-	NVIC_SystemReset();
-}
 
 void hw_init(void)
 {

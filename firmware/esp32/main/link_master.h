@@ -11,6 +11,7 @@
 #define LINKM_ERR_BUSY		(-2)	// queue full or link suspended
 #define LINKM_ERR_TIMEOUT	(-3)	// caller timeout
 #define LINKM_ERR_BAD_REPLY	(-4)
+#define LINKM_ERR_INCOMPATIBLE	(-5)	// STM32 reports another LINK_PROTO
 
 struct linkm_stats {
 	uint32_t requests;
@@ -27,6 +28,8 @@ struct linkm_snapshot {
 	bool suspended;
 	bool status_valid;
 	bool info_valid;
+	bool incompatible;		// info.proto != LINK_PROTO: only INFO and the state are polled, commands refused
+	uint8_t incompatible_state;	// STATUS state byte of an incompatible STM32, 0xff unknown
 	struct link_status st;
 	struct link_info info;
 	uint32_t down_ms;		// time since the last valid reply
@@ -36,6 +39,7 @@ struct linkm_snapshot {
 	uint8_t cmd_type;		// last command and its result
 	int8_t cmd_result;
 	uint32_t cmd_count;
+	uint32_t starts;		// accepted START commands
 	struct linkm_stats stats;
 };
 

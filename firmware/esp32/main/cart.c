@@ -221,7 +221,7 @@ static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, str
 		} else if (ci->count == 0) {
 			out->use = CART_USE_EMPTY;
 			out->dosing = ci->dose_empty;
-		} else if (!ci->full) {
+		} else if (!ci->full || ci->count > ci->full) {
 			out->use = CART_USE_UNCOUNTED;
 			out->dosing = true;
 		} else {

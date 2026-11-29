@@ -39,6 +39,8 @@ enum evlog_esp {
 	EV_CART_REFILL,		// a: count, b: enum config_src
 	EV_CART_PRIME,		// new cassette, prime requested; a: count before the cycle
 	EV_CART_PURGE,		// last cassette cycle, purge requested; a: count before the cycle
+	EV_STM32_INCOMPATIBLE,	// a: STM32 protocol, b: expected protocol
+	EV_TIME_SYNC,		// first SNTP synchronisation since boot; a: Unix time [s]
 };
 
 enum evlog_setting {

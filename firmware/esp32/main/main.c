@@ -35,7 +35,6 @@ static RTC_NOINIT_ATTR uint32_t crash_boots;
 static RTC_NOINIT_ATTR uint32_t reset_hist_magic;
 static RTC_NOINIT_ATTR uint8_t reset_hist[SYS_RESET_HIST_LEN];
 static bool safe_mode;
-static esp_ota_img_states_t ota_state = ESP_OTA_IMG_UNDEFINED;
 static esp_timer_handle_t valid_timer;
 
 bool sys_safe_mode(void)
@@ -53,9 +52,13 @@ void sys_reset_history(uint8_t out[SYS_RESET_HIST_LEN])
 	memcpy(out, reset_hist, SYS_RESET_HIST_LEN);
 }
 
+// Read from the partition table: devtools can mark the image valid as well
 const char *sys_ota_state(void)
 {
-	switch (ota_state) {
+	esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
+
+	esp_ota_get_state_partition(esp_ota_get_running_partition(), &st);
+	switch (st) {
 	case ESP_OTA_IMG_PENDING_VERIFY:
 		return "pending";
 	case ESP_OTA_IMG_VALID:
@@ -121,20 +124,20 @@ static void valid_check(void *arg)
 	linkm_get(&s);
 	if (esp_timer_get_time() < VALID_AFTER_US || !s.ever_up || !ui_running())
 		return;
-	if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-		ota_state = ESP_OTA_IMG_VALID;
-		evlog_esp(EV_OTA_VALID, 0, 0);
-		ESP_LOGI(TAG, "image marked valid");
-	}
+	if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK)
+		return;
+	evlog_esp(EV_OTA_VALID, 0, 0);
+	ESP_LOGI(TAG, "image marked valid");
 	esp_timer_stop(valid_timer);
 }
 
 static void rollback_init(void)
 {
 	const esp_timer_create_args_t t = { .callback = valid_check, .name = "ota_valid" };
+	esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
 
-	esp_ota_get_state_partition(esp_ota_get_running_partition(), &ota_state);
-	if (ota_state != ESP_OTA_IMG_PENDING_VERIFY)
+	esp_ota_get_state_partition(esp_ota_get_running_partition(), &st);
+	if (st != ESP_OTA_IMG_PENDING_VERIFY)
 		return;
 	ESP_LOGW(TAG, "new image, rollback armed");
 	esp_timer_create(&t, &valid_timer);

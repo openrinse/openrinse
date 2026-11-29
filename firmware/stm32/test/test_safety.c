@@ -168,13 +168,10 @@ TEST(heater_no_water)
 		{ LINK_PH_EMPTY, 0, 20, 0, 0 },
 	};
 
+	// refused by validation; the supervisor rule itself: supervisor_filter
 	power_on();
-	CHECK_EQ(upload_and_start(rcp, 3, LINK_FILL_NV), LINK_RES_OK);
-	CHECK(run_until_phase(1, 10000, 20000));
-	CHECK_EQ(sim.requested, OUT(WASH_PUMP));
-	CHECK(run_until(is_idle, 100000));
+	CHECK_EQ(upload_and_start(rcp, 3, LINK_FILL_NV), LINK_RES_RECIPE_INVALID);
 	CHECK_EQ(sim.on_ms[LINK_OUT_HEATER], 0);
-	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
 }
 
 // Pulsed bath: heater on during pump pauses once the pump has run 2 s in the phase
@@ -381,6 +378,8 @@ TEST(service_output)
 	CHECK_EQ(link_cmd(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p)), LINK_RES_BAD_PARAM);
 	sv = (struct link_service){ LINK_OUT_WASH_PUMP, 5001 };
 	CHECK_EQ(link_cmd(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p)), LINK_RES_BAD_PARAM);
+	sv = (struct link_service){ LINK_OUT_DOOR_RELEASE, 1001 };
+	CHECK_EQ(link_cmd(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p)), LINK_RES_BAD_PARAM);
 	sv = (struct link_service){ LINK_OUT_COUNT, 1000 };
 	CHECK_EQ(link_cmd(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p)), LINK_RES_BAD_PARAM);
 	sim.door_open = true;
@@ -498,6 +497,18 @@ TEST(led_short_form)
 	CHECK(sim.led_level[0] == 0 && sim.led_level[1] == 255 && sim.led_level[2] == 0);
 	CHECK_EQ(link_cmd(LINK_LED, p, 3), LINK_RES_BAD_LENGTH);
 	CHECK_EQ(link_cmd(LINK_LED, p, 4), LINK_RES_BAD_LENGTH);
+}
+
+TEST(clock_event)
+{
+	power_on();
+	run_ms(100);
+	CHECK_EQ(log_count(LINK_EV_CLOCK), 0);
+	sim.clock = 2;
+	run_ms(10);
+	CHECK_EQ(log_count(LINK_EV_CLOCK), 1);
+	run_ms(10);
+	CHECK_EQ(log_count(LINK_EV_CLOCK), 1);
 }
 
 TEST(core_alive)
@@ -657,11 +668,30 @@ TEST(supervisor_filter)
 	rq.ctx = CTX_CYCLE | CTX_VALVE;
 	rq.outputs = OUT(INLET_VALVE);
 	sense.tank_full = false;
-	supervise(&rq, 179900);
+	supervise(&rq, 100000);
+	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
+	// a pause does not restart the valve time
+	rq.ctx = 0;
+	rq.outputs = 0;
+	supervise(&rq, 5000);
+	rq.ctx = CTX_CYCLE | CTX_VALVE;
+	rq.outputs = OUT(INLET_VALVE);
+	supervise(&rq, 79900);
 	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
 	supervise(&rq, 200);
 	CHECK_EQ(sim.requested, 0);
 	CHECK_EQ(log_count(LINK_FAULT_VALVE_TIME), 1);
+	// locked until the next phase
+	rq.outputs = 0;
+	supervise(&rq, 100);
+	rq.outputs = OUT(INLET_VALVE);
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, 0);
+	rq.phase_seq++;
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
+	rq.outputs = 0;
+	supervise(&rq, 10);
 
 	rq.ctx = CTX_SERVICE;
 	rq.outputs = OUT(DOSE_RINSE);

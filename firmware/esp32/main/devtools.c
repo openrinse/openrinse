@@ -29,6 +29,7 @@
 #define FLASH_SECTOR		4096u
 #define HTTP_CHUNK		1024
 #define DUMP_CHUNK		200
+#define RECV_TIMEOUTS_MAX	3
 
 // ---- STM32 debug text: RS485 receiver on UART2, TTL link build only ----
 
@@ -291,9 +292,11 @@ static int recv_some(httpd_req_t *req, void *buf, size_t n)
 {
 	int r;
 
-	do
+	for (int timeouts = 0; timeouts < RECV_TIMEOUTS_MAX; timeouts++) {
 		r = httpd_req_recv(req, buf, n);
-	while (r == HTTPD_SOCK_ERR_TIMEOUT);
+		if (r != HTTPD_SOCK_ERR_TIMEOUT)
+			break;
+	}
 	return r;
 }
 
@@ -407,6 +410,8 @@ static esp_err_t flash_post(httpd_req_t *req)
 
 static esp_err_t restart_post(httpd_req_t *req)
 {
+	if (stm32_update_busy())
+		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "STM32 update running");
 	httpd_resp_sendstr(req, "OK, restarting\n");
 	vTaskDelay(pdMS_TO_TICKS(500));
 	esp_restart();

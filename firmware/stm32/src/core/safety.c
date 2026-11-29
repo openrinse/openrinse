@@ -5,12 +5,10 @@
 #include "core_priv.h"
 #include "evlog.h"
 #include "hw.h"
+#include "recipe.h"
 
 // Limits, docs/firmware-design.md 4.3. Values marked TBD there are conservative initial choices.
 #define HEAT_PRIME_MS		2000u			// wash pump on-time in the phase before heating
-// Shortest stock fill before a heated bath is 13 s (BATH_3 fill in DLY, INTS, ECO and 4-bath custom recipes,
-// firmware 4.0.6); 10 % margin against pump tolerance.
-#define WATER_FILL_MIN_MS	11700u
 #define TEMP_MAX_DC		800			// 80 °C
 #define TEMP_ABOVE_SP_DC	100			// setpoint + 10 K
 #define TEMP_REARM_DC		50			// over-temperature fault re-armed 5 K below limit
@@ -19,8 +17,8 @@
 #define PHASE_MARGIN_MS		10000u
 #define CYCLE_MAX_MS		(4u * 3600000u)
 #define VALVE_MAX_MS		180000u			// tank fill; stock 100 s, longer for low-flow supplies
-#define DOOR_RELEASE_MAX_MS	1500u			// actuator coil; requests are <= 1 s
-#define SERVICE_MAX_MS		5000u
+#define SUP_DOOR_RELEASE_MS	1500u			// actuator coil; requests are <= 1 s
+#define SUP_SERVICE_MS		5000u
 
 #define OUT(o)			BIT(LINK_OUT_##o)
 #define DOSE_MASK		(OUT(DOSE_DETERGENT) | OUT(DOSE_RINSE))
@@ -74,6 +72,8 @@ static void time_limits(const struct cycle_req *rq, uint32_t dt)
 		s.phase_fault = false;
 		s.heated_in_phase = false;
 		s.wash_phase_ms = 0;
+		s.valve_ms = 0;
+		s.valve_lock = false;
 		if (s.fill_ms >= WATER_FILL_MIN_MS)
 			s.water = true;
 		s.fill_ms = 0;
@@ -107,17 +107,15 @@ static uint16_t combinations(uint16_t m, uint8_t ctx)
 	return (uint16_t)(m & ~refused);
 }
 
-static uint16_t valve_limit(uint16_t m, uint16_t requested, uint32_t dt)
+// Valve time counts over pauses; it restarts with a full tank, a new phase, a cycle start or a service request
+static uint16_t valve_limit(uint16_t m, uint8_t ctx, uint32_t dt)
 {
-	if (!(requested & OUT(INLET_VALVE))) {
+	if (sense.tank_full || (ctx & CTX_SERVICE)) {
 		s.valve_ms = 0;
 		s.valve_lock = false;
-		return m;
 	}
 	if (s.applied & OUT(INLET_VALVE))
 		s.valve_ms += dt;
-	if (sense.tank_full)
-		s.valve_ms = 0;
 	if (s.valve_ms > VALVE_MAX_MS && !s.valve_lock) {
 		s.valve_lock = true;
 		fault_raise(LINK_FAULT_VALVE_TIME, (uint16_t)(s.valve_ms / 1000u), 0);
@@ -134,7 +132,7 @@ static uint16_t door_release_limit(uint16_t m, uint32_t dt)
 	}
 	if (s.applied & OUT(DOOR_RELEASE))
 		s.door_release_ms += dt;
-	if (s.door_release_ms > DOOR_RELEASE_MAX_MS && !s.door_release_lock) {
+	if (s.door_release_ms > SUP_DOOR_RELEASE_MS && !s.door_release_lock) {
 		s.door_release_lock = true;
 		fault_raise(LINK_FAULT_DOOR_RELEASE, (uint16_t)s.door_release_ms, 0);
 	}
@@ -149,7 +147,7 @@ static uint16_t service_limit(uint16_t m, uint8_t ctx, uint32_t dt)
 	}
 	if (s.applied)
 		s.service_ms += dt;
-	return s.service_ms > SERVICE_MAX_MS ? 0 : m;
+	return s.service_ms > SUP_SERVICE_MS ? 0 : m;
 }
 
 static void temperature_limits(const struct cycle_req *rq)
@@ -237,6 +235,8 @@ void safety_cycle_start(void)
 	s.cycle_fault = false;
 	s.water = false;
 	s.fill_ms = 0;
+	s.valve_ms = 0;
+	s.valve_lock = false;
 }
 
 void safety_poll(const struct cycle_req *rq)
@@ -257,7 +257,7 @@ void safety_poll(const struct cycle_req *rq)
 		m &= OUT(DOOR_RELEASE);
 	m = service_limit(m, rq->ctx, dt);
 	m = combinations(m, rq->ctx);
-	m = valve_limit(m, rq->outputs, dt);
+	m = valve_limit(m, rq->ctx, dt);
 	m = door_release_limit(m, dt);
 
 	if (m & OUT(DRAIN_PUMP)) {

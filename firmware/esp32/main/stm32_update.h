@@ -58,7 +58,6 @@ void stm32_update_init(void);
 
 // Embedded image with valid record and CRC
 bool stm32_image_present(void);
-uint32_t stm32_image_size(void);
 // NULL without a valid embedded image
 const struct link_image_record *stm32_image_record(void);
 bool stm32_image_matches(const struct link_info *info);

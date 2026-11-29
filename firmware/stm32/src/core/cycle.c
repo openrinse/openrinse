@@ -455,7 +455,8 @@ uint8_t cycle_service(uint8_t output, uint16_t ms)
 	if (c.state != LINK_ST_IDLE)
 		return LINK_RES_BAD_STATE;
 	// The heater needs water in the tub and a primed wash pump; a single-output test cannot meet that.
-	if (output >= LINK_OUT_COUNT || output == LINK_OUT_HEATER || ms == 0 || ms > SERVICE_MAX_MS)
+	if (output >= LINK_OUT_COUNT || output == LINK_OUT_HEATER || ms == 0 || ms > SERVICE_MAX_MS ||
+	    (output == LINK_OUT_DOOR_RELEASE && ms > DOOR_RELEASE_MAX_MS))
 		return LINK_RES_BAD_PARAM;
 	if (sense.door_open)
 		return LINK_RES_DOOR_OPEN;

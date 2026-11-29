@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "esp_log.h"
 #include "nvs.h"
 
@@ -29,9 +31,13 @@ static const struct setting settings[CONFIG_COUNT] = {
 };
 
 #define RECENT_KEY		"recent_cycle"
+#define TZ_KEY			"tz"
+#define TZ_DEFAULT		"UTC0"
+#define TZ_SIZE			64
 
 static volatile unsigned value[CONFIG_COUNT];
 static volatile uint32_t recent;
+static char tz[TZ_SIZE] = TZ_DEFAULT;
 
 static uint32_t recent_pack(const struct cycle_sel *s)
 {
@@ -73,7 +79,11 @@ void config_init(void)
 	uint32_t r = recent_pack(&def);
 
 	if (open) {
+		size_t n = sizeof(tz);
+
 		nvs_get_u32(h, RECENT_KEY, &r);
+		if (nvs_get_str(h, TZ_KEY, tz, &n) != ESP_OK)
+			strcpy(tz, TZ_DEFAULT);
 		nvs_close(h);
 	}
 	def = recent_unpack(r);
@@ -102,6 +112,33 @@ const char *config_value_name(enum config_key key, unsigned v)
 	if (key >= CONFIG_COUNT || settings[key].max != 1)
 		return NULL;
 	return settings[key].names[0] ? settings[key].names[v & 1] : on_off[v & 1];
+}
+
+const char *config_tz(void)
+{
+	return tz;
+}
+
+esp_err_t config_set_tz(const char *v)
+{
+	nvs_handle_t h;
+	esp_err_t err;
+
+	if (strlen(v) >= sizeof(tz))
+		return ESP_ERR_INVALID_ARG;
+	err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+	if (err == ESP_OK) {
+		err = nvs_set_str(h, TZ_KEY, v);
+		if (err == ESP_OK)
+			err = nvs_commit(h);
+		nvs_close(h);
+	}
+	if (err != ESP_OK) {
+		ESP_LOGE(TAG, "tz not stored: %s", esp_err_to_name(err));
+		return err;
+	}
+	strcpy(tz, v);
+	return ESP_OK;
 }
 
 bool config_cycle_visible(uint8_t id)

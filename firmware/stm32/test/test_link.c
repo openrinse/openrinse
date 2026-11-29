@@ -96,13 +96,22 @@ TEST(msg_roundtrip)
 	CHECK_EQ(link_enc_status(&st2, q), f.len);
 	CHECK(memcmp(q, f.payload, f.len) == 0);
 
-	struct link_info in = { 0, 1, 2, 1, 0xdeadbeef, 3, 9, 123456789, 77 }, in2;
+	struct link_info in = { 0, 1, 2, 2, 0xdeadbeef, 3, 9, 123456789, 77, 0x0007, 0x440, 64 }, in2;
 	memset(&in2, 0, sizeof(in2));
 	roundtrip(LINK_INFO_REQ | LINK_REPLY, p, link_enc_info(&in, p), &f);
 	CHECK(link_dec_info(f.payload, f.len, &in2));
 	CHECK(in2.build_id == 0xdeadbeef && in2.uptime_ms == 123456789 && in2.rx_errors == 77);
+	CHECK(in2.caps == 0x0007 && in2.mcu_id == 0x440 && in2.flash_kb == 64);
 	CHECK_EQ(link_enc_info(&in2, q), f.len);
 	CHECK(memcmp(q, f.payload, f.len) == 0);
+
+	// protocol 1 INFO without the appended fields; reply with fields of a newer peer
+	CHECK(link_dec_info(f.payload, 17, &in2));
+	CHECK(in2.proto == 2 && in2.rx_errors == 77 && in2.caps == 0 && in2.mcu_id == 0);
+	CHECK(!link_dec_info(f.payload, 16, &in2));
+	CHECK(link_dec_info(f.payload, (uint8_t)(f.len + 4), &in2) && in2.flash_kb == 64);
+	memset(p, 0, sizeof(p));
+	CHECK(link_dec_status(p, (uint8_t)(link_enc_status(&st, p) + 2), &st2) && st2.log_head == 0xbeef);
 
 	struct link_log lg = { .head = 70, .first = 67, .count = 3 }, lg2;
 	for (int i = 0; i < 3; i++)

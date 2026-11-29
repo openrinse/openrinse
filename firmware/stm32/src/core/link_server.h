@@ -8,5 +8,3 @@
 
 void lsrv_init(void);
 void lsrv_poll(void);
-bool lsrv_link_ok(void);
-uint16_t lsrv_rx_errors(void);

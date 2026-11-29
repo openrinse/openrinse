@@ -468,6 +468,8 @@ TEST(recipe_validation)
 		{ 2, { LINK_PH_COUNT, 0, 10, 0, 0 } },
 		{ 1, { LINK_PH_EMPTY, 0, 20, 0, 0 } },	// bath without water
 		{ 4, { LINK_PH_FILL, 0, 20, 0, 0 } },	// double fill, ends with water
+		{ 1, { LINK_PH_FILL, 0, 11, 0, 0 } },	// too short for the heated bath (detected there)
+		{ 1, { LINK_PH_FILL, 0, 0, 0, 0 } },
 		{ 4, { LINK_PH_WAIT, 0, 20, 0, 0 } },	// ends with water
 		{ 5, { LINK_PH_DOOR_DRY, 0, 3601, 0, 0 } },
 	};

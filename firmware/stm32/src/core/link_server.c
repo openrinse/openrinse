@@ -260,13 +260,3 @@ void lsrv_poll(void)
 		evlog_add(LINK_EV_LINK_LOST, 0, 0);
 	}
 }
-
-bool lsrv_link_ok(void)
-{
-	return ls.up;
-}
-
-uint16_t lsrv_rx_errors(void)
-{
-	return ls.rx_errors;
-}

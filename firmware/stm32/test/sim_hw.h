@@ -16,6 +16,7 @@ struct sim {
 	enum hw_reset_cause reset_cause;
 
 	bool door_open;
+	uint8_t clock;
 	uint8_t aux;
 	bool uv_detect_low;
 	int ntc_override_mv;		// < 0: from model
@@ -62,7 +63,6 @@ struct sim {
 	} buzzer_log[SIM_BUZZER_LOG];	// hw_buzzer() calls since buzzer_calls was cleared
 	unsigned buzzer_calls;
 	uint32_t kicks;
-	bool reset_requested;
 
 	uint8_t rx[SIM_LINK_BUF];
 	size_t rx_len;

@@ -3,7 +3,8 @@
 #include <string.h>
 
 #define STATUS_LEN		22
-#define INFO_LEN		17
+#define INFO_LEN		23
+#define INFO_V1_LEN		17
 #define LOG_HDR_LEN		6
 #define LOG_ENTRY_LEN		13
 #define CART_HDR_LEN		3
@@ -39,9 +40,9 @@ uint8_t link_reply_result(const uint8_t *p, uint8_t len)
 	return len ? p[0] : LINK_RES_BAD_LENGTH;
 }
 
-static bool reply_ok(const uint8_t *p, uint8_t len, uint8_t expect)
+static bool reply_ok(const uint8_t *p, uint8_t len, uint8_t min)
 {
-	return len == expect && p[0] == LINK_RES_OK;
+	return len >= min && p[0] == LINK_RES_OK;
 }
 
 uint8_t link_enc_status(const struct link_status *s, uint8_t *p)
@@ -99,12 +100,16 @@ uint8_t link_enc_info(const struct link_info *s, uint8_t *p)
 	p[10] = s->boot_count;
 	link_put_u32(&p[11], s->uptime_ms);
 	link_put_u16(&p[15], s->rx_errors);
+	link_put_u16(&p[17], s->caps);
+	link_put_u16(&p[19], s->mcu_id);
+	link_put_u16(&p[21], s->flash_kb);
 	return INFO_LEN;
 }
 
+// Protocol 1 INFO (17 B) decodes with caps, mcu_id and flash_kb 0, so that the version can be compared
 bool link_dec_info(const uint8_t *p, uint8_t len, struct link_info *s)
 {
-	if (!reply_ok(p, len, INFO_LEN))
+	if (!reply_ok(p, len, INFO_V1_LEN))
 		return false;
 	s->fw_major = p[1];
 	s->fw_minor = p[2];
@@ -115,6 +120,14 @@ bool link_dec_info(const uint8_t *p, uint8_t len, struct link_info *s)
 	s->boot_count = p[10];
 	s->uptime_ms = link_get_u32(&p[11]);
 	s->rx_errors = link_get_u16(&p[15]);
+	s->caps = 0;
+	s->mcu_id = 0;
+	s->flash_kb = 0;
+	if (len >= INFO_LEN) {
+		s->caps = link_get_u16(&p[17]);
+		s->mcu_id = link_get_u16(&p[19]);
+		s->flash_kb = link_get_u16(&p[21]);
+	}
 	return true;
 }
 

@@ -189,7 +189,7 @@ static const struct {
 #define SETPOINT_MAX_C		75
 #define DOSE_MAX		1500		// 150 s per pump and phase (stock MTN: 140 s)
 #define DRAIN_DOSE_MAX		300		// prime or purge, 30 s per pump (stock purge: 20 s)
-#define RECIPE_TOTAL_MAX_S	12600u		// 3.5 h; stock ECO 4.0.6: 11391 s
+#define RECIPE_TOTAL_MAX_S	12600u		// 3.5 h; stock ECO 4.0.6: 11387 s
 
 struct type_limits {
 	uint16_t time_max_s;
@@ -270,7 +270,8 @@ static bool flags_valid(const struct phase *p, const struct type_limits *l)
 	return true;
 }
 
-static bool phase_valid(const struct phase *p, bool *water)
+// *fill_ms: fill pump time of the water in the tub, 0 without water
+static bool phase_valid(const struct phase *p, uint32_t *fill_ms)
 {
 	const struct type_limits *l;
 
@@ -294,18 +295,18 @@ static bool phase_valid(const struct phase *p, bool *water)
 
 	switch (p->type) {
 	case LINK_PH_FILL:
-		if (*water)
+		if (*fill_ms || !p->time_s)
 			return false;
-		*water = true;
+		*fill_ms = p->time_s * 1000u;
 		break;
 	case LINK_PH_EMPTY:
 	case LINK_PH_DRAIN:
-		*water = false;
+		*fill_ms = 0;
 		break;
 	case LINK_PH_BATH:
 	case LINK_PH_BATH_PULSED:
 	case LINK_PH_DRY:
-		if (!*water)
+		if (!*fill_ms || (p->setpoint_c && *fill_ms < WATER_FILL_MIN_MS))
 			return false;
 		break;
 	default:
@@ -316,18 +317,18 @@ static bool phase_valid(const struct phase *p, bool *water)
 
 uint8_t recipe_validate(const struct phase *ph, uint8_t n, uint8_t *bad)
 {
-	bool water = false;
+	uint32_t fill_ms = 0;
 
 	*bad = 0;
 	if (n == 0 || n > RECIPE_MAX_PHASES)
 		return LINK_RES_RECIPE_INVALID;
 	for (uint8_t i = 0; i < n; i++) {
 		*bad = i;
-		if (!phase_valid(&ph[i], &water))
+		if (!phase_valid(&ph[i], &fill_ms))
 			return LINK_RES_RECIPE_INVALID;
 	}
 	*bad = n;
-	if (water || recipe_total_s(ph, n) > RECIPE_TOTAL_MAX_S)
+	if (fill_ms || recipe_total_s(ph, n) > RECIPE_TOTAL_MAX_S)
 		return LINK_RES_RECIPE_INVALID;
 	return LINK_RES_OK;
 }

@@ -49,6 +49,8 @@ uint32_t hw_millis(void);
 // The door EXTI handler switches all outputs off directly; while the door is open, hw_outputs_apply()
 // keeps all outputs off regardless of mask.
 void hw_outputs_apply(uint16_t mask);
+// Outputs stay off after a door opening until this is called with the door closed (core: after debounce)
+void hw_door_rearm(void);
 uint16_t hw_outputs_state(void);
 
 void hw_inputs_read(struct hw_inputs *in);
@@ -81,7 +83,7 @@ void hw_buzzer(uint16_t hz);
 size_t hw_link_read(uint8_t *buf, size_t max);
 bool hw_link_write(const uint8_t *buf, size_t len);	// false while a previous frame is still sending
 
-// Diagnostic, called just before a dosing output is switched. The board timestamps PB6/PB7 edges (1 us) for 100 ms
+// Diagnostic, called just before a dosing output is switched. The board timestamps PB6/PB7 edges (1 us) for 400 ms
 // after the call and prints one line per switch on the debug UART; edges while the pump runs are counted.
 void hw_dose_switching(enum hw_output out, bool on);
 
@@ -92,6 +94,12 @@ void hw_debug_write(const char *s, size_t len);
 bool hw_eeprom_read(uint8_t addr, uint8_t *buf, size_t len);
 bool hw_eeprom_write(uint8_t addr, const uint8_t *buf, size_t len);
 
+// System clock source: 0 HSE, 1 HSI (HSE failed at boot), 2 HSI (HSE failed in operation), 3 HSI 8 MHz (no PLL)
+uint8_t hw_clock_source(void);
+
+// DBGMCU_IDCODE DEV_ID (0x440 for STM32F030x8) and flash size [KiB], identify the power board variant
+uint16_t hw_mcu_id(void);
+uint16_t hw_flash_kb(void);
+
 enum hw_reset_cause hw_reset_cause(void);
 void hw_watchdog_kick(void);
-void hw_system_reset(void);

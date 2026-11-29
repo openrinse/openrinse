@@ -16,7 +16,7 @@ static volatile uint32_t nrst_count;
 static volatile uint32_t nrst_own;
 
 // Slow open-drain edges on the cable produce bursts; a reset is a low level after at least 10 ms high
-static void IRAM_ATTR nrst_isr(void *arg)
+static void nrst_isr(void *arg)
 {
 	static bool was_high = true;
 	static int64_t high_since;

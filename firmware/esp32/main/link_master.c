@@ -26,6 +26,8 @@ static const char *TAG = "link";
 #define COMMAND_ATTEMPTS	5
 #define LOSS_MS			2000
 #define RESET_AFTER_MS		30000
+#define RESET_BACKOFF_MAX	4	// reset interval doubles per reset without reply, up to 16 x
+#define INCOMPATIBLE_POLL_MS	1000
 #define LOG_READS_PER_POLL	4
 #define CMD_QUEUE_LEN		8
 #define CMD_PAYLOAD_MAX		LINK_PAYLOAD_MAX
@@ -54,7 +56,8 @@ static int64_t last_ok_us;
 static int64_t last_reset_us;
 static unsigned resets_since_ok;
 static bool up;
-static bool need_info;
+static bool need_info = true;
+static bool incompatible;
 static bool stm_next_valid;
 static uint16_t stm_next;
 static uint32_t nrst_seen;
@@ -131,17 +134,35 @@ static bool transact(uint8_t type, const uint8_t *payload, uint8_t len, struct l
 	return false;
 }
 
-static void fetch_info(void)
+static bool info_changed(const struct link_info *a, const struct link_info *b)
+{
+	return a->fw_major != b->fw_major || a->fw_minor != b->fw_minor || a->fw_patch != b->fw_patch ||
+	       a->proto != b->proto || a->build_id != b->build_id || a->boot_count != b->boot_count;
+}
+
+static bool fetch_info(void)
 {
 	struct link_frame rep;
 	struct link_info info;
+	bool changed;
 
 	if (!transact(LINK_INFO_REQ, NULL, 0, &rep) || !link_dec_info(rep.payload, rep.len, &info))
-		return;
+		return false;
 	need_info = false;
-	SNAP(snap.info = info; snap.info_valid = true);
-	evlog_esp(EV_STM32_INFO, info.fw_major << 16 | info.fw_minor << 8 | info.fw_patch, info.build_id);
-	stm32_update_on_info(&info);
+	resets_since_ok = 0;
+	changed = !snap.info_valid || info_changed(&info, &snap.info);
+	if (info.proto != LINK_PROTO && !incompatible) {
+		ESP_LOGW(TAG, "STM32 protocol %u, expected %u", info.proto, LINK_PROTO);
+		evlog_esp(EV_STM32_INCOMPATIBLE, info.proto, LINK_PROTO);
+	}
+	incompatible = info.proto != LINK_PROTO;
+	SNAP(snap.info = info; snap.info_valid = true; snap.incompatible = incompatible;
+	     if (incompatible) snap.status_valid = false);
+	if (changed)
+		evlog_esp(EV_STM32_INFO, info.fw_major << 16 | info.fw_minor << 8 | info.fw_patch, info.build_id);
+	if (up)
+		stm32_update_on_info(&info);
+	return true;
 }
 
 static void store_entry(const struct link_log_entry *e, uint16_t idx)
@@ -191,22 +212,47 @@ static void connected(void)
 	ESP_LOGI(TAG, "link up");
 	link_enc_led(&led, p);
 	transact(LINK_LED, p, sizeof(p), &rep);
-	need_info = true;
 }
 
+// STATUS byte 1 (state) has the same position in all protocol versions
+static void poll_incompatible_state(void)
+{
+	struct link_frame rep;
+	uint8_t state = 0xff;
+
+	if (transact(LINK_STATUS_REQ, NULL, 0, &rep) && rep.len >= 2 && rep.payload[0] == LINK_RES_OK)
+		state = rep.payload[1];
+	SNAP(snap.incompatible_state = state);
+	stm32_update_on_info(&snap.info);
+}
+
+// INFO first after link loss or STM32 boot: STATUS is interpreted only with a matching protocol
 static void poll(void)
 {
 	static uint8_t prev_state = LINK_ST_IDLE;
+	static int64_t next_incompatible_poll;
 	struct link_frame rep;
 	struct link_status st;
 
+	if (incompatible) {
+		if (now_ms() < next_incompatible_poll)
+			return;
+		next_incompatible_poll = now_ms() + INCOMPATIBLE_POLL_MS;
+		need_info = true;
+	}
+	if (need_info && !fetch_info())
+		return;
+	if (incompatible) {
+		poll_incompatible_state();
+		return;
+	}
 	if (!transact(LINK_STATUS_REQ, NULL, 0, &rep) || !link_dec_status(rep.payload, rep.len, &st))
 		return;
-	if (!up)
-		connected();
 	SNAP(snap.st = st; snap.status_valid = true);
-	if (need_info)
-		fetch_info();
+	if (!up) {
+		connected();
+		stm32_update_on_info(&snap.info);
+	}
 	fetch_log(st.log_head);
 	if (st.state == LINK_ST_IDLE && prev_state != LINK_ST_IDLE && snap.info_valid)
 		stm32_update_on_info(&snap.info);
@@ -218,7 +264,9 @@ static void execute(const struct cmd *c)
 	struct link_frame rep;
 	int res = LINKM_ERR_NO_REPLY;
 
-	if (transact(c->type, c->payload, c->len, &rep))
+	if (incompatible)
+		res = LINKM_ERR_INCOMPATIBLE;
+	else if (transact(c->type, c->payload, c->len, &rep))
 		res = link_reply_result(rep.payload, rep.len);
 	if (c->quiet) {
 		if (res == LINK_RES_OK)
@@ -228,7 +276,8 @@ static void execute(const struct cmd *c)
 	}
 	if (res != LINK_RES_OK)
 		evlog_esp(EV_CMD_FAIL, c->type, (uint32_t)res);
-	SNAP(snap.cmd_type = c->type; snap.cmd_result = res; snap.cmd_count++);
+	SNAP(snap.cmd_type = c->type; snap.cmd_result = res; snap.cmd_count++;
+	     if (c->type == LINK_START && res == LINK_RES_OK) snap.starts++);
 	if (c->waiter)
 		xTaskNotify(c->waiter, (uint32_t)c->id << 8 | (uint8_t)res, eSetValueWithOverwrite);
 }
@@ -238,6 +287,8 @@ static void supervise(void)
 	int64_t now = esp_timer_get_time();
 	uint32_t down = (uint32_t)((now - last_ok_us) / 1000);
 	uint32_t nrst = stm32_nrst_count(), own = stm32_nrst_own();
+	unsigned backoff = resets_since_ok < RESET_BACKOFF_MAX ? resets_since_ok : RESET_BACKOFF_MAX;
+	int64_t reset_after_us = (RESET_AFTER_MS * 1000LL) << backoff;
 
 	if (nrst != nrst_seen) {
 		uint32_t ext = (nrst - nrst_seen) - (own - nrst_own_seen);
@@ -248,13 +299,18 @@ static void supervise(void)
 		nrst_own_seen = own;
 	}
 	SNAP(snap.down_ms = down);
-	if (up && down > LOSS_MS) {
+	if (down > LOSS_MS && (up || incompatible)) {
+		if (up) {
+			SNAP(snap.stats.losses++);
+			evlog_esp(EV_LINK_LOST, 0, 0);
+			ESP_LOGW(TAG, "link lost");
+		}
 		up = false;
-		SNAP(snap.up = false; snap.stats.losses++);
-		evlog_esp(EV_LINK_LOST, 0, 0);
-		ESP_LOGW(TAG, "link lost");
+		incompatible = false;
+		need_info = true;
+		SNAP(snap.up = false; snap.incompatible = false; snap.status_valid = false);
 	}
-	if (!up && now - last_ok_us > RESET_AFTER_MS * 1000LL && now - last_reset_us > RESET_AFTER_MS * 1000LL) {
+	if (!up && now - last_ok_us > RESET_AFTER_MS * 1000LL && now - last_reset_us > reset_after_us) {
 		ESP_LOGW(TAG, "no link for %lu ms: STM32 reset", (unsigned long)down);
 		evlog_esp(EV_STM32_RESET, down, 0);
 		stm32_reset();
@@ -267,20 +323,33 @@ static void supervise(void)
 	}
 }
 
+// Commands queued before the suspension are not sent to the bootloader or the freshly started firmware
+static void drop_commands(void)
+{
+	struct cmd c;
+
+	while (xQueueReceive(cmd_q, &c, 0) == pdTRUE)
+		if (c.waiter)
+			xTaskNotify(c.waiter, (uint32_t)c.id << 8 | (uint8_t)LINKM_ERR_BUSY, eSetValueWithOverwrite);
+}
+
 static void hold_suspended(void)
 {
+	drop_commands();
 	suspended = true;
 	SNAP(snap.suspended = true);
 	while (suspend_req) {
 		esp_task_wdt_reset();
 		vTaskDelay(pdMS_TO_TICKS(POLL_MS));
 	}
+	drop_commands();
 	link_rx_reset(&rx);
 	uart_flush_input(LINK_UART);
 	last_ok_us = esp_timer_get_time();
 	last_reset_us = last_ok_us;
 	up = false;
-	SNAP(snap.up = false; snap.suspended = false; snap.status_valid = false);
+	incompatible = false;
+	SNAP(snap.up = false; snap.suspended = false; snap.status_valid = false; snap.incompatible = false);
 	need_info = true;
 	suspended = false;
 }
@@ -485,6 +554,8 @@ const char *linkm_result_str(int res)
 		return "TIMEOUT";
 	case LINKM_ERR_BAD_REPLY:
 		return "BAD_REPLY";
+	case LINKM_ERR_INCOMPATIBLE:
+		return "INCOMPATIBLE";
 	}
 	if (res >= 0 && res < (int)(sizeof(names) / sizeof(names[0])) && names[res])
 		return names[res];
