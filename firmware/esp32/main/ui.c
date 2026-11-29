@@ -378,9 +378,15 @@ bool ui_running(void)
 void ui_status(char *buf, size_t len)
 {
 	char in[160];
+	lv_mem_monitor_t mon = { 0 };
 
 	input_status(in, sizeof(in));
-	snprintf(buf, len, "ui alive=%d standby=%s %s\n", alive, ui_standby_state(), in);
+	if (lvgl_port_lock(100)) {
+		lv_mem_monitor(&mon);
+		lvgl_port_unlock();
+	}
+	snprintf(buf, len, "ui alive=%d standby=%s lv_mem=%u free=%u max_used=%u %s\n", alive, ui_standby_state(),
+		 (unsigned)mon.total_size, (unsigned)mon.free_size, (unsigned)mon.max_used, in);
 }
 
 bool ui_standby(void)

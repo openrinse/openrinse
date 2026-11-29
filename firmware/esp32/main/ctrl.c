@@ -588,7 +588,7 @@ static void cmd(char *line)
 	} else if (!strcmp(argv[0], "config")) {
 		cmd_config(argv);
 	} else if (!strcmp(argv[0], "ui")) {
-		char buf[160];
+		char buf[256];
 
 		ui_status(buf, sizeof(buf));
 		out("%s", buf);
