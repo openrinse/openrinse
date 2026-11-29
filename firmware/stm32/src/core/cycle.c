@@ -9,6 +9,8 @@
 #include "safety.h"
 
 #define CANCEL_DRAIN_MS		16000u		// stock cancel drain
+// Below the safety valve limit (180 s): a closed supply ends the start without a fault
+#define PREFILL_YV_MS		175000u
 #define THERMO_MIN_OFF_MS	180000u		// stock thermostat minimum off-time
 #define DOOR_RELEASE_MAX_MS	1000u
 #define SERVICE_MAX_MS		5000u
@@ -31,6 +33,7 @@ static struct {
 	uint32_t phase_ms;
 	uint32_t active_ms;
 	uint32_t cancel_ms;
+	uint32_t prefill_ms;
 	uint32_t last;
 
 	uint32_t det_ms;
@@ -239,7 +242,7 @@ static void phase_outputs(const struct phase *p, struct cycle_req *r, uint32_t d
 	r->outputs = m;
 }
 
-static void prefill_poll(struct cycle_req *r)
+static void prefill_poll(struct cycle_req *r, uint32_t dt)
 {
 	if (sense.door_open) {
 		pause(LINK_PAUSE_DOOR);
@@ -248,7 +251,10 @@ static void prefill_poll(struct cycle_req *r)
 	r->ctx = CTX_CYCLE;
 	if (sense.tank_full) {
 		enter_phase(0);
+	} else if (c.fill == LINK_FILL_YV && c.prefill_ms >= PREFILL_YV_MS) {
+		finish(LINK_END_START_FAILED);
 	} else if (c.fill == LINK_FILL_YV) {
+		c.prefill_ms += dt;
 		r->outputs = OUT(INLET_VALVE);
 		r->ctx |= CTX_VALVE;
 	} else {
@@ -339,7 +345,7 @@ void cycle_poll(void)
 
 	switch (c.state) {
 	case LINK_ST_PREFILL:
-		prefill_poll(r);
+		prefill_poll(r, dt);
 		break;
 	case LINK_ST_RUNNING:
 		running_poll(r, dt);
@@ -412,6 +418,7 @@ uint8_t cycle_start(const struct link_start *s)
 	c.pause_reason = LINK_PAUSE_NONE;
 	c.ran = false;
 	c.dosed = false;
+	c.prefill_ms = 0;
 	fault_clear();
 	safety_cycle_start();
 	evlog_set_cycle(true, c.recipe_id, 0);

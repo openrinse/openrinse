@@ -181,7 +181,8 @@ static const char *const table[S_COUNT] = {
 	[S_END_DONE]				= "Cycle finished",
 	[S_END_CANCELLED]			= "Cycle cancelled",
 	[S_END_ABORTED]				= "Cycle fault",
-	[S_END_START_FAILED]			= "Start failed",
+	[S_END_START_FAILED]			= "Tank not filled",
+	[S_END_CHECK_SUPPLY]			= "Check the water supply",
 	[S_END_OTHER]				= "Cycle ended",
 	[S_END_DURATION]			= "Duration %s",
 

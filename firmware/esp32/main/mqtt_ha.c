@@ -74,7 +74,7 @@ static const struct entity entities[] = {
 	  STATE("{{('Full' if value_json.tank_full else 'Not full') if value_json.tank_full is defined else None}}")
 	  ICON("water") },
 	{ "sensor", "fault_text", "Fault", NULL, OPT_NONE,
-	  STATE("{{value_json.fault_text|default('None')}}") ICON("alert-circle-outline")
+	  STATE("{{value_json.fault_text|default('No fault')}}") ICON("alert-circle-outline")
 	  ATTR("'code':value_json.fault|default(None)") },
 	{ "select", "cycle_select", "Cycle", MQTT_START_AVAIL, OPT_CYCLES, CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
 	{ "button", "start", "Start", MQTT_START_AVAIL, OPT_NONE, CMD("start") ICON("play") },

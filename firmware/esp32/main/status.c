@@ -25,7 +25,7 @@ static const char *const phase_names[] = {
 
 static void add_finish(cJSON *j, unsigned remaining_s)
 {
-	time_t t = time(NULL) + remaining_s;
+	time_t t = (time(NULL) + remaining_s + 30) / 60 * 60;
 	struct tm tm;
 	char buf[8];
 

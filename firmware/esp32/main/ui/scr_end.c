@@ -1,8 +1,9 @@
-// Cycle end: result and duration; dismissed by any button or after 30 s
+// Cycle end: result and duration; dismissed by any button, or after 30 s unless the start failed
 #include "esp_timer.h"
 
 #include "layout.h"
 #include "screen.h"
+#include "sound.h"
 
 #define END_TIMEOUT_US		30000000
 
@@ -33,6 +34,11 @@ static void dismiss(const struct app_state *s)
 
 static void track(const struct app_state *s)
 {
+	static uint32_t ends;
+
+	if (s->link.cycle_ends != ends && s->link.end_reason == LINK_END_START_FAILED && saw_cycle)
+		sound_alert();
+	ends = s->link.cycle_ends;
 	if (!s->link.status_valid || s->link.st.state == LINK_ST_IDLE)
 		return;
 	if (!saw_cycle)
@@ -59,6 +65,13 @@ static void render(const struct app_state *s)
 {
 	char t[24];
 
+	if (s->link.end_reason == LINK_END_START_FAILED) {
+		lay_colour(COL_WARN);
+		lay_str(LINE_MAIN, S_END_START_FAILED);
+		lay_str(LINE_SUB, S_END_CHECK_SUPPLY);
+		lay_str(LINE_HINT, S_HINT_CONTINUE);
+		return;
+	}
 	if (esp_timer_get_time() >= until)
 		dismiss(s);
 	lay_str(LINE_MAIN, end_text(s->link.end_reason));
