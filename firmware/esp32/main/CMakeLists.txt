@@ -7,7 +7,7 @@ set(WEB_PAGES index.html debug.html)
 
 set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "debug.c" "dns.c" "evlog.c"
 	 "link_master.c" "net.c" "portal.c" "settings.c" "status.c" "mqtt.c" "mqtt_ha.c" "confirm.c"
-	 "stm32.c" "stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/input.c" "ui/layout.c" "ui/lights.c"
+	 "stm32.c" "stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/fonts.c" "ui/input.c" "ui/layout.c" "ui/lights.c"
 	 "ui/scr_cassette.c" "ui/scr_confirm.c" "ui/scr_custom.c" "ui/scr_cycles.c" "ui/scr_empty.c" "ui/scr_end.c"
 	 "ui/scr_fault.c" "ui/scr_idle.c" "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_running.c" "ui/scr_settings.c"
 	 "ui/sound.c" "update.c" "wallclock.c" "web.c" "wifi.c")

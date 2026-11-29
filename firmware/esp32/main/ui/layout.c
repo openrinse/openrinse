@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 
 #include "display.h"
+#include "fonts.h"
 #include "layout.h"
 #include "settings.h"
 #include "wallclock.h"
@@ -194,12 +195,12 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_align_t align
 static void status_bar_build(lv_obj_t *scr)
 {
 	lbl_clock = lv_label_create(scr);
-	lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
+	lv_obj_set_style_text_font(lbl_clock, font_20, 0);
 	lv_label_set_text(lbl_clock, "");
 	lv_obj_align(lbl_clock, LV_ALIGN_TOP_LEFT, 0, 0);
 
 	lbl_wifi = lv_label_create(scr);
-	lv_obj_set_style_text_font(lbl_wifi, &lv_font_montserrat_20, 0);
+	lv_obj_set_style_text_font(lbl_wifi, font_20, 0);
 	lv_label_set_text(lbl_wifi, LV_SYMBOL_WIFI);
 	lv_obj_align(lbl_wifi, LV_ALIGN_TOP_RIGHT, 0, 0);
 
@@ -237,7 +238,7 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_add_flag(cass, LV_OBJ_FLAG_HIDDEN);
 
 	cass_count = lv_label_create(cass);
-	lv_obj_set_style_text_font(cass_count, &lv_font_montserrat_14, 0);
+	lv_obj_set_style_text_font(cass_count, font_14, 0);
 	lv_label_set_text(cass_count, "");
 	lv_obj_align(cass_count, LV_ALIGN_CENTER, 0, -1);
 
@@ -258,6 +259,7 @@ void lay_build(void)
 {
 	lv_obj_t *scr = lv_screen_active();
 
+	fonts_init();
 	lv_obj_set_style_bg_color(scr, lv_color_hex(COL_BG), 0);
 	lv_obj_set_style_text_color(scr, lv_color_hex(COL_TEXT), 0);
 	lv_obj_set_style_pad_top(scr, PAD_TOP, 0);
@@ -268,10 +270,10 @@ void lay_build(void)
 
 	status_bar_build(scr);
 
-	lbl[LINE_MAIN] = label(scr, &lv_font_montserrat_28, LV_ALIGN_TOP_LEFT, 36);
-	lbl[LINE_SUB] = label(scr, &lv_font_montserrat_20, LV_ALIGN_TOP_LEFT, 80);
-	lbl[LINE_DETAIL] = label(scr, &lv_font_montserrat_14, LV_ALIGN_TOP_LEFT, 116);
-	lbl[LINE_EXTRA] = label(scr, &lv_font_montserrat_14, LV_ALIGN_TOP_LEFT, 140);
+	lbl[LINE_MAIN] = label(scr, font_28, LV_ALIGN_TOP_LEFT, 36);
+	lbl[LINE_SUB] = label(scr, font_20, LV_ALIGN_TOP_LEFT, 80);
+	lbl[LINE_DETAIL] = label(scr, font_14, LV_ALIGN_TOP_LEFT, 116);
+	lbl[LINE_EXTRA] = label(scr, font_14, LV_ALIGN_TOP_LEFT, 140);
 	lv_obj_set_style_text_color(lbl[LINE_EXTRA], lv_color_hex(COL_MUTED), 0);
 	colour_shown = COL_TEXT;
 
@@ -284,7 +286,7 @@ void lay_build(void)
 	lv_obj_set_style_bg_color(bar, lv_color_hex(COL_ACCENT), LV_PART_INDICATOR);
 	lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
 
-	lbl[LINE_HINT] = label(scr, &lv_font_montserrat_14, LV_ALIGN_BOTTOM_LEFT, 0);
+	lbl[LINE_HINT] = label(scr, font_14, LV_ALIGN_BOTTOM_LEFT, 0);
 	lv_obj_set_style_text_color(lbl[LINE_HINT], lv_color_hex(COL_MUTED), 0);
 }
 
@@ -330,7 +332,7 @@ static void pattern_build(void)
 		lv_obj_set_pos(c, v ? LCD_H_RES / 2 : LCD_H_RES / 2 - 20, v ? LCD_V_RES / 2 - 20 : LCD_V_RES / 2);
 	}
 	l = lv_label_create(pattern);
-	lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+	lv_obj_set_style_text_font(l, font_14, 0);
 	lv_obj_set_style_text_color(l, lv_color_hex(0x000000), 0);
 	lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
 	lv_label_set_text(l, str(S_PATTERN));
