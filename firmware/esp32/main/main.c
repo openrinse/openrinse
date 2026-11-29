@@ -12,12 +12,13 @@
 #include "esp_timer.h"
 #include "nvs_flash.h"
 
+#include "app.h"
 #include "board.h"
-#include "cart.h"
-#include "config.h"
+#include "commands.h"
 #include "evlog.h"
 #include "link_master.h"
 #include "net.h"
+#include "settings.h"
 #include "stm32.h"
 #include "stm32_update.h"
 #include "sys.h"
@@ -165,13 +166,14 @@ void app_main(void)
 
 	reset_record();
 	evlog_init();
-	config_init();
+	app_init();
+	settings_init();
 	log_boot();
 	rollback_init();
 
 	stm32_update_init();
 	linkm_start();
-	cart_init();
+	cmd_init();
 	if (safe_mode)
 		ESP_LOGW(TAG, "%lu crash resets in a row: UI disabled", (unsigned long)crash_boots);
 	else

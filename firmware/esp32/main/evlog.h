@@ -13,6 +13,7 @@ enum evlog_src {
 	EVLOG_SRC_DOSE,		// STM32 debug line "dose ...", struct evlog_dose
 };
 
+// Codes of evlog_esp and evlog_setting are stored in the log: append only
 enum evlog_esp {
 	EV_ESP_BOOT = 1,	// a: esp_reset_reason, b: consecutive crash resets
 	EV_ESP_COREDUMP,	// a: exception PC, b: caller PC
@@ -31,24 +32,28 @@ enum evlog_esp {
 	EV_OTA_FAIL,
 	EV_OTA_VALID,
 	EV_CMD_FAIL,		// a: message type, b: result, negative: no reply
-	EV_CONFIG,		// a: setting << 24 | value, b: enum config_src
+	EV_CONFIG,		// a: enum evlog_setting << 24 | value (string: length), b: enum setting_src
 	EV_REMOTE_REFUSED,	// network start refused, remote_start off; a: enum cycle_id
 	EV_CART_USE,		// cassette counter decremented at cycle start; a: count after, b: count before
 	EV_CART_RESTORE,	// start refused after the decrement, counter written back; a: count, b: write result
 	EV_CART_NO_DOSE,	// cycle started without dosing; a: 0 cassette empty, 1 no cassette
-	EV_CART_REFILL,		// a: count, b: enum config_src
+	EV_CART_REFILL,		// a: count, b: enum cmd_src
 	EV_CART_PRIME,		// new cassette, prime requested; a: count before the cycle
 	EV_CART_PURGE,		// last cassette cycle, purge requested; a: count before the cycle
 	EV_STM32_INCOMPATIBLE,	// a: STM32 protocol, b: expected protocol
 	EV_TIME_SYNC,		// first SNTP synchronisation since boot; a: Unix time [s]
+	EV_CONFIG_STORE_FAIL,	// setting not written to NVS; a: enum evlog_setting, b: esp_err_t
 };
 
 enum evlog_setting {
-	SETTING_REMOTE_START = 1,
-	SETTING_DOSE_WITHOUT_CASSETTE,
-	SETTING_STANDBY_S,
-	SETTING_FILL,
-	SETTING_HIDDEN_CYCLES,
+	EVLOG_SET_REMOTE_START = 1,
+	EVLOG_SET_DOSE_WITHOUT_CASSETTE,
+	EVLOG_SET_STANDBY_S,
+	EVLOG_SET_FILL,
+	EVLOG_SET_HIDDEN_CYCLES,
+	EVLOG_SET_TZ,
+	EVLOG_SET_NTP,
+	EVLOG_SET_RECENT_CYCLE,
 };
 
 struct evlog_rec {

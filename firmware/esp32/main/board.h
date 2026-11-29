@@ -39,9 +39,10 @@
 #define PRIO_UI			10
 #define PRIO_INPUT		10
 #define PRIO_TONE		13	// above LVGL and link: a late wake-up stretches the tone
-#define PRIO_CART		7
+#define PRIO_CMD		7
 #define PRIO_STM32_UPDATE	6
 #define PRIO_LOG		5
+#define PRIO_SETTINGS		4
 #define PRIO_NET		3
 
 #define CORE_APP		1

@@ -4,8 +4,8 @@
 #include <stdbool.h>
 #include <time.h>
 
-// After esp_netif_init(), before the station connects. NTP server from setting CONFIG_NTP, or from DHCP
-// (option 42) if the setting is empty; no fallback server. Settings take effect at the next boot.
+// After esp_netif_init(), before the station connects. NTP server from setting SET_NTP, or from DHCP
+// (option 42) if the setting is empty; no fallback server, applied at the next boot. SET_TZ changes apply at once.
 void wallclock_init(void);
 // Station got an IP address
 void wallclock_net_up(void);
@@ -16,4 +16,3 @@ bool wallclock_valid(void);
 bool wallclock_local(time_t t, struct tm *tm);
 // POSIX TZ string, e.g. "CET-1CEST,M3.5.0,M10.5.0/3"; false if malformed
 bool wallclock_tz_valid(const char *tz);
-void wallclock_tz_apply(const char *tz);

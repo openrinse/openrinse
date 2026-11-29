@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "app.h"
 #include "board.h"
 #include "evlog.h"
 #include "link_image.h"
@@ -284,7 +285,11 @@ static size_t image_block(uint32_t off, uint8_t *buf)
 
 static void step(uint8_t s, uint8_t percent)
 {
-	PROG(prog.step = s; prog.percent = percent);
+	bool changed;
+
+	PROG(changed = prog.step != s || prog.percent != percent; prog.step = s; prog.percent = percent);
+	if (changed)
+		app_changed();
 }
 
 static int write_block(uint32_t off, uint8_t *buf)
@@ -394,12 +399,14 @@ static void run(uint32_t source, uint32_t starts)
 	evlog_esp(EV_UPDATE_OK, src_len, (uint32_t)((esp_timer_get_time() - t0) / 1000));
 	ESP_LOGI(TAG, "STM32 updated, %lu B", (unsigned long)src_len);
 	PROG(prog.state = UPD_DONE);
+	app_changed();
 	return;
 fail:
 	// After a failed erase or write BOOT0 stays high: the STM32 remains in the ROM bootloader, loads off
 	ESP_LOGE(TAG, "failed in %s: %s", stm32_update_step_str(prog.step), stm32_update_err_str(err));
 	evlog_esp(EV_UPDATE_FAIL, prog.step, err);
 	PROG(prog.state = UPD_FAILED; prog.err = err; prog.err_step = prog.step);
+	app_changed();
 }
 
 static void update_task(void *arg)
@@ -410,6 +417,7 @@ static void update_task(void *arg)
 		xTaskNotifyWait(0, ~0u, &v, portMAX_DELAY);
 		run(v, req_starts);
 		busy = false;
+		app_changed();
 	}
 }
 
@@ -434,6 +442,7 @@ static int request(const uint8_t *data, uint32_t len, uint32_t source)
 	src = data;
 	src_len = len;
 	PROG(prog.state = UPD_RUNNING; prog.step = UPD_STEP_NONE; prog.percent = 0; prog.err = UPD_OK);
+	app_changed();
 	xTaskNotify(task, source, eSetValueWithOverwrite);
 	return UPD_OK;
 }

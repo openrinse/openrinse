@@ -9,6 +9,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "app.h"
 #include "board.h"
 #include "evlog.h"
 #include "link.h"
@@ -144,7 +145,7 @@ static bool fetch_info(void)
 {
 	struct link_frame rep;
 	struct link_info info;
-	bool changed;
+	bool changed, was_incompatible = incompatible;
 
 	if (!transact(LINK_INFO_REQ, NULL, 0, &rep) || !link_dec_info(rep.payload, rep.len, &info))
 		return false;
@@ -160,6 +161,8 @@ static bool fetch_info(void)
 	     if (incompatible) snap.status_valid = false);
 	if (changed)
 		evlog_esp(EV_STM32_INFO, info.fw_major << 16 | info.fw_minor << 8 | info.fw_patch, info.build_id);
+	if (changed || incompatible != was_incompatible)
+		app_changed();
 	if (up)
 		stm32_update_on_info(&info);
 	return true;
@@ -170,8 +173,10 @@ static void store_entry(const struct link_log_entry *e, uint16_t idx)
 	evlog_stm32(e, idx);
 	if (e->code == LINK_EV_BOOT)
 		need_info = true;
-	if (e->code == LINK_EV_CYCLE_END)
+	if (e->code == LINK_EV_CYCLE_END) {
 		SNAP(snap.cycle_ends++; snap.end_reason = e->a; snap.end_active_s = e->b);
+		app_changed();
+	}
 }
 
 static void fetch_log(uint16_t head)
@@ -208,6 +213,7 @@ static void connected(void)
 	up = true;
 	resets_since_ok = 0;
 	SNAP(snap.up = true; snap.ever_up = true);
+	app_changed();
 	evlog_esp(EV_LINK_UP, snap.down_ms, 0);
 	ESP_LOGI(TAG, "link up");
 	link_enc_led(&led, p);
@@ -219,10 +225,13 @@ static void poll_incompatible_state(void)
 {
 	struct link_frame rep;
 	uint8_t state = 0xff;
+	bool changed;
 
 	if (transact(LINK_STATUS_REQ, NULL, 0, &rep) && rep.len >= 2 && rep.payload[0] == LINK_RES_OK)
 		state = rep.payload[1];
-	SNAP(snap.incompatible_state = state);
+	SNAP(changed = snap.incompatible_state != state; snap.incompatible_state = state);
+	if (changed)
+		app_changed();
 	stm32_update_on_info(&snap.info);
 }
 
@@ -233,7 +242,9 @@ static void poll(void)
 	static int64_t next_incompatible_poll;
 	struct link_frame rep;
 	struct link_status st;
+	bool changed;
 
+	memset(&st, 0, sizeof(st));
 	if (incompatible) {
 		if (now_ms() < next_incompatible_poll)
 			return;
@@ -248,7 +259,9 @@ static void poll(void)
 	}
 	if (!transact(LINK_STATUS_REQ, NULL, 0, &rep) || !link_dec_status(rep.payload, rep.len, &st))
 		return;
-	SNAP(snap.st = st; snap.status_valid = true);
+	SNAP(changed = !snap.status_valid || memcmp(&snap.st, &st, sizeof(st)); snap.st = st; snap.status_valid = true);
+	if (changed)
+		app_changed();
 	if (!up) {
 		connected();
 		stm32_update_on_info(&snap.info);
@@ -278,6 +291,7 @@ static void execute(const struct cmd *c)
 		evlog_esp(EV_CMD_FAIL, c->type, (uint32_t)res);
 	SNAP(snap.cmd_type = c->type; snap.cmd_result = res; snap.cmd_count++;
 	     if (c->type == LINK_START && res == LINK_RES_OK) snap.starts++);
+	app_changed();
 	if (c->waiter)
 		xTaskNotify(c->waiter, (uint32_t)c->id << 8 | (uint8_t)res, eSetValueWithOverwrite);
 }
@@ -309,6 +323,7 @@ static void supervise(void)
 		incompatible = false;
 		need_info = true;
 		SNAP(snap.up = false; snap.incompatible = false; snap.status_valid = false);
+		app_changed();
 	}
 	if (!up && now - last_ok_us > RESET_AFTER_MS * 1000LL && now - last_reset_us > reset_after_us) {
 		ESP_LOGW(TAG, "no link for %lu ms: STM32 reset", (unsigned long)down);
@@ -338,6 +353,7 @@ static void hold_suspended(void)
 	drop_commands();
 	suspended = true;
 	SNAP(snap.suspended = true);
+	app_changed();
 	while (suspend_req) {
 		esp_task_wdt_reset();
 		vTaskDelay(pdMS_TO_TICKS(POLL_MS));
@@ -350,6 +366,7 @@ static void hold_suspended(void)
 	up = false;
 	incompatible = false;
 	SNAP(snap.up = false; snap.suspended = false; snap.status_valid = false; snap.incompatible = false);
+	app_changed();
 	need_info = true;
 	suspended = false;
 }

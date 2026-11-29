@@ -4,22 +4,43 @@
 
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
-#include "config.h"
+#include "app.h"
 #include "evlog.h"
+#include "settings.h"
 #include "wallclock.h"
 
 static const char *TAG = "time";
 
 static volatile bool synced;
 static bool started;
-static char server[CONFIG_STR_MAX + 1];
+static char server[SETTING_STR_MAX + 1];
+static SemaphoreHandle_t tz_lock;
+static uint32_t tz_seq;
 
 static void sync_cb(struct timeval *tv)
 {
 	if (!synced)
 		evlog_esp(EV_TIME_SYNC, (uint32_t)tv->tv_sec, 0);
 	synced = true;
+	app_changed();
+}
+
+static void tz_apply(const char *tz)
+{
+	setenv("TZ", tz, 1);
+	tzset();
+}
+
+static void tz_update(void)
+{
+	char tz[SETTING_STR_MAX + 1];
+
+	tz_seq = settings_seq();
+	settings_get_str(SET_TZ, tz, sizeof(tz));
+	tz_apply(tz);
 }
 
 // The DHCP NTP option is only accepted if requested before the first lease
@@ -27,8 +48,9 @@ void wallclock_init(void)
 {
 	esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(0, {});
 
-	wallclock_tz_apply(config_str(CONFIG_TZ));
-	strcpy(server, config_str(CONFIG_NTP));
+	tz_lock = xSemaphoreCreateMutex();
+	tz_update();
+	settings_get_str(SET_NTP, server, sizeof(server));
 	if (server[0]) {
 		cfg.num_of_servers = 1;
 		cfg.servers[0] = server;
@@ -53,7 +75,7 @@ bool wallclock_server_valid(const char *s)
 {
 	size_t n = strlen(s);
 
-	if (n > CONFIG_STR_MAX)
+	if (n > SETTING_STR_MAX)
 		return false;
 	for (size_t i = 0; i < n; i++)
 		if (!strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-:", s[i]))
@@ -70,7 +92,11 @@ bool wallclock_local(time_t t, struct tm *tm)
 {
 	if (!synced)
 		return false;
+	xSemaphoreTake(tz_lock, portMAX_DELAY);
+	if (settings_seq() != tz_seq)
+		tz_update();
 	localtime_r(&t, tm);
+	xSemaphoreGive(tz_lock);
 	return true;
 }
 
@@ -79,16 +105,10 @@ bool wallclock_tz_valid(const char *tz)
 {
 	size_t n = strlen(tz);
 
-	if (n == 0 || n > CONFIG_STR_MAX)
+	if (n == 0 || n > SETTING_STR_MAX)
 		return false;
 	for (size_t i = 0; i < n; i++)
 		if (!strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-,./:<>", tz[i]))
 			return false;
 	return true;
-}
-
-void wallclock_tz_apply(const char *tz)
-{
-	setenv("TZ", tz, 1);
-	tzset();
 }

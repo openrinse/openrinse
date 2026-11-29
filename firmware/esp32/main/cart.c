@@ -2,11 +2,9 @@
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
-#include "freertos/semphr.h"
 #include "freertos/task.h"
 
-#include "board.h"
+#include "app.h"
 #include "cart.h"
 #include "evlog.h"
 #include "link_master.h"
@@ -16,7 +14,6 @@ static const char *TAG = "cart";
 #define IO_TIMEOUT_MS		1000
 #define START_TIMEOUT_MS	1000
 #define RECIPE_TIMEOUT_MS	1000
-#define OP_WAIT_MS		5000
 #define NAME_READ_LEN		(CART_ADDR_BLOCK + CART_BLOCK_LEN - CART_ADDR_NAME)
 
 // Full count per type (docs/hardware.md). Maintenance cassette: one cycle per cassette, doses at count 0 as stock.
@@ -29,18 +26,9 @@ static const struct cart_type {
 	{ "Entretien", 1, true },
 };
 
-struct request {
-	uint8_t op;
-	uint8_t fill;
-	struct cycle_sel sel;
-};
-
-static SemaphoreHandle_t op_lock;
-static QueueHandle_t req_q;
-static portMUX_TYPE snap_lock = portMUX_INITIALIZER_UNLOCKED;
-static struct cart_snapshot snap;
-
-#define SNAP(stmt)	do { taskENTER_CRITICAL(&snap_lock); stmt; taskEXIT_CRITICAL(&snap_lock); } while (0)
+static portMUX_TYPE last_lock = portMUX_INITIALIZER_UNLOCKED;
+static bool last_valid;
+static struct cart_info last;
 
 // Copies printable ASCII up to the first other byte
 static void copy_text(char *dst, const uint8_t *src, size_t len)
@@ -53,6 +41,30 @@ static void copy_text(char *dst, const uint8_t *src, size_t len)
 		n--;
 	memcpy(dst, src, n);
 	dst[n] = 0;
+}
+
+static void set_last(const struct cart_info *ci)
+{
+	bool same;
+
+	taskENTER_CRITICAL(&last_lock);
+	same = last_valid && !memcmp(&last, ci, sizeof(last));
+	last = *ci;
+	last_valid = true;
+	taskEXIT_CRITICAL(&last_lock);
+	if (!same)
+		app_changed();
+}
+
+bool cart_last(struct cart_info *ci)
+{
+	bool valid;
+
+	taskENTER_CRITICAL(&last_lock);
+	*ci = last;
+	valid = last_valid;
+	taskEXIT_CRITICAL(&last_lock);
+	return valid;
 }
 
 static const struct cart_type *find_type(const char *name)
@@ -77,7 +89,7 @@ static enum cart_res link_res(int res)
 }
 
 // The name field ends where the counter block starts: bytes 0xa1.. belong to the block
-static enum cart_res read_locked(struct cart_info *ci)
+enum cart_res cart_read(struct cart_info *ci)
 {
 	const struct cart_type *t;
 	uint8_t guid[CART_GUID_LEN], nb[NAME_READ_LEN];
@@ -88,7 +100,7 @@ static enum cart_res read_locked(struct cart_info *ci)
 	if (res == LINK_RES_OK)
 		res = linkm_cart_read(CART_ADDR_GUID, guid, sizeof(guid), IO_TIMEOUT_MS);
 	if (res == LINK_RES_HW_ERROR) {
-		SNAP(snap.ci = *ci; snap.valid = true);
+		set_last(ci);
 		return CART_OK;
 	}
 	if (res != LINK_RES_OK)
@@ -103,7 +115,7 @@ static enum cart_res read_locked(struct cart_info *ci)
 		ci->full = t->full;
 		ci->dose_empty = t->dose_empty;
 	}
-	SNAP(snap.ci = *ci; snap.valid = true);
+	set_last(ci);
 	return CART_OK;
 }
 
@@ -123,14 +135,14 @@ static bool idle(void)
 	return s.up && s.status_valid && s.st.state == LINK_ST_IDLE;
 }
 
-static enum cart_res refill_locked(struct cart_info *ci, enum config_src src)
+enum cart_res cart_refill(struct cart_info *ci, uint8_t src)
 {
 	enum cart_res res;
 	uint8_t full;
 
 	if (!idle())
 		return CART_ERR_CYCLE;
-	res = read_locked(ci);
+	res = cart_read(ci);
 	if (res != CART_OK)
 		return res;
 	if (!ci->present)
@@ -141,7 +153,7 @@ static enum cart_res refill_locked(struct cart_info *ci, enum config_src src)
 	res = write_count(full);
 	if (res != CART_OK)
 		return res;
-	res = read_locked(ci);
+	res = cart_read(ci);
 	if (res != CART_OK)
 		return res;
 	if (!ci->present || ci->count != full)
@@ -195,7 +207,7 @@ void cart_force_flags(uint8_t flags)
 }
 #endif
 
-static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, struct cart_start *out)
+enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_absent, struct cart_start *out)
 {
 	const struct cycle_def *def = cycle_get(sel->id);
 	struct link_start ls = { .fill = fill };
@@ -221,12 +233,12 @@ static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, str
 	if (!def->dosing) {
 		out->use = CART_USE_NONE;
 	} else {
-		res = read_locked(ci);
+		res = cart_read(ci);
 		if (res != CART_OK)
 			return res;
 		if (!ci->present) {
 			out->use = CART_USE_ABSENT;
-			out->dosing = config_get(CONFIG_DOSE_WITHOUT_CASSETTE);
+			out->dosing = dose_absent;
 		} else if (ci->count == 0) {
 			out->use = CART_USE_EMPTY;
 			out->dosing = ci->dose_empty;
@@ -260,7 +272,7 @@ static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, str
 				evlog_esp(EV_CART_PURGE, ci->count, 0);
 			ci->count--;
 			ci->block[0] = ci->count ^ CART_COUNT_XOR;
-			SNAP(snap.ci = *ci);
+			set_last(ci);
 		} else {
 			evlog_esp(EV_CART_RESTORE, ci->count, write_count(ci->count));
 		}
@@ -268,98 +280,6 @@ static enum cart_res start_locked(const struct cycle_sel *sel, uint8_t fill, str
 		evlog_esp(EV_CART_NO_DOSE, out->use == CART_USE_ABSENT, 0);
 	}
 	return CART_OK;
-}
-
-static bool lock(void)
-{
-	return xSemaphoreTake(op_lock, pdMS_TO_TICKS(OP_WAIT_MS)) == pdTRUE;
-}
-
-enum cart_res cart_read(struct cart_info *ci)
-{
-	enum cart_res res;
-
-	if (!lock())
-		return CART_ERR_BUSY;
-	res = read_locked(ci);
-	xSemaphoreGive(op_lock);
-	return res;
-}
-
-enum cart_res cart_refill(struct cart_info *ci, enum config_src src)
-{
-	enum cart_res res;
-
-	if (!lock())
-		return CART_ERR_BUSY;
-	res = refill_locked(ci, src);
-	xSemaphoreGive(op_lock);
-	return res;
-}
-
-enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, struct cart_start *out)
-{
-	enum cart_res res;
-
-	if (!lock())
-		return CART_ERR_BUSY;
-	res = start_locked(sel, fill, out);
-	xSemaphoreGive(op_lock);
-	if (res == CART_OK && out->link_res == LINK_RES_OK)
-		config_set_recent(sel);
-	return res;
-}
-
-static void cart_task(void *arg)
-{
-	struct request rq;
-
-	for (;;) {
-		struct cart_info ci;
-		struct cart_start st = { 0 };
-		enum cart_res res = CART_ERR_BUSY;
-
-		xQueueReceive(req_q, &rq, portMAX_DELAY);
-		switch (rq.op) {
-		case CART_OP_READ:
-			res = cart_read(&ci);
-			break;
-		case CART_OP_REFILL:
-			res = cart_refill(&ci, CONFIG_SRC_DEVICE);
-			break;
-		case CART_OP_START:
-			res = cart_start(&rq.sel, rq.fill, &st);
-			break;
-		}
-		SNAP(snap.op = rq.op; snap.res = res; snap.start = st; snap.done++; snap.busy = false);
-	}
-}
-
-void cart_init(void)
-{
-	op_lock = xSemaphoreCreateMutex();
-	req_q = xQueueCreate(1, sizeof(struct request));
-	xTaskCreatePinnedToCore(cart_task, "cart", 3072, NULL, PRIO_CART, NULL, CORE_APP);
-}
-
-bool cart_request(enum cart_op op, const struct cycle_sel *sel, uint8_t fill)
-{
-	struct request rq = { .op = op, .fill = fill };
-	bool ok = false;
-
-	if (sel)
-		rq.sel = *sel;
-	SNAP(if (!snap.busy) { snap.busy = true; ok = true; });
-	if (ok && xQueueSend(req_q, &rq, 0) != pdTRUE) {
-		SNAP(snap.busy = false);
-		ok = false;
-	}
-	return ok;
-}
-
-void cart_get(struct cart_snapshot *s)
-{
-	SNAP(*s = snap);
 }
 
 const char *cart_res_str(enum cart_res res)

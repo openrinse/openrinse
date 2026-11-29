@@ -6,7 +6,6 @@
 
 #include "sdkconfig.h"
 
-#include "config.h"
 #include "cycles.h"
 #include "link_msg.h"
 
@@ -56,34 +55,20 @@ struct cart_start {
 	struct cart_info ci;
 };
 
-enum cart_op { CART_OP_READ, CART_OP_REFILL, CART_OP_START };
-
-struct cart_snapshot {
-	bool valid;		// ci holds the last successful read
-	bool busy;
-	struct cart_info ci;
-	uint32_t done;		// requests completed
-	uint8_t op;		// last completed request and its outcome
-	uint8_t res;
-	struct cart_start start;
-};
-
-void cart_init(void);
-
-// Blocking, for the network task
+// Blocking; commands task only
 enum cart_res cart_read(struct cart_info *ci);
-enum cart_res cart_refill(struct cart_info *ci, enum config_src src);
+// src: logged with EV_CART_REFILL (enum cmd_src)
+enum cart_res cart_refill(struct cart_info *ci, uint8_t src);
 // Uploads a custom recipe, reads and decrements the counter of a dosing cycle, then sends START with the dosing,
-// prime and purge flags. CART_OK: START sent, result in out->link_res
+// prime and purge flags. dose_absent: dosing without cassette. CART_OK: START sent, result in out->link_res
+enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_absent, struct cart_start *out);
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 // Adds LINK_START_PRIME/PURGE to the next start of a dosing cycle (machine tests)
 void cart_force_flags(uint8_t flags);
 #endif
-enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, struct cart_start *out);
 
-// Asynchronous, for the UI; false while a request is pending. sel and fill for CART_OP_START only
-bool cart_request(enum cart_op op, const struct cycle_sel *sel, uint8_t fill);
-void cart_get(struct cart_snapshot *s);
+// Result of the last successful read, including the count after a start; any task
+bool cart_last(struct cart_info *ci);
 
 const char *cart_res_str(enum cart_res res);
 const char *cart_use_str(enum cart_use use);
