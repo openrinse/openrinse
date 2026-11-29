@@ -186,10 +186,6 @@ static esp_err_t dispatch(httpd_req_t *req)
 {
 	const struct route *r = req->user_ctx;
 
-	if (r->auth && !auth_is_set()) {
-		httpd_resp_set_status(req, "403 Forbidden");
-		return httpd_resp_sendstr(req, "no password set, open /setup\n");
-	}
 	if (r->auth && !web_authorised(req)) {
 		httpd_resp_set_status(req, "401 Unauthorized");
 		httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"openrinse\"");

@@ -33,8 +33,8 @@ static const char page_form[] =
 	"<label>Wi-Fi password<input name=\"pass\" type=\"password\" maxlength=\"63\"></label>";
 
 static const char page_webpass[] =
-	"<label>Web password, 8 to 63 characters"
-	"<input name=\"webpass\" type=\"password\" minlength=\"8\" maxlength=\"63\" required></label>";
+	"<label>Web password, optional, 8 to 63 characters"
+	"<input name=\"webpass\" type=\"password\" minlength=\"8\" maxlength=\"63\"></label>";
 
 static const char page_tail[] =
 	"<button>Save</button></form><script>"
@@ -218,7 +218,7 @@ static bool recv_body(httpd_req_t *req, char *buf, int len)
 	return true;
 }
 
-static const char *form_check(struct setup_form *f, bool need_webpass)
+static const char *form_check(struct setup_form *f, bool offer_webpass)
 {
 	size_t n;
 
@@ -231,7 +231,7 @@ static const char *form_check(struct setup_form *f, bool need_webpass)
 	if (!wifi_pass_valid(f->pass))
 		return "Wi-Fi password: empty or 8 to 63 characters";
 	n = strlen(f->webpass);
-	if (need_webpass && (n < AUTH_PASS_MIN || n > AUTH_PASS_MAX))
+	if (offer_webpass && n && (n < AUTH_PASS_MIN || n > AUTH_PASS_MAX))
 		return "web password: 8 to 63 characters";
 	return NULL;
 }
@@ -250,7 +250,7 @@ static esp_err_t send_saved(httpd_req_t *req, const char *webpass_res)
 
 static esp_err_t setup_post(httpd_req_t *req)
 {
-	bool need_webpass = !auth_is_set(), ap = from_ap(req);
+	bool offer_webpass = !auth_is_set(), ap = from_ap(req);
 	const char *webpass_res = NULL, *err;
 	struct setup_form *f;
 
@@ -265,8 +265,8 @@ static esp_err_t setup_post(httpd_req_t *req)
 		free(f);
 		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "request incomplete");
 	}
-	err = form_check(f, need_webpass);
-	if (!err && need_webpass)
+	err = form_check(f, offer_webpass);
+	if (!err && offer_webpass && f->webpass[0])
 		webpass_res = auth_set(f->webpass) ? "<p>Web password set.</p>" : "<p>Web password not stored.</p>";
 	if (!err && !wifi_credentials_set(f->ssid, f->pass, ap ? WIFI_CRED_AP : WIFI_CRED_STATION))
 		err = "Wi-Fi settings not stored";

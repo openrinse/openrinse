@@ -19,6 +19,9 @@ button{margin:.3em .3em 0 0;padding:.3em .8em}
 <div id="start" hidden><h2>Start</h2><div id="cyc"></div>
 <div>Custom <select id="cm"></select> min <select id="ct"></select> &deg;C <button id="cs">Start</button></div></div>
 <h2>Settings</h2><form id="f"></form><button id="save">Save</button>
+<h2>Password</h2><small id="pws"></small>
+<input id="pw" type="password" minlength="8" maxlength="63" placeholder="new password, 8..63 characters">
+<button id="pwset">Set</button><button id="pwdel">Remove</button>
 <p id="msg"></p>
 <script>
 const $=i=>document.getElementById(i);
@@ -43,6 +46,8 @@ function status(){api('status').then(s=>{
  p.push((s.time||'time not set')+', IP '+s.ip+', build '+s.build);
  $('st').textContent=p.join(' · ');
  $('start').hidden=!s.remote_start;
+ $('pws').textContent=s.password_set?'Password set: required for this page, the API and the control port.':'No password: open to the local network.';
+ $('pwdel').hidden=!s.password_set;
 }).catch(()=>$('st').textContent='no connection')}
 function run(p,b){api(p,b||{}).then(r=>{msg(r.ok?'':(r.error||r.result)+(r.link&&r.link!='OK'?': '+r.link:'')+(r.cassette?': '+r.cassette:''));status()})}
 function el(t,a){const e=document.createElement(t);Object.assign(e,a||{});return e}
@@ -87,5 +92,8 @@ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>run(b.dataset.c))
 $('cm').value=60;$('ct').value=50;
 $('cs').onclick=()=>confirm('Start custom?')&&run('start',{cycle:'custom',minutes:+$('cm').value,temp:+$('ct').value});
 $('f').onsubmit=e=>e.preventDefault();
+$('pwset').onclick=()=>{const v=$('pw').value;if(v.length<8){msg('Password: 8..63 characters');return}
+ api('password',{password:v}).then(r=>{msg(r.ok?'Password set. The browser asks for it on the next request.':r.error);$('pw').value='';status()})};
+$('pwdel').onclick=()=>confirm('Remove the password?')&&api('password',{password:''}).then(r=>{msg(r.ok?'Password removed':r.error);status()});
 load();status();setInterval(status,5000);
 </script></body></html>

@@ -534,7 +534,7 @@ static void cmd_reboot(void)
 
 static void print_help(void)
 {
-	out("auth <password> (first line once a password is set) | passwd <password> | ");
+	out("auth <password> (first line once a password is set) | passwd <password>|off | ");
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | ");
 	out("stm32 info | stm32 update | wifi [setup] | ");
 	config_usage("", "");
@@ -662,7 +662,10 @@ static void cmd_auth(struct session *ss, const char *pass)
 
 static void cmd_passwd(const char *pass)
 {
-	if (strlen(pass) < AUTH_PASS_MIN || strlen(pass) > AUTH_PASS_MAX)
+	if (!strcmp(pass, "off")) {
+		auth_clear();
+		out("OK passwd off\n");
+	} else if (strlen(pass) < AUTH_PASS_MIN || strlen(pass) > AUTH_PASS_MAX)
 		out("ERR password length %d..%d\n", AUTH_PASS_MIN, AUTH_PASS_MAX);
 	else if (!auth_set(pass))
 		out("ERR password not stored\n");

@@ -7,9 +7,11 @@
 #include "esp_http_server.h"
 #include "esp_netif_ip_addr.h"
 #include "esp_timer.h"
+#include "mbedtls/platform_util.h"
 
 #include "api.h"
 #include "app.h"
+#include "auth.h"
 #include "build_id.h"
 #include "commands.h"
 #include "cycles.h"
@@ -222,6 +224,7 @@ static void add_system(cJSON *j, const struct app_state *a)
 	struct tm tm;
 
 	cJSON_AddBoolToObject(j, "remote_start", settings_get(SET_REMOTE_START));
+	cJSON_AddBoolToObject(j, "password_set", auth_is_set());
 	cJSON_AddBoolToObject(j, "wifi", a->wifi_up);
 	snprintf(buf, sizeof(buf), IPSTR, IP2STR(&ip));
 	cJSON_AddStringToObject(j, "ip", a->ip ? buf : "");
@@ -493,6 +496,39 @@ static esp_err_t settings_post(httpd_req_t *req)
 	return send_json(req, out, all_ok ? NULL : "400 Bad Request");
 }
 
+// ---- password ----
+
+// {"password": "<new>"} sets or changes it, "" removes it; a set password is checked by the route auth
+static esp_err_t password_post(httpd_req_t *req)
+{
+	cJSON *b, *p;
+	const char *err = NULL;
+	size_t n;
+
+	if (!json_type(req))
+		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
+	b = recv_json(req);
+	p = cJSON_GetObjectItem(b, "password");
+	if (!cJSON_IsString(p)) {
+		err = "body {\"password\": \"<new>\"}, empty removes it";
+	} else if (!(n = strlen(p->valuestring))) {
+		auth_clear();
+	} else if (n < AUTH_PASS_MIN || n > AUTH_PASS_MAX) {
+		err = "password length 8..63";
+	} else if (!auth_set(p->valuestring)) {
+		err = "password not stored";
+	}
+	if (cJSON_IsString(p))
+		mbedtls_platform_zeroize(p->valuestring, strlen(p->valuestring));
+	cJSON_Delete(b);
+	if (err)
+		return send_error(req, "400 Bad Request", err);
+	b = cJSON_CreateObject();
+	cJSON_AddBoolToObject(b, "ok", true);
+	cJSON_AddBoolToObject(b, "password_set", auth_is_set());
+	return send_json(req, b, NULL);
+}
+
 // ---- log ----
 
 static void log_rec(const struct evlog_rec *r, void *arg)
@@ -505,7 +541,10 @@ static void log_rec(const struct evlog_rec *r, void *arg)
 		text[n - 1] = 0;
 	cJSON_AddNumberToObject(o, "seq", r->seq);
 	cJSON_AddNumberToObject(o, "boot", r->esp_boot);
-	cJSON_AddNumberToObject(o, "up_ms", r->up_ms);
+	if (r->flags & EVLOG_TIME_UNIX)
+		cJSON_AddNumberToObject(o, "unix", r->time);
+	else
+		cJSON_AddNumberToObject(o, "up_ms", r->time);
 	cJSON_AddStringToObject(o, "src", NAME(src_names, r->src));
 	cJSON_AddNumberToObject(o, "code", r->code);
 	cJSON_AddNumberToObject(o, "a", r->a);
@@ -545,6 +584,7 @@ void api_register(void)
 	web_register("/api/settings", HTTP_GET, settings_get_handler, true);
 	web_register("/api/settings", HTTP_POST, settings_post, true);
 	web_register("/api/log", HTTP_GET, log_get, true);
+	web_register("/api/password", HTTP_POST, password_post, true);
 	web_register("/api/cassette", HTTP_GET, cassette_get, true);
 	web_register("/api/cassette/refill", HTTP_POST, refill_post, true);
 }
