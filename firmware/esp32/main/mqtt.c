@@ -379,10 +379,18 @@ static const struct {
 	{ "cancel", CMD_CANCEL },
 };
 
+// Ignored during a cycle; the published selection resets the select in Home Assistant
 static void select_cycle(const char *name)
 {
+	struct linkm_snapshot s;
 	int c = mqtt_ha_cycle_find(name);
 
+	linkm_get(&s);
+	if (s.status_valid && s.st.state != LINK_ST_IDLE) {
+		publish_cycle();
+		cmd_result("cycle", CMD_ERR_STATE, NULL, -1);
+		return;
+	}
 	if (c < 0 || !settings_cycle_visible(c)) {
 		cmd_result("cycle", CMD_ERR_PARAM, NULL, -1);
 		return;

@@ -76,7 +76,7 @@ static const struct entity entities[] = {
 	{ "sensor", "fault_text", "Fault", NULL, OPT_NONE,
 	  STATE("{{value_json.fault_text|default('No fault')}}") ICON("alert-circle-outline")
 	  ATTR("'code':value_json.fault|default(None)") },
-	{ "select", "cycle_select", "Cycle", MQTT_START_AVAIL, OPT_CYCLES, CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
+	{ "select", "cycle_select", "Cycle", NULL, OPT_CYCLES, CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
 	{ "button", "start", "Start", MQTT_START_AVAIL, OPT_NONE, CMD("start") ICON("play") },
 	{ "button", "cancel", "Cancel", MQTT_CANCEL_AVAIL, OPT_NONE, CMD("cancel") ICON("stop") },
 };

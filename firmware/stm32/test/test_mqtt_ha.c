@@ -105,7 +105,7 @@ TEST(mqtt_entities)
 	CHECK(strstr(b, "{\"t\":\"~/" MQTT_START_AVAIL "\"}],\"avty_mode\":\"all\""));
 	i = find(&dev, "select/openrinse_a1b2c3/cycle_select/");
 	CHECK(i >= 0 && mqtt_ha_config(i, &dev, b, sizeof(b)) > 0);
-	CHECK(strstr(b, "{\"t\":\"~/" MQTT_START_AVAIL "\"}],\"avty_mode\":\"all\""));
+	CHECK(!strstr(b, MQTT_START_AVAIL));
 	i = find(&dev, "button/openrinse_a1b2c3/cancel/");
 	CHECK(i >= 0 && mqtt_ha_config(i, &dev, b, sizeof(b)) > 0);
 	CHECK(strstr(b, "{\"t\":\"~/" MQTT_CANCEL_AVAIL "\"}],\"avty_mode\":\"all\""));
