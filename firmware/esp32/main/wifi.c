@@ -431,6 +431,6 @@ void wifi_start(void)
 	ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 	wallclock_init();
 	ESP_ERROR_CHECK(esp_wifi_start());
-	xTaskCreatePinnedToCore(wifi_task, "wifi_mgr", 3072, NULL, PRIO_NET, &task, CORE_NET);
+	xTaskCreatePinnedToCore(wifi_task, "wifi_mgr", 2560, NULL, PRIO_NET, &task, CORE_NET);
 	mdns_start();
 }

@@ -17,6 +17,8 @@
 #include "stm32.h"
 #include "display.h"
 
+#define LVGL_STACK		5120	// high-water mark 3.7 KB used of 7 KB (port default)
+#define DRAW_LINES		10	// two DMA buffers of 6.4 KB; 20 lines cost 12.8 KB more heap
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define PANEL_REINIT_US		150000
@@ -39,7 +41,7 @@ static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *pane
 		.miso_io_num = -1,
 		.quadwp_io_num = -1,
 		.quadhd_io_num = -1,
-		.max_transfer_sz = LCD_H_RES * 20 * 2,
+		.max_transfer_sz = LCD_H_RES * DRAW_LINES * 2,
 	};
 	esp_lcd_panel_io_spi_config_t io_cfg = {
 		.cs_gpio_num = PIN_LCD_CS,
@@ -120,11 +122,12 @@ void display_init(uint32_t max_sleep_ms)
 	port_cfg.task_priority = PRIO_UI;
 	port_cfg.task_affinity = CORE_APP;
 	port_cfg.task_max_sleep_ms = max_sleep_ms;
+	port_cfg.task_stack = LVGL_STACK;
 	ESP_ERROR_CHECK(lvgl_port_init(&port_cfg));
 	const lvgl_port_display_cfg_t disp_cfg = {
 		.io_handle = lcd_io,
 		.panel_handle = lcd_panel,
-		.buffer_size = LCD_H_RES * 20,
+		.buffer_size = LCD_H_RES * DRAW_LINES,
 		.double_buffer = true,
 		.hres = LCD_H_RES,
 		.vres = LCD_V_RES,

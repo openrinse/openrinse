@@ -158,7 +158,7 @@ void input_init(void)
 
 void input_start(void)
 {
-	xTaskCreatePinnedToCore(input_task, "input", 3072, NULL, PRIO_INPUT, NULL, CORE_APP);
+	xTaskCreatePinnedToCore(input_task, "input", 2560, NULL, PRIO_INPUT, NULL, CORE_APP);
 }
 
 void input_inject(uint8_t key)

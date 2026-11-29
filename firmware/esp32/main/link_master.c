@@ -413,7 +413,7 @@ void linkm_start(void)
 {
 	cmd_q = xQueueCreate(CMD_QUEUE_LEN, sizeof(struct cmd));
 	cart_lock = xSemaphoreCreateMutex();
-	xTaskCreatePinnedToCore(link_task, "link", 4096, NULL, PRIO_LINK, NULL, CORE_APP);
+	xTaskCreatePinnedToCore(link_task, "link", 3072, NULL, PRIO_LINK, NULL, CORE_APP);
 }
 
 void linkm_get(struct linkm_snapshot *s)

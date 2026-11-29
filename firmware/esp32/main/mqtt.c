@@ -26,7 +26,7 @@
 static const char *TAG = "mqtt";
 
 #define TASK_STACK		4096
-#define CLIENT_STACK		4096
+#define CLIENT_STACK		3072
 #define TICK_MS			200
 #define STATE_GAP_MS		1000
 #define STATE_PERIOD_MS		60000
