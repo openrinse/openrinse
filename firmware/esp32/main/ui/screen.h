@@ -1,0 +1,48 @@
+// Screen interface. Menu screens form a navigation stack with the idle screen at the bottom. State screens are
+// selected from the application state in a fixed order and override the stack. LVGL task only.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "app.h"
+#include "commands.h"
+#include "cycles.h"
+
+struct screen {
+	// Menu screens: on push. State screens: when they become shown
+	void (*enter)(void);
+	void (*key)(uint8_t key, const struct app_state *s);
+	void (*render)(const struct app_state *s);
+	// State screens only
+	bool (*active)(const struct app_state *s);
+	// Optional; every tick before keys, whether shown or not
+	void (*track)(const struct app_state *s);
+	bool standby;			// standby allowed
+	bool door_release;		// touch key releases the door
+};
+
+extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_cassette;
+extern const struct screen scr_update, scr_link, scr_end, scr_fault, scr_paused, scr_running;
+
+void nav_push(const struct screen *scr);
+void nav_pop(void);
+void nav_home(void);
+
+// Submits a device command; refusals are shown as messages. Results are shown by ui.c
+bool ui_cmd(const struct cmd_req *rq);
+bool ui_cmd_type(uint8_t type);
+// Type of the queued or executing device command, CMD_COUNT if none
+uint8_t ui_cmd_pending(void);
+// CMD_START with the fill mode setting
+void start_cycle(const struct cycle_sel *sel);
+
+// Next or previous entry of a wrapping list
+uint8_t step_sel(uint8_t sel, uint8_t key, uint8_t count);
+
+// Cycle lists: one entry per enum cycle_id, then back
+#define LIST_BACK		CYC_COUNT
+
+// Skips hidden cycles
+uint8_t step_visible(uint8_t sel, uint8_t key);
+unsigned visible_count(void);

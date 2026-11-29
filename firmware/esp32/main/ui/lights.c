@@ -4,6 +4,7 @@
 #include "driver/ledc.h"
 
 #include "board.h"
+#include "commands.h"
 #include "lights.h"
 
 #define LED_MODE		LEDC_LOW_SPEED_MODE
@@ -93,18 +94,18 @@ void lights_dark(void)
 		gpio_set_level(PIN_LCD_BL, 0);
 }
 
-// Single place for LED commands; retried while the queue is busy or the link is down
+// Single place for LED commands; retried until the command queue accepts it
 static void interior_led(const struct link_led *l)
 {
 	led_req = *l;
 	led_pending = true;
 }
 
-void lights_interior_send(const struct linkm_snapshot *s)
+void lights_interior_send(bool allowed)
 {
-	uint8_t p[LINK_PAYLOAD_MAX];
+	struct cmd_req rq = { .type = CMD_LED, .led = led_req };
 
-	if (led_pending && s->up && linkm_command_async(LINK_LED, p, link_enc_led_ext(&led_req, p)) == LINK_RES_OK)
+	if (led_pending && allowed && cmd_submit(&rq, CMD_SRC_DEVICE, NULL) == CMD_OK)
 		led_pending = false;
 }
 

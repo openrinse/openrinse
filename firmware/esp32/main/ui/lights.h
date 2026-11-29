@@ -1,7 +1,7 @@
 // Backlight, key LEDs and interior LED requests
 #pragma once
 
-#include "link_master.h"
+#include <stdbool.h>
 
 #define LIGHTS_STEP_MS		10	// lights_step() period
 #define LIGHTS_FADE_OUT_MS	3000
@@ -17,5 +17,5 @@ void lights_fade_in(void);
 void lights_dark(void);
 // Input task
 void lights_step(void);
-// LVGL task: sends a pending interior LED request
-void lights_interior_send(const struct linkm_snapshot *s);
+// LVGL task: submits a pending interior LED request (CMD_LED); allowed: link up, no device command pending
+void lights_interior_send(bool allowed);

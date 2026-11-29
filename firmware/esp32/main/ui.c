@@ -1,890 +1,243 @@
-// Placeholder UI (stage 1 layout, stage 2 menu)
-#include <stdarg.h>
+// Device UI: tick, navigation, screen selection, device commands, standby
 #include <stdio.h>
-#include <string.h>
-#include <time.h>
 
 #include "esp_lvgl_port.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 
+#include "app.h"
 #include "cart.h"
-#include "config.h"
-#include "cycles.h"
+#include "commands.h"
 #include "link_master.h"
-#include "net.h"
+#include "settings.h"
 #include "stm32_update.h"
 #include "ui.h"
 #include "ui/display.h"
 #include "ui/input.h"
+#include "ui/layout.h"
 #include "ui/lights.h"
+#include "ui/screen.h"
 #include "ui/sound.h"
-#include "wallclock.h"
 
 #define TICK_MS			100
-#define MSG_US			3000000
-#define DOOR_RELEASE_MS		600	// stock
-#define END_TIMEOUT_US		30000000
-
-// Visible area behind the front bezel (test pattern photo, rev 2.4): about 5 px hidden left, right and top, 3 px
-// at the bottom. Padding keeps about 7..10 px visible margin.
-#define PAD_LEFT		15
-#define PAD_RIGHT		12
-#define PAD_TOP			12
-#define PAD_BOTTOM		12
-#define TANK_W			14
-#define TANK_H			20
-#define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
-
-// Light theme: dark colours on this panel suffer most from the narrow viewing angle
-#define COL_BG			0xebe7e0
-#define COL_TEXT		0x1c1b1f
-#define COL_MUTED		0x5d5a55
-#define COL_TRACK		0xd2cdc4
-#define COL_ACCENT		0x00639b
-#define COL_WARN		0x8a5100
-#define COL_FAULT		0xb3261e
-
-enum screen {
-	SCR_IDLE, SCR_RUNNING, SCR_PAUSED, SCR_FAULT, SCR_END, SCR_LINK, SCR_UPDATE, SCR_SETTINGS, SCR_CASSETTE,
-	SCR_CYCLES, SCR_CUSTOM, SCR_VISIBLE
-};
-
-enum idle_item { IDLE_START, IDLE_CHOOSE, IDLE_CASSETTE, IDLE_SETTINGS, IDLE_ITEMS };
-
-enum custom_item { CUS_TIME, CUS_TEMP, CUS_START, CUS_BACK, CUS_ITEMS };
-
-enum settings_item {
-	SET_FILL, SET_REMOTE_START, SET_DOSE_WITHOUT_CASSETTE, SET_CYCLES, SET_NETWORK, SET_BACK, SET_ITEMS
-};
-
-// Cycle list and visibility list: one entry per enum cycle_id, then back
-#define LIST_BACK		CYC_COUNT
-
-enum cassette_item { CAS_REFILL, CAS_BACK, CAS_ITEMS };
+#define NAV_DEPTH		4
 
 enum standby { SB_AWAKE, SB_FADING, SB_DARK };
 
-static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill;
-static lv_obj_t *lbl_main, *lbl_sub, *lbl_detail, *lbl_extra, *lbl_hint, *bar;
+// Selection order
+static const struct screen *const state_screens[] = {
+	&scr_update, &scr_link, &scr_end, &scr_fault, &scr_paused, &scr_running,
+};
 
-// UI state, LVGL task only
-static uint8_t idle_sel = IDLE_START;
-static bool cycles_open;
-static uint8_t cycles_sel;
-static bool custom_open;
-static uint8_t custom_sel;
-static struct cycle_sel custom = { CYC_CUSTOM, CUSTOM_DEFAULT_MIN, CUSTOM_DEFAULT_TEMP };
-static bool settings_open;
-static uint8_t settings_sel;
-static bool visible_open;
-static uint8_t visible_sel;
-static bool cassette_open;
-static uint8_t cassette_sel;
-static bool cassette_confirm;
-static bool cart_reading;
-static uint32_t cart_seen;
-static uint8_t fault_acked;
-static uint32_t end_seen;
-static bool saw_cycle;
-static bool upd_fail_acked = true;
-static uint8_t paused_sel;
-static uint16_t cycle_total_s;
-static uint32_t cmd_seen;
-static int64_t msg_until;
-static char msg[48];
+// LVGL task only
+static const struct screen *nav[NAV_DEPTH] = { &scr_idle };
+static uint8_t nav_depth;
+static const struct screen *shown;
+static struct app_state st;		// static: too large for the LVGL task stack
+static struct cmd_done done;		// last device command
+static uint32_t pend_ticket;
+static uint8_t pend_type;
 static uint32_t inputs_seen;
 static int64_t fade_end_us;
+
 static volatile bool alive;
-
 static volatile enum standby standby;
-static volatile bool standby_req, wake_req;
-static volatile bool pattern_req;
-static lv_obj_t *pattern;
-static volatile uint8_t shown_scr;
+static volatile bool standby_req, wake_req, pattern_req;
+static volatile bool standby_allowed;
 
-// ---- texts ----
+// ---- navigation ----
 
-struct fault_text {
-	uint8_t code;
-	const char *text;
-	const char *action;
-};
-
-static const struct fault_text faults[] = {
-	{ LINK_FAULT_NTC_OPEN,		"Temperature sensor open",	"Check NTC connector" },
-	{ LINK_FAULT_NTC_SHORT,		"Temperature sensor short",	"Check NTC wiring" },
-	{ LINK_FAULT_NTC_RANGE,		"Temperature out of range",	"Check water temperature, check NTC" },
-	{ LINK_FAULT_OVERTEMP,		"Water over temperature",	"Check water temperature, check heater relay" },
-	{ LINK_FAULT_HEAT_NO_EFFECT,	"Insufficient heat",		"Check heater and heater relay" },
-	{ LINK_FAULT_PHASE_TIME,	"Phase time exceeded",		"Restart the cycle" },
-	{ LINK_FAULT_CYCLE_TIME,	"Cycle time exceeded",		"Restart the cycle" },
-	{ LINK_FAULT_OUTPUTS,		"Output safeguard",	"Firmware fault, report the log" },
-	{ LINK_FAULT_VALVE_TIME,	"Tank not full after 180 s",	"Check tap and inlet hose" },
-	{ LINK_FAULT_AUX_INPUT,		"Dosing pump feedback",		"Check dosing pumps" },
-	{ LINK_FAULT_DOOR_RELEASE,	"Door release fault",		"Check door actuator" },
-	{ LINK_FAULT_WATCHDOG,		"Power board watchdog reset",	"Report the log if repeated" },
-	{ LINK_FAULT_INTERRUPTED,	"Cycle interrupted by reset",	"Run a drain cycle" },
-};
-
-static const struct fault_text *fault_lookup(uint8_t code)
+void nav_push(const struct screen *scr)
 {
-	for (size_t i = 0; i < sizeof(faults) / sizeof(faults[0]); i++)
-		if (faults[i].code == code)
-			return &faults[i];
-	return NULL;
+	if (nav_depth + 1 >= NAV_DEPTH)
+		return;
+	nav[++nav_depth] = scr;
+	if (scr->enter)
+		scr->enter();
 }
 
-static const char *phase_name(uint8_t type)
+void nav_pop(void)
 {
-	static const char *const names[LINK_PH_COUNT] = {
-		[LINK_PH_EMPTY]		= "Draining",
-		[LINK_PH_DRAIN]		= "Draining",
-		[LINK_PH_FILL]		= "Filling",
-		[LINK_PH_BATH]		= "Washing",
-		[LINK_PH_BATH_PULSED]	= "Rinsing",
-		[LINK_PH_DRY]		= "Drying",
-		[LINK_PH_WAIT]		= "Waiting",
-		[LINK_PH_DOOR_DRY]	= "Drying",
-	};
-
-	return type < LINK_PH_COUNT ? names[type] : "?";
+	if (nav_depth)
+		nav_depth--;
 }
 
-static const char *pause_reason(uint8_t r)
+void nav_home(void)
 {
-	switch (r) {
-	case LINK_PAUSE_USER:
-		return "Paused";
-	case LINK_PAUSE_DOOR:
-		return "Door open";
-	case LINK_PAUSE_WATER:
-		return "Tank not full";
-	}
-	return "Paused";
+	nav_depth = 0;
+	scr_idle.enter();
 }
 
-static const char *end_text(uint16_t reason)
-{
-	switch (reason) {
-	case LINK_END_DONE:
-		return "Cycle finished";
-	case LINK_END_CANCELLED:
-		return "Cycle cancelled";
-	case LINK_END_ABORTED:
-		return "Cycle fault";
-	case LINK_END_START_FAILED:
-		return "Start failed";
-	}
-	return "Cycle ended";
-}
-
-static const char *idle_text(uint8_t item)
-{
-	switch (item) {
-	case IDLE_CHOOSE:
-		return "Choose cycle";
-	case IDLE_CASSETTE:
-		return "Cassette";
-	case IDLE_SETTINGS:
-		return "Settings";
-	}
-	return "Start";
-}
-
-static const char *fill_text(void)
-{
-	return config_get(CONFIG_FILL) == LINK_FILL_YV ? "Fill: supply" : "Fill: manual";
-}
-
-static void fmt_duration(char *buf, size_t len, unsigned s)
-{
-	unsigned min = (s + 30) / 60;
-
-	if (min >= 60)
-		snprintf(buf, len, "%u:%02u h", min / 60, min % 60);
-	else
-		snprintf(buf, len, "%u min", min);
-}
-
-static const char *cycle_title(const struct cycle_sel *sel)
-{
-	static char buf[32];
-
-	if (sel->id != CYC_CUSTOM)
-		return cycle_get(sel->id)->name;
-	snprintf(buf, sizeof(buf), "Custom %u min %u \xc2\xb0" "C", sel->minutes, sel->temp_c);
-	return buf;
-}
-
-static void cycle_summary(char *buf, size_t len, const struct cycle_sel *sel)
-{
-	char d[16];
-	uint8_t t = cycle_max_temp(sel);
-
-	fmt_duration(d, sizeof(d), cycle_duration_s(sel));
-	if (t)
-		snprintf(buf, len, "About %s, up to %u \xc2\xb0" "C", d, t);
-	else
-		snprintf(buf, len, "About %s, no heating", d);
-}
-
-static uint8_t step_sel(uint8_t sel, uint8_t key, uint8_t count)
+uint8_t step_sel(uint8_t sel, uint8_t key, uint8_t count)
 {
 	return key == KEY_PREV ? (sel + count - 1) % count : (sel + 1) % count;
 }
 
-// Cycle list: hidden cycles are skipped, back is always shown
-static uint8_t step_visible(uint8_t sel, uint8_t key)
+uint8_t step_visible(uint8_t sel, uint8_t key)
 {
 	do
 		sel = step_sel(sel, key, LIST_BACK + 1);
-	while (sel != LIST_BACK && !config_cycle_visible(sel));
+	while (sel != LIST_BACK && !settings_cycle_visible(sel));
 	return sel;
 }
 
-static unsigned visible_count(void)
+unsigned visible_count(void)
 {
 	unsigned n = 0;
 
 	for (uint8_t i = 0; i < CYC_COUNT; i++)
-		n += config_cycle_visible(i);
+		n += settings_cycle_visible(i);
 	return n;
 }
 
-static void fmt_time(char *buf, size_t len, unsigned s)
+static const struct screen *select_screen(const struct app_state *s)
 {
-	if (s >= 3600)
-		snprintf(buf, len, "%u:%02u:%02u", s / 3600, s / 60 % 60, s % 60);
-	else
-		snprintf(buf, len, "%u:%02u", s / 60, s % 60);
+	for (size_t i = 0; i < sizeof(state_screens) / sizeof(state_screens[0]); i++)
+		if (state_screens[i]->active(s))
+			return state_screens[i];
+	return nav[nav_depth];
 }
 
-static void fmt_temp(char *buf, size_t len, int16_t dc)
+static const struct screen *current(const struct app_state *s)
 {
-	if (dc == LINK_TEMP_INVALID)
-		snprintf(buf, len, "--.-");
-	else
-		snprintf(buf, len, "%s%d.%d", dc < 0 ? "-" : "", (dc < 0 ? -dc : dc) / 10, (dc < 0 ? -dc : dc) % 10);
-}
+	const struct screen *scr = select_screen(s);
 
-// Finish time for a cycle of s seconds from now; false without valid wall time
-static bool fmt_ready(char *buf, size_t len, unsigned s)
-{
-	struct tm tm;
-
-	if (!wallclock_local(time(NULL) + s, &tm))
-		return false;
-	snprintf(buf, len, "Ready at %02d:%02d", tm.tm_hour, tm.tm_min);
-	return true;
-}
-
-// ---- screen logic ----
-
-static enum screen select_screen(const struct linkm_snapshot *s, const struct stm32_upd_progress *u)
-{
-	if (u->state == UPD_RUNNING || (u->state == UPD_FAILED && !upd_fail_acked))
-		return SCR_UPDATE;
-	if (!s->up || !s->status_valid)
-		return SCR_LINK;
-	switch (s->st.state) {
-	case LINK_ST_IDLE:
-		if (saw_cycle && s->cycle_ends != end_seen)
-			return SCR_END;
-		if (s->st.fault && s->st.fault != fault_acked)
-			return SCR_FAULT;
-		if (visible_open)
-			return SCR_VISIBLE;
-		if (settings_open)
-			return SCR_SETTINGS;
-		if (custom_open)
-			return SCR_CUSTOM;
-		if (cycles_open)
-			return SCR_CYCLES;
-		return cassette_open ? SCR_CASSETTE : SCR_IDLE;
-	case LINK_ST_PAUSED:
-		return SCR_PAUSED;
-	default:
-		return SCR_RUNNING;
+	if (scr != shown) {
+		shown = scr;
+		if (scr->active && scr->enter)
+			scr->enter();
 	}
+	return scr;
 }
 
-__attribute__((format(printf, 1, 2)))
-static void show_msg(const char *fmt, ...)
+static void track(const struct app_state *s)
 {
-	va_list ap;
-
-	va_start(ap, fmt);
-	vsnprintf(msg, sizeof(msg), fmt, ap);
-	va_end(ap);
-	msg_until = esp_timer_get_time() + MSG_US;
+	for (size_t i = 0; i < sizeof(state_screens) / sizeof(state_screens[0]); i++)
+		if (state_screens[i]->track)
+			state_screens[i]->track(s);
+	if (s->link.status_valid && s->link.st.state != LINK_ST_IDLE)
+		nav_home();
 }
 
-static void command(uint8_t type, const uint8_t *p, uint8_t len)
+// ---- device commands ----
+
+// Refused while a device command is pending: no double start, no cassette access during a start
+static bool exclusive(uint8_t type)
 {
-	if (linkm_command_async(type, p, len) != LINK_RES_OK)
-		show_msg("Busy, try again");
+	return type == CMD_START || type == CMD_CART_READ || type == CMD_CART_REFILL;
 }
 
-static void start(const struct cycle_sel *sel)
+uint8_t ui_cmd_pending(void)
 {
-	if (!cart_request(CART_OP_START, sel, config_get(CONFIG_FILL)))
-		show_msg("Busy, try again");
+	return pend_ticket && (int32_t)(done.ticket - pend_ticket) < 0 ? pend_type : CMD_COUNT;
 }
 
-static void start_drain(void)
+bool ui_cmd(const struct cmd_req *rq)
 {
-	struct link_start s = { .recipe = LINK_RCP_DRAIN };
-	uint8_t p[6];
+	uint32_t ticket;
+	int res;
 
-	command(LINK_START, p, link_enc_start(&s, p));
-}
-
-static void cart_op(enum cart_op op)
-{
-	if (cart_request(op, NULL, 0))
-		cart_reading = true;
-	else
-		show_msg("Busy, try again");
-}
-
-static void cassette_key(uint8_t key, const struct cart_snapshot *c)
-{
-	if (cassette_confirm) {
-		cassette_confirm = false;
-		if (key == KEY_OK)
-			cart_op(CART_OP_REFILL);
-		return;
-	}
-	if (key != KEY_OK)
-		cassette_sel = step_sel(cassette_sel, key, CAS_ITEMS);
-	else if (cassette_sel == CAS_BACK)
-		cassette_open = false;
-	else if (cart_reading)
-		show_msg("Busy, try again");
-	else if (!c->valid || !c->ci.present)
-		show_msg("No cassette");
-	else if (!c->ci.full)
-		show_msg("Unknown cassette type");
-	else
-		cassette_confirm = true;
-}
-
-static void cycles_key(uint8_t key)
-{
-	struct cycle_sel sel = { .id = cycles_sel };
-
-	if (key != KEY_OK) {
-		cycles_sel = step_visible(cycles_sel, key);
-	} else if (cycles_sel == LIST_BACK) {
-		cycles_open = false;
-	} else if (cycles_sel == CYC_CUSTOM) {
-		config_recent(&custom);
-		custom.id = CYC_CUSTOM;
-		custom_open = true;
-		custom_sel = CUS_TIME;
-	} else {
-		start(&sel);
-	}
-}
-
-static void custom_key(uint8_t key)
-{
-	if (key != KEY_OK)
-		custom_sel = step_sel(custom_sel, key, CUS_ITEMS);
-	else if (custom_sel == CUS_TIME)
-		custom.minutes = custom_next_minutes(custom.minutes);
-	else if (custom_sel == CUS_TEMP)
-		custom.temp_c = custom_next_temp(custom.temp_c);
-	else if (custom_sel == CUS_START)
-		start(&custom);
-	else
-		custom_open = false;
-}
-
-static void toggle(enum config_key k, unsigned bit)
-{
-	if (config_set(k, config_get(k) ^ bit, CONFIG_SRC_DEVICE) != ESP_OK)
-		show_msg("Setting not stored");
-}
-
-static void settings_key(uint8_t key)
-{
-	if (key != KEY_OK) {
-		settings_sel = step_sel(settings_sel, key, SET_ITEMS);
-		return;
-	}
-	switch (settings_sel) {
-	case SET_FILL:
-		toggle(CONFIG_FILL, 1);
-		break;
-	case SET_REMOTE_START:
-		toggle(CONFIG_REMOTE_START, 1);
-		break;
-	case SET_DOSE_WITHOUT_CASSETTE:
-		toggle(CONFIG_DOSE_WITHOUT_CASSETTE, 1);
-		break;
-	case SET_CYCLES:
-		visible_open = true;
-		visible_sel = 0;
-		break;
-	case SET_NETWORK:
-		break;
-	default:
-		settings_open = false;
-	}
-}
-
-static void visible_key(uint8_t key)
-{
-	if (key != KEY_OK)
-		visible_sel = step_sel(visible_sel, key, LIST_BACK + 1);
-	else if (visible_sel == LIST_BACK)
-		visible_open = false;
-	else if (config_cycle_visible(visible_sel) && visible_count() == 1)
-		show_msg("One cycle must stay visible");
-	else
-		toggle(CONFIG_HIDDEN_CYCLES, 1u << visible_sel);
-}
-
-static void door_release(void)
-{
-	struct link_door_release d = { .ms = DOOR_RELEASE_MS };
-	uint8_t p[2];
-
-	command(LINK_DOOR_RELEASE, p, link_enc_door_release(&d, p));
-}
-
-static void end_dismiss(const struct linkm_snapshot *s)
-{
-	end_seen = s->cycle_ends;
-	saw_cycle = false;
-}
-
-static bool end_expired(enum screen scr)
-{
-	static int64_t since;
-
-	if (scr != SCR_END) {
-		since = 0;
+	if (exclusive(rq->type) && ui_cmd_pending() != CMD_COUNT) {
+		lay_msg("%s", str(S_BUSY));
 		return false;
 	}
-	if (!since)
-		since = esp_timer_get_time();
-	return esp_timer_get_time() - since >= END_TIMEOUT_US;
-}
-
-static void handle_key(enum screen scr, uint8_t key, const struct linkm_snapshot *s, const struct cart_snapshot *c)
-{
-	struct cycle_sel recent;
-
-	// As stock: no door release while a cycle runs (pause first, or force the door open)
-	if (key == KEY_TOUCH) {
-		if (scr != SCR_LINK && scr != SCR_UPDATE && scr != SCR_RUNNING)
-			door_release();
-		return;
+	res = cmd_submit(rq, CMD_SRC_DEVICE, &ticket);
+	if (res == CMD_OK) {
+		pend_ticket = ticket;
+		pend_type = rq->type;
+		return true;
 	}
-	switch (scr) {
-	case SCR_IDLE:
-		if (key != KEY_OK) {
-			idle_sel = step_sel(idle_sel, key, IDLE_ITEMS);
-		} else if (idle_sel == IDLE_SETTINGS) {
-			settings_open = true;
-			settings_sel = SET_FILL;
-		} else if (idle_sel == IDLE_CASSETTE) {
-			cassette_open = true;
-			cassette_sel = CAS_REFILL;
-			cassette_confirm = false;
-			cart_op(CART_OP_READ);
-		} else if (idle_sel == IDLE_CHOOSE) {
-			config_recent(&recent);
-			cycles_open = true;
-			cycles_sel = recent.id;
-		} else {
-			config_recent(&recent);
-			start(&recent);
-		}
-		break;
-	case SCR_CYCLES:
-		cycles_key(key);
-		break;
-	case SCR_CUSTOM:
-		custom_key(key);
-		break;
-	case SCR_SETTINGS:
-		settings_key(key);
-		break;
-	case SCR_VISIBLE:
-		visible_key(key);
-		break;
-	case SCR_CASSETTE:
-		cassette_key(key, c);
-		break;
-	case SCR_RUNNING:
-		if (key == KEY_OK && s->st.state != LINK_ST_CANCELLING)
-			command(LINK_PAUSE, NULL, 0);
-		break;
-	case SCR_PAUSED:
-		if (key != KEY_OK)
-			paused_sel ^= 1;
-		else
-			command(paused_sel ? LINK_CANCEL : LINK_RESUME, NULL, 0);
-		break;
-	case SCR_FAULT:
-		if (key != KEY_OK)
-			break;
-		fault_acked = s->st.fault;
-		if (s->st.fault == LINK_FAULT_INTERRUPTED)
-			start_drain();
-		break;
-	case SCR_END:
-		end_dismiss(s);
-		break;
-	case SCR_UPDATE:
-		if (key == KEY_OK)
-			upd_fail_acked = true;
-		break;
-	case SCR_LINK:
-		if (key == KEY_OK && s->incompatible) {
-			int err = stm32_update_request(true);
-
-			if (err != UPD_OK)
-				show_msg("Update: %s", stm32_update_err_str(err));
-		}
-		break;
-	}
-}
-
-static void cart_result(const struct cart_snapshot *c)
-{
-	if (c->done == cart_seen)
-		return;
-	cart_seen = c->done;
-	cart_reading = false;
-	if (c->op == CART_OP_START && c->res != CART_OK)
-		show_msg("Not started: %s", cart_res_str(c->res));
-	else if (c->res != CART_OK)
-		show_msg("%s", cart_res_str(c->res));
-	else if (c->op == CART_OP_REFILL)
-		show_msg("Cassette reset");
-	else if (c->op == CART_OP_START && c->start.link_res == LINK_RES_OK && c->start.use == CART_USE_EMPTY &&
-		 !c->start.dosing)
-		show_msg("Cassette empty");
-	else if (c->op == CART_OP_START && c->start.link_res == LINK_RES_OK && c->start.use == CART_USE_ABSENT &&
-		 !c->start.dosing)
-		show_msg("No cassette: no dosing");
-	else if (c->op == CART_OP_START && c->start.link_res == LINK_RES_OK && (c->start.flags & LINK_START_PRIME))
-		show_msg("New cassette: priming");
-	else if (c->op == CART_OP_START && c->start.link_res == LINK_RES_OK && (c->start.flags & LINK_START_PURGE))
-		show_msg("Last cassette wash: purging");
-}
-
-static void track(const struct linkm_snapshot *s, const struct stm32_upd_progress *u,
-		  const struct cart_snapshot *c)
-{
-	static uint8_t upd_state;
-
-	if (u->state != upd_state && u->state == UPD_FAILED)
-		upd_fail_acked = false;
-	upd_state = u->state;
-	if (!s->status_valid)
-		return;
-	if (!s->st.fault)
-		fault_acked = 0;
-	if (s->st.state == LINK_ST_IDLE) {
-		cycle_total_s = 0;
-	} else {
-		idle_sel = IDLE_START;
-		settings_open = false;
-		visible_open = false;
-		cassette_open = false;
-		cassette_confirm = false;
-		cycles_open = false;
-		custom_open = false;
-		if (!saw_cycle)
-			end_seen = s->cycle_ends;
-		saw_cycle = true;
-		if (s->st.remaining_s > cycle_total_s)
-			cycle_total_s = s->st.remaining_s;
-	}
-	if (s->st.state != LINK_ST_PAUSED)
-		paused_sel = 0;
-	if (s->cmd_count != cmd_seen) {
-		cmd_seen = s->cmd_count;
-		if (s->cmd_result != LINK_RES_OK)
-			show_msg("Refused: %s", linkm_result_str(s->cmd_result));
-	}
-	cart_result(c);
-}
-
-static void show_bar(int percent)
-{
-	if (percent < 0) {
-		lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
-		return;
-	}
-	lv_obj_remove_flag(bar, LV_OBJ_FLAG_HIDDEN);
-	lv_bar_set_value(bar, percent, LV_ANIM_OFF);
-}
-
-static void visible(lv_obj_t *o, bool show)
-{
-	if (show == lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
-		if (show)
-			lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-		else
-			lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-	}
-}
-
-__attribute__((format(printf, 2, 3)))
-static void text(lv_obj_t *l, const char *fmt, ...)
-{
-	char buf[96];
-	va_list ap;
-
-	va_start(ap, fmt);
-	vsnprintf(buf, sizeof(buf), fmt, ap);
-	va_end(ap);
-	if (strcmp(lv_label_get_text(l), buf))
-		lv_label_set_text(l, buf);
-}
-
-static void status_bar(const struct linkm_snapshot *s)
-{
-	struct tm tm;
-	bool wifi = net_wifi_up();
-
-	if (wallclock_local(time(NULL), &tm))
-		text(lbl_clock, "%02d:%02d", tm.tm_hour, tm.tm_min);
+	if (res == CMD_ERR_BUSY)
+		lay_msg("%s", str(S_BUSY));
 	else
-		text(lbl_clock, "%s", "");
-	lv_obj_set_style_text_opa(lbl_wifi, wifi ? LV_OPA_COVER : LV_OPA_40, 0);
-	visible(tank, s->status_valid);
-	visible(tank_fill, s->status_valid && (s->st.inputs & LINK_IN_TANK_FULL));
+		lay_msg(str(S_REFUSED), cmd_res_str(res));
+	return false;
 }
 
-static void render(enum screen scr, const struct linkm_snapshot *s, const struct stm32_upd_progress *u,
-		   const struct cart_snapshot *c)
+bool ui_cmd_type(uint8_t type)
 {
-	const struct link_status *st = &s->st;
-	const struct fault_text *f;
-	char t1[24], t2[24], line[48];
-	uint32_t colour = COL_TEXT;
-	int percent = -1;
-	struct cycle_sel cs;
+	struct cmd_req rq = { .type = type };
 
-	status_bar(s);
-	text(lbl_extra, "%s", "");
-	switch (scr) {
-	case SCR_IDLE:
-		config_recent(&cs);
-		if (idle_sel == IDLE_START) {
-			text(lbl_main, "Start %s", cycle_title(&cs));
-			cycle_summary(line, sizeof(line), &cs);
-			text(lbl_sub, "%s", line);
-			if (!fmt_ready(line, sizeof(line), cycle_duration_s(&cs)))
-				line[0] = 0;
-			text(lbl_detail, "%s", line);
-		} else {
-			text(lbl_main, "%s", idle_text(idle_sel));
-			text(lbl_sub, "%s", "");
-			text(lbl_detail, "%s", "");
-		}
-		text(lbl_extra, "%s", st->inputs & LINK_IN_DOOR_OPEN ? "Door open" : "");
-		text(lbl_hint, "%s", idle_sel == IDLE_START ? "OK: start   < >: select" : "OK: open   < >: select");
-		break;
-	case SCR_CYCLES:
-		text(lbl_main, "Choose cycle");
-		if (cycles_sel == LIST_BACK) {
-			text(lbl_sub, "Back");
-			line[0] = 0;
-		} else if (cycles_sel == CYC_CUSTOM) {
-			text(lbl_sub, "%s", cycle_get(cycles_sel)->name);
-			snprintf(line, sizeof(line), "Choose time and temperature");
-		} else {
-			cs = (struct cycle_sel){ .id = cycles_sel };
-			text(lbl_sub, "%s", cycle_get(cycles_sel)->name);
-			cycle_summary(line, sizeof(line), &cs);
-			if (fmt_ready(t1, sizeof(t1), cycle_duration_s(&cs)))
-				text(lbl_extra, "%s", t1);
-		}
-		text(lbl_detail, "%s", line);
-		text(lbl_hint, "%s", cycles_sel == LIST_BACK ? "< >: select   OK: back" :
-				     cycles_sel == CYC_CUSTOM ? "< >: select   OK: open" : "< >: select   OK: start");
-		break;
-	case SCR_CUSTOM:
-		text(lbl_main, "Custom");
-		if (custom_sel == CUS_TIME)
-			text(lbl_sub, "Time: %u min", custom.minutes);
-		else if (custom_sel == CUS_TEMP)
-			text(lbl_sub, "Temperature: %u \xc2\xb0" "C", custom.temp_c);
-		else if (custom_sel == CUS_START)
-			text(lbl_sub, "Start");
-		else
-			text(lbl_sub, "Back");
-		cycle_summary(line, sizeof(line), &custom);
-		text(lbl_detail, "%s", line);
-		if (fmt_ready(t1, sizeof(t1), cycle_duration_s(&custom)))
-			text(lbl_extra, "%s", t1);
-		text(lbl_hint, "%s", custom_sel == CUS_START ? "< >: select   OK: start" :
-				     custom_sel == CUS_BACK ? "< >: select   OK: back" : "< >: select   OK: change");
-		break;
-	case SCR_SETTINGS:
-		text(lbl_main, "Settings");
-		line[0] = 0;
-		if (settings_sel == SET_FILL) {
-			text(lbl_sub, "%s", fill_text());
-			snprintf(line, sizeof(line), "%s", config_get(CONFIG_FILL) == LINK_FILL_YV ?
-				 "Tank filled by inlet valve" : "Tank filled by hand");
-		} else if (settings_sel == SET_REMOTE_START) {
-			text(lbl_sub, "Remote start: %s", config_get(CONFIG_REMOTE_START) ? "on" : "off");
-		} else if (settings_sel == SET_DOSE_WITHOUT_CASSETTE) {
-			text(lbl_sub, "Dose without cassette: %s",
-			     config_get(CONFIG_DOSE_WITHOUT_CASSETTE) ? "on" : "off");
-			snprintf(line, sizeof(line), "For external reservoir mods");
-		} else if (settings_sel == SET_CYCLES) {
-			text(lbl_sub, "Cycles");
-			snprintf(line, sizeof(line), "%u of %u shown", visible_count(), CYC_COUNT);
-		} else if (settings_sel == SET_NETWORK) {
-			char ip[16];
+	return ui_cmd(&rq);
+}
 
-			net_ip(ip, sizeof(ip));
-			text(lbl_sub, "Network: %s", net_wifi_up() ? "connected" : "not connected");
-			snprintf(line, sizeof(line), "%s   IP %s", CONFIG_OPENRINSE_HOSTNAME, ip);
-		} else {
-			text(lbl_sub, "Back");
-		}
-		text(lbl_detail, "%s", line);
-		text(lbl_hint, "%s", settings_sel == SET_BACK ? "< >: select   OK: back" :
-				     settings_sel == SET_CYCLES ? "< >: select   OK: open" :
-				     settings_sel == SET_NETWORK ? "< >: select" : "< >: select   OK: change");
+void start_cycle(const struct cycle_sel *sel)
+{
+	struct cmd_req rq = { .type = CMD_START, .start = { .sel = *sel, .fill = CMD_FILL_SETTING } };
+
+	ui_cmd(&rq);
+}
+
+static void refused(const struct cmd_done *d)
+{
+	if (d->link_res != LINK_RES_OK)
+		lay_msg(str(S_REFUSED), linkm_result_str(d->link_res));
+	else
+		lay_msg(str(S_REFUSED), cmd_res_str(d->res));
+}
+
+static void start_result(const struct cmd_done *d)
+{
+	const struct cart_start *cs = &d->start;
+
+	if (d->res == CMD_ERR_CART)
+		lay_msg(str(S_NOT_STARTED), cart_res_str(d->cart_res));
+	else if (d->res != CMD_OK)
+		refused(d);
+	else if (cs->use == CART_USE_EMPTY && !cs->dosing)
+		lay_msg("%s", str(S_CART_EMPTY));
+	else if (cs->use == CART_USE_ABSENT && !cs->dosing)
+		lay_msg("%s", str(S_CART_ABSENT));
+	else if (cs->flags & LINK_START_PRIME)
+		lay_msg("%s", str(S_CART_PRIME));
+	else if (cs->flags & LINK_START_PURGE)
+		lay_msg("%s", str(S_CART_PURGE));
+}
+
+static void cmd_result(void)
+{
+	static uint32_t seen;
+
+	cmd_last_src(CMD_SRC_DEVICE, &done);
+	if (done.ticket == seen)
+		return;
+	seen = done.ticket;
+	switch (done.type) {
+	case CMD_LED:
 		break;
-	case SCR_VISIBLE:
-		text(lbl_main, "Cycles");
-		if (visible_sel == LIST_BACK)
-			text(lbl_sub, "Back");
-		else
-			text(lbl_sub, "%s: %s", cycle_get(visible_sel)->name,
-			     config_cycle_visible(visible_sel) ? "shown" : "hidden");
-		text(lbl_detail, "%s", "");
-		text(lbl_hint, "%s", visible_sel == LIST_BACK ? "< >: select   OK: back" : "< >: select   OK: change");
+	case CMD_START:
+		start_result(&done);
 		break;
-	case SCR_CASSETTE:
-		text(lbl_main, "Cassette");
-		if (cart_reading)
-			text(lbl_sub, "Reading");
-		else if (!c->valid)
-			text(lbl_sub, "Not read");
-		else if (!c->ci.present)
-			text(lbl_sub, "No cassette");
-		else if (c->ci.full)
-			text(lbl_sub, "%s %u/%u", c->ci.name, c->ci.count, c->ci.full);
-		else
-			text(lbl_sub, "%s %u", c->ci.name[0] ? c->ci.name : "Unknown", c->ci.count);
-		if (cassette_confirm) {
-			text(lbl_detail, "Rewind to %u? OK to confirm", c->ci.full);
-			text(lbl_hint, "< >: cancel   OK: confirm");
-		} else {
-			text(lbl_detail, "%s", cassette_sel == CAS_REFILL ? "[Rewind]   Back" : " Rewind   [Back]");
-			text(lbl_hint, "< >: select   OK: confirm");
-		}
+	case CMD_CART_READ:
+	case CMD_CART_REFILL:
+		if (done.res == CMD_ERR_CART)
+			lay_msg("%s", cart_res_str(done.cart_res));
+		else if (done.res != CMD_OK)
+			refused(&done);
+		else if (done.type == CMD_CART_REFILL)
+			lay_msg("%s", str(S_CART_RESET));
 		break;
-	case SCR_RUNNING:
-		if (st->state == LINK_ST_PREFILL)
-			text(lbl_main, "Filling tank");
-		else if (st->state == LINK_ST_CANCELLING)
-			text(lbl_main, "Cancelling: draining");
-		else
-			text(lbl_main, "%s", phase_name(st->phase_type));
-		fmt_time(t1, sizeof(t1), st->remaining_s);
-		text(lbl_sub, "%s   %s left", cycle_recipe_name(st->recipe), t1);
-		fmt_temp(t2, sizeof(t2), st->temp_dc);
-		if (st->setpoint_c)
-			text(lbl_detail, "Water %s \xc2\xb0" "C   Setpoint %u \xc2\xb0" "C%s", t2,
-					      st->setpoint_c, st->flags & LINK_FL_NO_DOSE ? "   No dosing" : "");
-		else
-			text(lbl_detail, "Water %s \xc2\xb0" "C%s", t2,
-					      st->flags & LINK_FL_NO_DOSE ? "   No dosing" : "");
-		if (st->state != LINK_ST_CANCELLING && fmt_ready(line, sizeof(line), st->remaining_s))
-			text(lbl_extra, "%s", line);
-		if (cycle_total_s)
-			percent = 100 * (cycle_total_s - st->remaining_s) / cycle_total_s;
-		text(lbl_hint, "%s", st->state == LINK_ST_CANCELLING ? "" : "OK: pause");
+	case CMD_STM32_UPDATE:
+		if (done.res == CMD_ERR_UPDATE)
+			lay_msg(str(S_UPDATE_REFUSED), stm32_update_err_str(done.upd_err));
+		else if (done.res != CMD_OK)
+			refused(&done);
 		break;
-	case SCR_PAUSED:
-		colour = COL_WARN;
-		text(lbl_main, "%s", pause_reason(st->pause_reason));
-		fmt_time(t1, sizeof(t1), st->remaining_s);
-		text(lbl_sub, "%s remaining", t1);
-		text(lbl_detail, "%s", paused_sel ? "  Resume   [Cancel]" : "[Resume]   Cancel");
-		text(lbl_hint, "< >: select   OK: confirm");
-		break;
-	case SCR_FAULT:
-		colour = COL_FAULT;
-		f = fault_lookup(st->fault);
-		text(lbl_main, "Fault 0x%02x", st->fault);
-		text(lbl_sub, "%s", f ? f->text : "Unknown fault");
-		text(lbl_detail, "%s", f ? f->action : "");
-		text(lbl_hint, "%s", st->fault == LINK_FAULT_INTERRUPTED ? "OK: drain" : "OK: acknowledge");
-		break;
-	case SCR_END:
-		text(lbl_main, "%s", end_text(s->end_reason));
-		fmt_time(t1, sizeof(t1), s->end_active_s);
-		text(lbl_sub, "Duration %s", t1);
-		text(lbl_detail, "%s", "");
-		text(lbl_hint, "OK: continue");
-		break;
-	case SCR_LINK:
-		if (s->incompatible) {
-			colour = COL_WARN;
-			text(lbl_main, "Power board update");
-			text(lbl_sub, "Firmware protocol %u, required %u", s->info.proto, LINK_PROTO);
-			text(lbl_detail, "%s", stm32_image_present() ? "Update writes the included firmware" :
-					       "No power board firmware included");
-			text(lbl_hint, "%s", stm32_image_present() ? "OK: update" : "");
-			break;
-		}
-		colour = COL_FAULT;
-		if (!s->ever_up) {
-			colour = COL_TEXT;
-			text(lbl_main, "Connecting");
-		} else {
-			text(lbl_main, "Link fault");
-		}
-		text(lbl_sub, "No reply from power board for %lu s",
-				      (unsigned long)(s->down_ms / 1000));
-		text(lbl_detail, "%s", "");
-		text(lbl_hint, "%s", "");
-		break;
-	case SCR_UPDATE:
-		text(lbl_main, "Power board update");
-		if (u->state == UPD_FAILED) {
-			colour = COL_FAULT;
-			text(lbl_sub, "Failed: %s, %s", stm32_update_step_str(u->err_step),
-					      stm32_update_err_str(u->err));
-			text(lbl_hint, "OK: dismiss");
-		} else {
-			text(lbl_sub, "%s %u %%", stm32_update_step_str(u->step), u->percent);
-			text(lbl_hint, "Do not switch off");
-			percent = u->percent;
-		}
-		text(lbl_detail, "%s", "");
-		break;
+	default:
+		if (done.res != CMD_OK)
+			refused(&done);
 	}
-	if (esp_timer_get_time() < msg_until)
-		text(lbl_hint, "%s", msg);
-	lv_obj_set_style_text_color(lbl_main, lv_color_hex(colour), 0);
-	show_bar(percent);
+}
+
+static void key(const struct screen *scr, uint8_t k, const struct app_state *s)
+{
+	if (k != KEY_TOUCH)
+		scr->key(k, s);
+	else if (scr->door_release)
+		ui_cmd_type(CMD_DOOR_RELEASE);
 }
 
 // ---- standby ----
-
-static bool standby_allowed(enum screen scr)
-{
-	return scr == SCR_IDLE || scr == SCR_SETTINGS || scr == SCR_VISIBLE || scr == SCR_CASSETTE ||
-	       scr == SCR_CYCLES || scr == SCR_CUSTOM || scr == SCR_LINK;
-}
 
 static void standby_enter(void)
 {
@@ -911,217 +264,71 @@ static void standby_exit(void)
 	lights_fade_in();
 }
 
-static void standby_update(enum screen scr, const struct linkm_snapshot *s, bool input)
+static void standby_update(const struct screen *scr, const struct app_state *s, bool input)
 {
 	static bool door_was_open;
 	static uint32_t losses;
 	static int64_t active_us;
 	int64_t now = esp_timer_get_time();
-	bool door = s->status_valid && (s->st.inputs & LINK_IN_DOOR_OPEN);
+	bool door = s->link.status_valid && (s->link.st.inputs & LINK_IN_DOOR_OPEN);
 	// STM32 resets are not a wake source: the panel is re-initialised in the background (panel_reinit)
-	bool event = (door && !door_was_open) || s->stats.losses != losses;
-	int64_t timeout_us = config_get(CONFIG_STANDBY_S) * 1000000LL;
+	bool event = (door && !door_was_open) || s->link.stats.losses != losses;
+	int64_t timeout_us = settings_get(SET_STANDBY_S) * 1000000LL;
 	bool req = standby_req;
 
 	door_was_open = door;
-	losses = s->stats.losses;
-	if (input || event || wake_req || !active_us || !standby_allowed(scr)) {
+	losses = s->link.stats.losses;
+	if (input || event || wake_req || !active_us || !scr->standby) {
 		wake_req = false;
 		active_us = now;
 		standby_exit();
 	}
 	if (req)
 		standby_req = false;
-	if (standby == SB_AWAKE && standby_allowed(scr) && (req || (timeout_us && now - active_us >= timeout_us)))
+	if (standby == SB_AWAKE && scr->standby && (req || (timeout_us && now - active_us >= timeout_us)))
 		standby_enter();
 	if (standby == SB_FADING && now >= fade_end_us)
 		standby_dark();
 }
 
-// ---- viewport test pattern ----
-
-#define PATTERN_LINES		20
-
-static lv_color_t pattern_colour(int i)
-{
-	if (i % 10 == 0)
-		return lv_color_hex(0xff0000);
-	if (i % 10 == 5)
-		return lv_color_hex(0x0000ff);
-	return lv_color_hex(i % 2 ? 0xffffff : 0x000000);
-}
-
-// 1 px outlines at insets 0..19 (red at 0 and 10, blue at 5 and 15, otherwise black/white alternating), centre
-// cross. A photo of the panel shows which insets the bezel hides.
-static void pattern_build(void)
-{
-	lv_obj_t *l;
-
-	pattern = lv_obj_create(lv_layer_top());
-	lv_obj_remove_style_all(pattern);
-	lv_obj_set_size(pattern, LCD_H_RES, LCD_V_RES);
-	lv_obj_set_style_bg_color(pattern, lv_color_hex(0x808080), 0);
-	lv_obj_set_style_bg_opa(pattern, LV_OPA_COVER, 0);
-	for (int i = 0; i < PATTERN_LINES; i++) {
-		lv_obj_t *r = lv_obj_create(pattern);
-
-		lv_obj_remove_style_all(r);
-		lv_obj_set_pos(r, i, i);
-		lv_obj_set_size(r, LCD_H_RES - 2 * i, LCD_V_RES - 2 * i);
-		lv_obj_set_style_border_width(r, 1, 0);
-		lv_obj_set_style_border_color(r, pattern_colour(i), 0);
-		lv_obj_set_style_border_opa(r, LV_OPA_COVER, 0);
-	}
-	for (int v = 0; v < 2; v++) {
-		lv_obj_t *c = lv_obj_create(pattern);
-
-		lv_obj_remove_style_all(c);
-		lv_obj_set_style_bg_color(c, lv_color_hex(0x000000), 0);
-		lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-		lv_obj_set_size(c, v ? 1 : 41, v ? 41 : 1);
-		lv_obj_set_pos(c, v ? LCD_H_RES / 2 : LCD_H_RES / 2 - 20, v ? LCD_V_RES / 2 - 20 : LCD_V_RES / 2);
-	}
-	l = lv_label_create(pattern);
-	lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
-	lv_obj_set_style_text_color(l, lv_color_hex(0x000000), 0);
-	lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-	lv_label_set_text(l, "320 x 240\nlines at inset 0..19 px\nred 0, 10   blue 5, 15");
-	lv_obj_align(l, LV_ALIGN_CENTER, 0, 50);
-}
-
-static void pattern_update(void)
-{
-	if (pattern_req && !pattern) {
-		pattern_build();
-	} else if (!pattern_req && pattern) {
-		lv_obj_delete(pattern);
-		pattern = NULL;
-	}
-}
-
 static void tick(lv_timer_t *t)
 {
 	static bool wdt_added;
-	struct linkm_snapshot s;
-	struct stm32_upd_progress u;
-	struct cart_snapshot c;
-	enum screen scr;
-	uint8_t key;
+	const struct screen *scr;
+	uint8_t k;
 	bool dark = standby != SB_AWAKE;
 	bool input = false;
 
 	if (!wdt_added)
 		wdt_added = esp_task_wdt_add(NULL) == ESP_OK;
 	esp_task_wdt_reset();
-	linkm_get(&s);
-	stm32_update_progress(&u);
-	cart_get(&c);
-	track(&s, &u, &c);
+	app_get(&st);
+	track(&st);
+	cmd_result();
 	if (input_count() != inputs_seen) {
 		inputs_seen = input_count();
 		input = true;
 	}
-	while (input_key(&key)) {
+	while (input_key(&k)) {
 		input = true;
 		// in standby a button only wakes, the touch key also acts
-		if (dark && key != KEY_TOUCH)
+		if (dark && k != KEY_TOUCH)
 			continue;
 		if (pattern_req) {
 			pattern_req = false;
 			continue;
 		}
-		handle_key(select_screen(&s, &u), key, &s, &c);
+		key(current(&st), k, &st);
 	}
-	scr = select_screen(&s, &u);
-	if (end_expired(scr)) {
-		end_dismiss(&s);
-		scr = select_screen(&s, &u);
-	}
-	render(scr, &s, &u, &c);
-	pattern_update();
-	standby_update(scr, &s, input || pattern_req);
-	lights_interior_send(&s);
-	shown_scr = scr;
+	scr = current(&st);
+	lay_begin(&st);
+	scr->render(&st);
+	lay_end();
+	lay_pattern(pattern_req);
+	standby_update(scr, &st, input || pattern_req);
+	lights_interior_send(st.link.up && ui_cmd_pending() == CMD_COUNT);
+	standby_allowed = scr->standby;
 	alive = true;
-}
-
-static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_align_t align, int y)
-{
-	lv_obj_t *l = lv_label_create(parent);
-
-	lv_obj_set_style_text_font(l, font, 0);
-	lv_obj_set_width(l, LV_PCT(100));
-	lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-	lv_label_set_text(l, "");
-	lv_obj_align(l, align, 0, y);
-	return l;
-}
-
-// Status bar: clock (only with valid wall time) left; tank float and Wi-Fi right
-static void status_bar_build(lv_obj_t *scr)
-{
-	lbl_clock = lv_label_create(scr);
-	lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
-	lv_label_set_text(lbl_clock, "");
-	lv_obj_align(lbl_clock, LV_ALIGN_TOP_LEFT, 0, 0);
-
-	lbl_wifi = lv_label_create(scr);
-	lv_obj_set_style_text_font(lbl_wifi, &lv_font_montserrat_20, 0);
-	lv_label_set_text(lbl_wifi, LV_SYMBOL_WIFI);
-	lv_obj_align(lbl_wifi, LV_ALIGN_TOP_RIGHT, 0, 0);
-
-	tank = lv_obj_create(scr);
-	lv_obj_remove_style_all(tank);
-	lv_obj_set_size(tank, TANK_W, TANK_H);
-	lv_obj_set_style_border_width(tank, 2, 0);
-	lv_obj_set_style_border_color(tank, lv_color_hex(COL_TEXT), 0);
-	lv_obj_set_style_radius(tank, 3, 0);
-	lv_obj_set_style_pad_all(tank, 2, 0);
-	lv_obj_align(tank, LV_ALIGN_TOP_RIGHT, -TANK_X, 1);
-	lv_obj_add_flag(tank, LV_OBJ_FLAG_HIDDEN);
-
-	tank_fill = lv_obj_create(tank);
-	lv_obj_remove_style_all(tank_fill);
-	lv_obj_set_size(tank_fill, LV_PCT(100), LV_PCT(100));
-	lv_obj_set_style_bg_color(tank_fill, lv_color_hex(COL_ACCENT), 0);
-	lv_obj_set_style_bg_opa(tank_fill, LV_OPA_COVER, 0);
-	lv_obj_set_style_radius(tank_fill, 1, 0);
-	lv_obj_add_flag(tank_fill, LV_OBJ_FLAG_HIDDEN);
-}
-
-static void screen_build(void)
-{
-	lv_obj_t *scr = lv_screen_active();
-
-	lv_obj_set_style_bg_color(scr, lv_color_hex(COL_BG), 0);
-	lv_obj_set_style_text_color(scr, lv_color_hex(COL_TEXT), 0);
-	lv_obj_set_style_pad_top(scr, PAD_TOP, 0);
-	lv_obj_set_style_pad_bottom(scr, PAD_BOTTOM, 0);
-	lv_obj_set_style_pad_left(scr, PAD_LEFT, 0);
-	lv_obj_set_style_pad_right(scr, PAD_RIGHT, 0);
-	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-
-	status_bar_build(scr);
-
-	lbl_main = label(scr, &lv_font_montserrat_28, LV_ALIGN_TOP_LEFT, 36);
-	lbl_sub = label(scr, &lv_font_montserrat_20, LV_ALIGN_TOP_LEFT, 80);
-	lbl_detail = label(scr, &lv_font_montserrat_14, LV_ALIGN_TOP_LEFT, 116);
-	lbl_extra = label(scr, &lv_font_montserrat_14, LV_ALIGN_TOP_LEFT, 140);
-	lv_obj_set_style_text_color(lbl_extra, lv_color_hex(COL_MUTED), 0);
-
-	bar = lv_bar_create(scr);
-	lv_obj_set_size(bar, LV_PCT(100), 14);
-	lv_obj_align(bar, LV_ALIGN_TOP_LEFT, 0, 172);
-	lv_bar_set_range(bar, 0, 100);
-	lv_obj_set_style_bg_color(bar, lv_color_hex(COL_TRACK), LV_PART_MAIN);
-	lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
-	lv_obj_set_style_bg_color(bar, lv_color_hex(COL_ACCENT), LV_PART_INDICATOR);
-	lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
-
-	lbl_hint = label(scr, &lv_font_montserrat_14, LV_ALIGN_BOTTOM_LEFT, 0);
-	lv_obj_set_style_text_color(lbl_hint, lv_color_hex(COL_MUTED), 0);
-
-	lv_timer_create(tick, TICK_MS, NULL);
 }
 
 void ui_beep(int hz, int ms)
@@ -1137,7 +344,8 @@ void ui_start(void)
 	display_init(TICK_MS);
 
 	lvgl_port_lock(0);
-	screen_build();
+	lay_build();
+	lv_timer_create(tick, TICK_MS, NULL);
 	lvgl_port_unlock();
 
 	input_start();
@@ -1160,7 +368,7 @@ void ui_status(char *buf, size_t len)
 
 bool ui_standby(void)
 {
-	if (!alive || !standby_allowed(shown_scr))
+	if (!alive || !standby_allowed)
 		return false;
 	standby_req = true;
 	return true;

@@ -1,0 +1,86 @@
+// Power board screens: link down or incompatible STM32, STM32 update progress and failure
+#include "input.h"
+#include "layout.h"
+#include "screen.h"
+
+static bool upd_fail_acked = true;
+
+static bool link_active(const struct app_state *s)
+{
+	return !s->link.up || !s->link.status_valid;
+}
+
+static void link_key(uint8_t key, const struct app_state *s)
+{
+	if (key == KEY_OK && s->link.incompatible)
+		ui_cmd_type(CMD_STM32_UPDATE);
+}
+
+static void link_render(const struct app_state *s)
+{
+	const struct linkm_snapshot *l = &s->link;
+
+	if (l->incompatible) {
+		lay_colour(COL_WARN);
+		lay_str(LINE_MAIN, S_PB_UPDATE);
+		lay_text(LINE_SUB, str(S_PB_PROTO), l->info.proto, LINK_PROTO);
+		lay_str(LINE_DETAIL, stm32_image_present() ? S_PB_IMAGE : S_PB_NO_IMAGE);
+		if (stm32_image_present())
+			lay_str(LINE_HINT, S_HINT_UPDATE);
+		return;
+	}
+	lay_colour(l->ever_up ? COL_FAULT : COL_TEXT);
+	lay_str(LINE_MAIN, l->ever_up ? S_LINK_FAULT : S_CONNECTING);
+	lay_text(LINE_SUB, str(S_LINK_NO_REPLY), (unsigned long)(l->down_ms / 1000));
+}
+
+const struct screen scr_link = {
+	.key = link_key,
+	.render = link_render,
+	.active = link_active,
+	.standby = true,
+};
+
+static void upd_track(const struct app_state *s)
+{
+	static uint8_t state;
+
+	if (s->upd.state != state && s->upd.state == UPD_FAILED)
+		upd_fail_acked = false;
+	state = s->upd.state;
+}
+
+static bool upd_active(const struct app_state *s)
+{
+	return s->upd.state == UPD_RUNNING || (s->upd.state == UPD_FAILED && !upd_fail_acked);
+}
+
+static void upd_key(uint8_t key, const struct app_state *s)
+{
+	if (key == KEY_OK)
+		upd_fail_acked = true;
+}
+
+static void upd_render(const struct app_state *s)
+{
+	const struct stm32_upd_progress *u = &s->upd;
+
+	lay_str(LINE_MAIN, S_PB_UPDATE);
+	if (u->state == UPD_FAILED) {
+		lay_colour(COL_FAULT);
+		lay_text(LINE_SUB, str(S_UPD_FAILED), stm32_update_step_str(u->err_step),
+			 stm32_update_err_str(u->err));
+		lay_str(LINE_HINT, S_HINT_DISMISS);
+	} else {
+		lay_text(LINE_SUB, str(S_UPD_PROGRESS), stm32_update_step_str(u->step), u->percent);
+		lay_str(LINE_HINT, S_HINT_NO_SWITCH_OFF);
+		lay_bar(u->percent);
+	}
+}
+
+const struct screen scr_update = {
+	.key = upd_key,
+	.render = upd_render,
+	.active = upd_active,
+	.track = upd_track,
+};
