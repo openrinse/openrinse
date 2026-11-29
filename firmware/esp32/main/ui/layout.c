@@ -8,6 +8,7 @@
 
 #include "display.h"
 #include "layout.h"
+#include "settings.h"
 #include "wallclock.h"
 
 #define TEXT_MAX		96
@@ -22,6 +23,8 @@
 #define TANK_W			14
 #define TANK_H			20
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
+#define DROP_W			8
+#define DROP_H			12
 #define CASS_W			32
 #define CASS_H			22
 #define CASS_X			(TANK_X + TANK_W + 8)
@@ -30,7 +33,7 @@
 
 #define PATTERN_LINES		20
 
-static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill, *cass, *cass_notch, *cass_count, *bar, *pattern;
+static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill, *drop, *cass, *cass_notch, *cass_count, *bar, *pattern;
 static lv_obj_t *lbl[LINE_COUNT];
 static char lines[LINE_COUNT][TEXT_MAX];
 static uint32_t colour, colour_shown;
@@ -54,6 +57,35 @@ static void set_text(lv_obj_t *l, const char *s)
 		lv_label_set_text(l, s);
 }
 
+// Circle at the bottom, triangle to the tip; tangent points at 30 degrees
+static void drop_draw(lv_event_t *e)
+{
+	lv_obj_t *o = lv_event_get_target(e);
+	lv_layer_t *layer = lv_event_get_layer(e);
+	lv_color_t col = lv_color_hex((uintptr_t)lv_obj_get_user_data(o));
+	lv_area_t a;
+	lv_draw_rect_dsc_t rd;
+	lv_draw_triangle_dsc_t td;
+	int32_t r = DROP_W / 2;
+
+	lv_obj_get_coords(o, &a);
+	lv_draw_rect_dsc_init(&rd);
+	rd.bg_color = col;
+	rd.radius = LV_RADIUS_CIRCLE;
+	lv_area_t c = { a.x1, a.y2 - DROP_W + 1, a.x2, a.y2 };
+	lv_draw_rect(layer, &rd, &c);
+
+	lv_draw_triangle_dsc_init(&td);
+	td.bg_color = col;
+	td.p[0].x = a.x1 + r;
+	td.p[0].y = a.y1;
+	td.p[1].x = a.x1 + r - r * 866 / 1000;
+	td.p[1].y = a.y2 - r - r / 2;
+	td.p[2].x = a.x1 + r + r * 866 / 1000;
+	td.p[2].y = td.p[1].y;
+	lv_draw_triangle(layer, &td);
+}
+
 // Clock (only with valid wall time) left; cassette with remaining cycles, tank float and Wi-Fi right
 static void status_bar(const struct app_state *s)
 {
@@ -65,8 +97,15 @@ static void status_bar(const struct app_state *s)
 		snprintf(clock, sizeof(clock), "%02d:%02d", tm.tm_hour, tm.tm_min);
 	set_text(lbl_clock, clock);
 	lv_obj_set_style_text_opa(lbl_wifi, s->wifi_up ? LV_OPA_COVER : LV_OPA_40, 0);
-	visible(tank, s->link.status_valid);
-	visible(tank_fill, s->link.status_valid && (s->link.st.inputs & LINK_IN_TANK_FULL));
+	bool full = s->link.st.inputs & LINK_IN_TANK_FULL;
+	uint32_t drop_col = full ? 0xffffff : COL_TEXT;
+
+	visible(tank, s->link.status_valid && settings_get(SET_FILL) == LINK_FILL_NV);
+	visible(tank_fill, full);
+	if (drop_col != (uintptr_t)lv_obj_get_user_data(drop)) {
+		lv_obj_set_user_data(drop, (void *)(uintptr_t)drop_col);
+		lv_obj_invalidate(drop);
+	}
 	visible(cass, cassette);
 	visible(cass_notch, cassette);
 	if (cassette) {
@@ -174,6 +213,13 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_set_style_bg_opa(tank_fill, LV_OPA_COVER, 0);
 	lv_obj_set_style_radius(tank_fill, 1, 0);
 	lv_obj_add_flag(tank_fill, LV_OBJ_FLAG_HIDDEN);
+
+	drop = lv_obj_create(tank);
+	lv_obj_remove_style_all(drop);
+	lv_obj_set_size(drop, DROP_W, DROP_H);
+	lv_obj_align(drop, LV_ALIGN_CENTER, 0, 0);
+	lv_obj_set_user_data(drop, (void *)(uintptr_t)COL_TEXT);
+	lv_obj_add_event_cb(drop, drop_draw, LV_EVENT_DRAW_MAIN, NULL);
 
 	cass = lv_obj_create(scr);
 	lv_obj_remove_style_all(cass);
