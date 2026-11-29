@@ -24,6 +24,7 @@
 #include "stm32_update.h"
 #include "sys.h"
 #include "ui.h"
+#include "wifi.h"
 
 static const char *TAG = "main";
 
@@ -118,13 +119,14 @@ static void log_boot(void)
 	free(sum);
 }
 
-// New image is valid after: link established, UI running, 60 s uptime (design 6.3)
+// New image is valid after: link established, UI running, station address, 60 s uptime (design 6.3). Without a
+// station address a reset returns to the previous image, which could still connect.
 static void valid_check(void *arg)
 {
 	struct linkm_snapshot s;
 
 	linkm_get(&s);
-	if (esp_timer_get_time() < VALID_AFTER_US || !s.ever_up || !ui_running())
+	if (esp_timer_get_time() < VALID_AFTER_US || !s.ever_up || !ui_running() || !wifi_up())
 		return;
 	if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK)
 		return;
