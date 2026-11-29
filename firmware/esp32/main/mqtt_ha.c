@@ -55,22 +55,22 @@ static const struct entity entities[] = {
 	{ "sensor", "state", "State", NULL, OPT_ACTIVITY,
 	  STATE("{{value_json.activity}}") CLASS("enum") ICON("dishwasher")
 	  ATTR("'cycle':value_json.recipe|default(None),'phase':value_json.phase_type|default(None)") },
-	{ "sensor", "remaining", "Remaining", NULL, OPT_NONE,
+	{ "sensor", "remaining", "Remaining time", NULL, OPT_NONE,
 	  STATE("{{((value_json.remaining|default(0))/60)|round(0,'ceil')|int}}") CLASS("duration")
 	  ",\"unit_of_meas\":\"min\"" },
-	{ "sensor", "finish", "Finish", NULL, OPT_NONE,
+	{ "sensor", "finish", "Finish time", NULL, OPT_NONE,
 	  STATE("{{value_json.finish_unix|int|timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00',false)"
 		" if value_json.finish_unix is defined else None}}") CLASS("timestamp") },
-	{ "sensor", "temperature", "Temperature", NULL, OPT_NONE,
+	{ "sensor", "temperature", "Water temperature", NULL, OPT_NONE,
 	  STATE("{{value_json.temp|default(None)}}") CLASS("temperature")
 	  ",\"unit_of_meas\":\"°C\",\"stat_cla\":\"measurement\"" DIAG },
-	{ "sensor", "cassette", "Cassette", NULL, OPT_NONE,
+	{ "sensor", "cassette", "Cassette type", NULL, OPT_NONE,
 	  STATE("{{value_json.cassette.type if " CART " else 'none'}}") DIAG },
 	{ "sensor", "cassette_remaining", "Cassette remaining", NULL, OPT_NONE,
 	  STATE("{{value_json.cassette.count if " CART " else None}}") ICON("counter") },
 	{ "binary_sensor", "door", "Door", NULL, OPT_NONE,
 	  STATE("{{value_json.door_open|default(None)}}") BOOL CLASS("door") },
-	{ "binary_sensor", "tank", "Tank water", NULL, OPT_NONE,
+	{ "binary_sensor", "tank", "Water tank", NULL, OPT_NONE,
 	  STATE("{{value_json.tank_full|default(None)}}") BOOL CLASS("moisture") },
 	{ "binary_sensor", "fault", "Fault", NULL, OPT_NONE,
 	  STATE("{{(value_json.fault|default(0))>0}}") BOOL CLASS("problem")
