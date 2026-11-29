@@ -45,6 +45,8 @@ void app_get(struct app_state *s)
 	s->host = wifi_hostname();
 	s->time_valid = wallclock_valid();
 	s->password_set = auth_is_set();
+	update_brief(&s->update);
+	confirm_get(&s->confirm);
 }
 
 bool app_wait(uint32_t *last_seq, int timeout_ms)

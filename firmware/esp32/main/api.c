@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "status.h"
 #include "strings.h"
+#include "update.h"
 #include "web.h"
 
 #define CMD_WAIT_MS		10000
@@ -398,7 +399,7 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
 static esp_err_t settings_post(httpd_req_t *req)
 {
 	cJSON *b, *it, *out;
-	bool all_ok = true;
+	bool all_ok = true, confirm = false;
 
 	if (!json_type(req))
 		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
@@ -413,11 +414,12 @@ static esp_err_t settings_post(httpd_req_t *req)
 		int err = id < 0 ? SETTINGS_ERR_ID :
 			  !cJSON_IsString(it) ? SETTINGS_ERR_VALUE : settings_parse(id, it->valuestring, SETTING_SRC_NETWORK);
 
-		all_ok &= err == SETTINGS_OK;
+		all_ok &= err == SETTINGS_OK || err == SETTINGS_ERR_CONFIRM;
+		confirm |= err == SETTINGS_ERR_CONFIRM;
 		cJSON_AddStringToObject(out, it->string, settings_err_str(err));
 	}
 	cJSON_Delete(b);
-	return send_json(req, out, all_ok ? NULL : "400 Bad Request");
+	return send_json(req, out, !all_ok ? "400 Bad Request" : confirm ? "202 Accepted" : NULL);
 }
 
 // ---- password ----
@@ -499,6 +501,21 @@ esp_err_t api_send_page(httpd_req_t *req, const char *gz, size_t len)
 static esp_err_t page_get(httpd_req_t *req)
 {
 	return api_send_page(req, page_start, page_end - page_start);
+}
+
+esp_err_t api_send_json(httpd_req_t *req, cJSON *j, const char *status)
+{
+	return send_json(req, j, status);
+}
+
+esp_err_t api_send_error(httpd_req_t *req, const char *status, const char *msg)
+{
+	return send_error(req, status, msg);
+}
+
+bool api_json_type(httpd_req_t *req)
+{
+	return json_type(req);
 }
 
 void api_register(void)

@@ -28,8 +28,8 @@ enum evlog_esp {
 	EV_UPDATE_START,	// a: image size, b: enum stm32_upd_source
 	EV_UPDATE_OK,		// a: image size, b: duration [ms]
 	EV_UPDATE_FAIL,		// a: step, b: error
-	EV_OTA_WRITTEN,		// a: image size
-	EV_OTA_FAIL,
+	EV_OTA_WRITTEN,		// a: image size, b: enum update_src
+	EV_OTA_FAIL,		// a: bytes written, b: enum update_fail
 	EV_OTA_VALID,
 	EV_CMD_FAIL,		// a: message type, b: result, negative: no reply
 	EV_CONFIG,		// a: enum evlog_setting << 24 | value (string: length), b: enum setting_src
@@ -48,6 +48,8 @@ enum evlog_esp {
 	EV_WIFI_PORTAL,		// setup access point; a: enum wifi_portal_reason (0: stopped), b: station failures
 	EV_WIFI_CREDENTIALS,	// new station credentials stored; a: SSID length, b: enum wifi_cred_src
 	EV_MQTT,		// broker connection; a: 1 connected, 0 lost
+	EV_CONFIRM,		// device confirmation finished; a: enum confirm_type, b: enum confirm_result
+	EV_OTA_INSTALL,		// ESP image set as boot partition, restart follows; a: enum update_src
 };
 
 enum evlog_setting {
@@ -65,6 +67,10 @@ enum evlog_setting {
 	EVLOG_SET_MQTT_USER,
 	EVLOG_SET_MQTT_PASS,
 	EVLOG_SET_MQTT_PREFIX,
+	EVLOG_SET_UPDATE_CONFIRM,
+	EVLOG_SET_UPDATE_CHECK,
+	EVLOG_SET_UPDATE_REPO,
+	EVLOG_SET_UPDATE_URL,
 };
 
 struct evlog_rec {

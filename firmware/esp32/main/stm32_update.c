@@ -43,6 +43,12 @@ static const char *TAG = "stm32_update";
 #define LINK_DEAD_MIN_MS	30000
 #define AUTO_ATTEMPTS		3
 
+#ifdef CONFIG_OPENRINSE_STM32_AUTO_UPDATE
+#define AUTO_UPDATE		1
+#else
+#define AUTO_UPDATE		0
+#endif
+
 extern const uint8_t img_start[] asm("_binary_stm32_image_bin_start");
 extern const uint8_t img_end[] asm("_binary_stm32_image_bin_end");
 
@@ -50,6 +56,7 @@ static TaskHandle_t task;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static struct stm32_upd_progress prog;
 static volatile bool busy;
+static volatile bool after_ota;
 static uint32_t req_starts;
 static uint32_t mismatch_logged_build;
 static uint32_t mismatch_logged_ver = 0xffffffffu;
@@ -477,8 +484,10 @@ bool stm32_update_busy(void)
 
 static void auto_update(void)
 {
-#ifdef CONFIG_OPENRINSE_STM32_AUTO_UPDATE
 	static unsigned auto_attempts;
+
+	if (!AUTO_UPDATE && !after_ota)
+		return;
 
 	// the embedded image may belong to an ESP image that is rolled back
 	if (!strcmp(sys_ota_state(), "pending"))
@@ -487,7 +496,17 @@ static void auto_update(void)
 		auto_attempts++;
 		ESP_LOGI(TAG, "automatic update %u started", auto_attempts);
 	}
-#endif
+}
+
+// Link task calls auto_update() on the next INFO, link loss or cycle end; this one covers an idle link
+void stm32_update_after_ota(void)
+{
+	struct linkm_snapshot s;
+
+	after_ota = true;
+	linkm_get(&s);
+	if (img_valid && s.up && s.info_valid && !stm32_image_matches(&s.info) && stm32_update_request(false) == UPD_OK)
+		ESP_LOGI(TAG, "update after ESP update started");
 }
 
 void stm32_update_on_info(const struct link_info *info)

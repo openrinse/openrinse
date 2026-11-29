@@ -18,10 +18,12 @@
 
 #include "board.h"
 #include "cart.h"
+#include "confirm.h"
 #include "devtools.h"
 #include "evlog.h"
 #include "link_image.h"
 #include "link_master.h"
+#include "settings.h"
 #include "stm32.h"
 #include "stm32_update.h"
 #include "web.h"
@@ -381,38 +383,81 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *fmt, ..
 	return httpd_resp_sendstr(req, buf);
 }
 
-// POST /stm32: STM32 image with image record, written through the ROM bootloader instead of the embedded one
+struct stm32_upload {
+	int len;
+	uint8_t img[];
+};
+
+// Confirm task: the image is held until the update has finished
+static void stm32_confirmed(bool confirmed, void *arg)
+{
+	struct stm32_upload *up = arg;
+	int err = confirmed ? stm32_update_request_image(up->img, up->len) : UPD_OK;
+
+	if (err)
+		ESP_LOGW("devtools", "STM32 image refused: %s", stm32_update_err_str(err));
+	while (confirmed && !err && stm32_update_busy())
+		vTaskDelay(pdMS_TO_TICKS(UPD_POLL_MS));
+	free(up);
+}
+
+static esp_err_t stm32_confirm(httpd_req_t *req, struct stm32_upload *up, const struct link_image_record *rec)
+{
+	char detail[CONFIRM_DETAIL_MAX];
+	int err;
+
+	snprintf(detail, sizeof(detail), "%u.%u.%u 0x%08lx, %d B", rec->fw_major, rec->fw_minor, rec->fw_patch,
+		 (unsigned long)rec->build_id, up->len);
+	err = confirm_request(CONFIRM_STM32_IMAGE, detail, stm32_confirmed, up);
+	if (err) {
+		free(up);
+		return reply(req, "409 Conflict", "ERR %s\n", confirm_err_str(err));
+	}
+	return reply(req, "202 Accepted", "OK confirm on the device; result in status and log\n");
+}
+
+// POST /stm32: STM32 image with image record, written through the ROM bootloader instead of the embedded one.
+// With update_confirm on the update starts after the device confirmation and the reply does not wait for it.
 static esp_err_t stm32_post(httpd_req_t *req)
 {
 	struct link_image_record rec;
 	struct stm32_upd_progress p;
+	struct stm32_upload *up;
 	int len = req->content_len;
 	uint8_t *img;
 	int err;
 
 	if (len < (int)(LINK_IMAGE_RECORD_OFFSET + sizeof(rec)) || len > STM32_IMAGE_MAX)
 		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "size");
-	img = malloc(len);
-	if (!img)
+	up = malloc(sizeof(*up) + len);
+	if (!up)
 		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no memory");
+	up->len = len;
+	img = up->img;
 	for (int off = 0; off < len;) {
 		int n = recv_some(req, img + off, len - off);
 
 		if (n <= 0) {
-			free(img);
+			free(up);
 			return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "receive");
 		}
 		off += n;
 	}
 	memcpy(&rec, img + LINK_IMAGE_RECORD_OFFSET, sizeof(rec));
+	if (rec.magic != LINK_IMAGE_MAGIC) {
+		free(up);
+		return reply(req, "400 Bad Request", "ERR %s\n", stm32_update_err_str(UPD_ERR_IMAGE));
+	}
+	if (settings_get(SET_UPDATE_CONFIRM))
+		return stm32_confirm(req, up, &rec);
 	err = stm32_update_request_image(img, len);
 	if (err) {
-		free(img);
+		free(up);
 		return reply(req, "409 Conflict", "ERR %s\n", stm32_update_err_str(err));
 	}
 	while (stm32_update_busy())
 		vTaskDelay(pdMS_TO_TICKS(UPD_POLL_MS));
-	free(img);
+	free(up);
 	stm32_update_progress(&p);
 	if (p.state != UPD_DONE)
 		return reply(req, "500 Internal Server Error", "ERR step=%s error=%s verify=%s\n",

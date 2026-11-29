@@ -77,6 +77,7 @@ void sys_stacks(void (*fn)(const char *name, unsigned free_b, void *arg), void *
 {
 	static const char *const names[] = {
 		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "ctrl", "httpd",
+		"update", "confirm",
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 		"dbg_rx", "dbg_port",
 #endif
@@ -153,6 +154,7 @@ static void valid_check(void *arg)
 	evlog_esp(EV_OTA_VALID, 0, 0);
 	ESP_LOGI(TAG, "image marked valid");
 	esp_timer_stop(valid_timer);
+	stm32_update_after_ota();
 }
 
 static void rollback_init(void)

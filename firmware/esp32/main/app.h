@@ -1,6 +1,6 @@
 // Application state as seen by the ESP: one snapshot of link, STM32 updater, last command, cassette, settings
-// revision, network and time. Producers keep their own state and call app_changed(); readers take snapshots with
-// app_get() and may wait for changes with app_wait().
+// revision, network, time, ESP update and device confirmation. Producers keep their own state and call
+// app_changed(); readers take snapshots with app_get() and may wait for changes with app_wait().
 #pragma once
 
 #include <stdbool.h>
@@ -8,8 +8,10 @@
 
 #include "cart.h"
 #include "commands.h"
+#include "confirm.h"
 #include "link_master.h"
 #include "stm32_update.h"
+#include "update.h"
 
 struct app_state {
 	uint32_t seq;			// increments with every app_changed()
@@ -26,6 +28,8 @@ struct app_state {
 	const char *host;		// host name and setup access point SSID
 	bool time_valid;
 	bool password_set;		// web/API/control port password
+	struct update_brief update;	// ESP update; update.downloading: MQTT stays disconnected
+	struct confirm_info confirm;	// pending device confirmation
 };
 
 void app_init(void);

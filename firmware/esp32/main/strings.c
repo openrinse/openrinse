@@ -22,6 +22,14 @@ static const char *const table[S_COUNT] = {
 	[S_SET_MQTT_PASS]			= "MQTT password",
 	[S_SET_MQTT_PREFIX]			= "MQTT discovery prefix",
 	[S_SET_MQTT_PREFIX_HINT]		= "Home Assistant default: homeassistant",
+	[S_SET_UPDATE_CONFIRM]			= "Update confirmation",
+	[S_SET_UPDATE_CONFIRM_HINT]		= "Updates and power board images need OK on the device. Turning it off from the network also needs OK",
+	[S_SET_UPDATE_CHECK]			= "Update check",
+	[S_SET_UPDATE_CHECK_HINT]		= "Check for a new release every 24 h, no download",
+	[S_SET_UPDATE_REPO]			= "Update repository",
+	[S_SET_UPDATE_REPO_HINT]		= "GitHub owner/repository with openrinse releases. Empty: none",
+	[S_SET_UPDATE_URL]			= "Update manifest URL",
+	[S_SET_UPDATE_URL_HINT]			= "Overrides the repository. Example: http://192.168.1.10:8000/openrinse-manifest.json",
 
 	[S_BACK]				= "Back",
 	[S_START]				= "Start",
@@ -51,6 +59,7 @@ static const char *const table[S_COUNT] = {
 	[S_HINT_UPDATE]				= "OK: update",
 	[S_HINT_DISMISS]			= "OK: dismiss",
 	[S_HINT_NO_SWITCH_OFF]			= "Do not switch off",
+	[S_HINT_REJECT_CONFIRM]			= "OK: confirm   < >: reject",
 
 	[S_DURATION_H]				= "%u:%02u h",
 	[S_DURATION_MIN]			= "%u min",
@@ -180,6 +189,15 @@ static const char *const table[S_COUNT] = {
 	[S_LINK_NO_REPLY]			= "No reply from power board for %lu s",
 	[S_UPD_FAILED]				= "Failed: %s, %s",
 	[S_UPD_PROGRESS]			= "%s %u %%",
+
+	[S_CONFIRM_UPDATE]			= "Install update?",
+	[S_CONFIRM_SETTING]			= "Change setting?",
+	[S_CONFIRM_STM32_IMAGE]			= "Power board image?",
+	[S_CONFIRM_FROM_NETWORK]		= "Requested from the network",
+	[S_CONFIRM_TIMEOUT]			= "Rejected in %u:%02u min",
+	[S_CONFIRM_DONE]			= "Confirmed",
+	[S_CONFIRM_REJECTED]			= "Rejected",
+	[S_UPDATE_VERSION]			= "Version %s",
 
 	[S_PATTERN]				= "320 x 240\nlines at inset 0..19 px\nred 0, 10   blue 5, 15",
 };

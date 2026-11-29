@@ -19,6 +19,7 @@
 #include "build_id.h"
 #include "cart.h"
 #include "commands.h"
+#include "confirm.h"
 #include "ctrl.h"
 #include "cycles.h"
 #include "devtools.h"
@@ -29,6 +30,7 @@
 #include "stm32_update.h"
 #include "sys.h"
 #include "ui.h"
+#include "update.h"
 #include "wallclock.h"
 #include "wifi.h"
 
@@ -181,8 +183,8 @@ static void print_status(void)
 
 	app_get(&a);
 	sys_reset_history(hist);
-	out("esp build=0x%08lx%s up=%lld heap=%lu min_heap=%lu boot=%u crash_boots=%lu safe=%d ota=%s app=%s ui=%d standby=%s log_dropped=%lu\n",
-	    (unsigned long)OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY ? "-dirty" : "",
+	out("esp version=%s build=0x%08lx%s up=%lld heap=%lu min_heap=%lu boot=%u crash_boots=%lu safe=%d ota=%s app=%s ui=%d standby=%s log_dropped=%lu\n",
+	    update_version(), (unsigned long)OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY ? "-dirty" : "",
 	    esp_timer_get_time() / 1000000, (unsigned long)esp_get_free_heap_size(),
 	    (unsigned long)esp_get_minimum_free_heap_size(), evlog_esp_boot(), (unsigned long)sys_crash_boots(),
 	    sys_safe_mode(), sys_ota_state(), esp_ota_get_running_partition()->label, ui_running(),
@@ -399,6 +401,64 @@ static void cmd_stm32(const char *arg)
 	}
 }
 
+static void print_confirm(void)
+{
+	struct confirm_info c;
+
+	confirm_get(&c);
+	if (c.type != CONFIRM_NONE)
+		out("confirm type=%s detail=\"%s\" remaining_s=%u\n", confirm_type_str(c.type), c.detail, c.remaining_s);
+	else
+		out("confirm none\n");
+	out("confirm last type=%s result=%s\n", confirm_type_str(c.last_type), confirm_result_str(c.last_result));
+}
+
+static void print_update(void)
+{
+	struct update_status *s = malloc(sizeof(*s));
+	const struct update_release *r;
+	char build[UPDATE_BUILD_MAX];
+
+	if (!s) {
+		out("ERR out of memory\n");
+		return;
+	}
+	update_get(s);
+	r = &s->release;
+	update_build(build, sizeof(build));
+	out("update version=%s build=%s%s state=%s progress=%u downloading=%d error=%s last_check=%lld\n",
+	    update_version(), build, OPENRINSE_BUILD_DIRTY ? "-dirty" : "", update_state_str(s->b.state),
+	    s->b.progress, s->b.downloading, s->error ? s->error : "-", (long long)s->last_check);
+	if (r->version[0])
+		out("release version=%s build=%s image=%s size=%lu sha256=%s newer=%d notes=\"%.120s\"\n", r->version,
+		    r->build[0] ? r->build : "-", r->image, (unsigned long)r->size, r->has_sha ? "yes" : "no",
+		    s->available, r->notes);
+	free(s);
+}
+
+static void cmd_update(const char *arg)
+{
+	int err;
+
+	if (!arg) {
+		print_update();
+		print_confirm();
+		return;
+	}
+	if (!strcmp(arg, "check"))
+		err = update_check();
+	else if (!strcmp(arg, "install"))
+		err = update_install();
+	else {
+		out("ERR usage: update [check|install]\n");
+		return;
+	}
+	if (err)
+		out("ERR %s\n", update_err_str(err));
+	else
+		out("OK update %s started, state in update\n", arg);
+}
+
 // Value forms from the schema; ntp also accepts "dhcp" for empty
 static void config_usage(const char *prefix, const char *suffix)
 {
@@ -503,6 +563,8 @@ static void cmd_config(char **argv)
 	err = settings_parse(id, val, SETTING_SRC_NETWORK);
 	if (err == SETTINGS_ERR_VALUE)
 		config_usage("ERR usage: ", "\n");
+	else if (err == SETTINGS_ERR_CONFIRM)
+		out("OK %s=%s waits for confirmation on the device\n", key, val);
 	else if (err)
 		out("ERR %s\n", settings_err_str(err));
 	else
@@ -541,7 +603,7 @@ static void print_help(void)
 {
 	out("auth <password> (first line once a password is set) | passwd <password>|off | ");
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | ");
-	out("stm32 info | stm32 update | wifi [setup] | mqtt | ");
+	out("stm32 info | stm32 update | update [check|install] | confirm | wifi [setup] | mqtt | ");
 	config_usage("", "");
 	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | reboot\n");
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
@@ -586,6 +648,10 @@ static void cmd(char *line)
 		run_link(&(struct cmd_req){ .type = CMD_CANCEL });
 	} else if (!strcmp(argv[0], "stm32")) {
 		cmd_stm32(argv[1]);
+	} else if (!strcmp(argv[0], "update")) {
+		cmd_update(argv[1]);
+	} else if (!strcmp(argv[0], "confirm")) {
+		print_confirm();
 	} else if (!strcmp(argv[0], "cart")) {
 		cmd_cart(argv[1]);
 	} else if (!strcmp(argv[0], "wifi")) {

@@ -68,6 +68,9 @@ int stm32_update_request(bool manual);
 // Update with an image other than the embedded one; data must stay valid while stm32_update_busy()
 int stm32_update_request_image(const uint8_t *data, uint32_t len);
 #endif
+// ESP image marked valid after an update: embedded STM32 image written on mismatch, also without
+// OPENRINSE_STM32_AUTO_UPDATE
+void stm32_update_after_ota(void);
 void stm32_update_progress(struct stm32_upd_progress *p);
 bool stm32_update_busy(void);
 

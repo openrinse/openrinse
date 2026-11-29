@@ -24,7 +24,7 @@ struct screen {
 
 extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_network, scr_cassette;
 extern const struct screen scr_empty;
-extern const struct screen scr_update, scr_link, scr_end, scr_fault, scr_paused, scr_running;
+extern const struct screen scr_update, scr_link, scr_end, scr_fault, scr_paused, scr_running, scr_confirm;
 
 void nav_push(const struct screen *scr);
 void nav_pop(void);

@@ -1,30 +1,24 @@
-// HTTP server: route table, Basic auth, OTA upload; API and devtools handlers
+// HTTP server: route table, Basic auth; API, update and devtools handlers
 #include <string.h>
 #include <strings.h>
 
 #include "esp_log.h"
-#include "esp_ota_ops.h"
-#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "mbedtls/base64.h"
 #include "mbedtls/platform_util.h"
 #include "psa/crypto.h"
 
 #include "api.h"
-#include "app.h"
 #include "auth.h"
 #include "board.h"
 #include "commands.h"
 #include "devtools.h"
-#include "evlog.h"
-#include "stm32_update.h"
+#include "update.h"
 #include "web.h"
 
 static const char *TAG = "web";
 
-#define RECV_TIMEOUTS_MAX	3	// consecutive httpd receive timeouts (recv_wait_timeout each) before abort
 #define AUTH_HDR_MAX		160	// "Basic " and base64 of user:password; longer headers are refused
 #define AUTH_DEC_MAX		120
 #define HDR_HASH_LEN		32
@@ -38,48 +32,6 @@ static struct {
 	uint32_t seq;
 	uint8_t hash[HDR_HASH_LEN];
 } cache;
-
-// ---- OTA over HTTP ----
-
-static esp_err_t ota_post(httpd_req_t *req)
-{
-	const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
-	esp_ota_handle_t h;
-	struct app_state a;
-	const struct linkm_snapshot *s = &a.link;
-	char buf[1024];
-	int left = req->content_len, timeouts = 0;
-
-	app_get(&a);
-	if (stm32_update_busy())
-		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "STM32 update running");
-	if (s->status_valid && s->st.state != LINK_ST_IDLE)
-		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "cycle running");
-	if (!part || esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK)
-		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota begin");
-	while (left > 0) {
-		int n = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
-
-		if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS_MAX)
-			continue;
-		timeouts = 0;
-		if (n <= 0 || esp_ota_write(h, buf, n) != ESP_OK) {
-			esp_ota_abort(h);
-			evlog_esp(EV_OTA_FAIL, req->content_len - left, 0);
-			return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota write");
-		}
-		left -= n;
-	}
-	if (esp_ota_end(h) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK) {
-		evlog_esp(EV_OTA_FAIL, req->content_len, 1);
-		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "ota end");
-	}
-	evlog_esp(EV_OTA_WRITTEN, req->content_len, 0);
-	httpd_resp_sendstr(req, "OK, rebooting\n");
-	vTaskDelay(pdMS_TO_TICKS(500));
-	esp_restart();
-	return ESP_OK;
-}
 
 struct route {
 	web_handler_t handler;
@@ -229,7 +181,7 @@ void web_start(void)
 	cfg.max_open_sockets = WEB_SOCKETS;
 	cfg.lru_purge_enable = true;
 	ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
-	web_register("/ota", HTTP_POST, ota_post, true);
+	update_register();
 	api_register();
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 	devtools_http_register();

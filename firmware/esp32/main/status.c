@@ -6,6 +6,7 @@
 
 #include "auth.h"
 #include "build_id.h"
+#include "update.h"
 #include "cycles.h"
 #include "settings.h"
 #include "status.h"
@@ -105,6 +106,7 @@ static void add_system(cJSON *j, const struct app_state *a)
 		strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
 		cJSON_AddStringToObject(j, "time", buf);
 	}
+	cJSON_AddStringToObject(j, "version", update_version());
 	status_build(buf, sizeof(buf));
 	cJSON_AddStringToObject(j, "build", buf);
 	cJSON_AddNumberToObject(j, "uptime", (double)(esp_timer_get_time() / 1000000));

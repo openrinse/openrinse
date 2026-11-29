@@ -10,16 +10,18 @@
 
 #include "app.h"
 #include "board.h"
+#include "confirm.h"
 #include "evlog.h"
 #include "mqtt_ha.h"
 #include "settings.h"
+#include "update.h"
 #include "wallclock.h"
 #include "wifi.h"
 
 static const char *TAG = "settings";
 
 #define NVS_NS			"openrinse"
-#define STR_SLOTS		8
+#define STR_SLOTS		10
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
 
@@ -65,6 +67,30 @@ static const struct setting_def defs[SET_COUNT] = {
 		.access = SETTING_REMOTE | SETTING_BOOT, .log_id = EVLOG_SET_NTP,
 		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
 		.label = S_SET_NTP, .hint = S_SET_NTP_HINT,
+	},
+	[SET_UPDATE_CONFIRM] = {
+		.name = "update_confirm", .nvs_key = "upd_confirm", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_UPDATE_CONFIRM,
+		.def = 1, .max = 1,
+		.label = S_SET_UPDATE_CONFIRM, .hint = S_SET_UPDATE_CONFIRM_HINT,
+	},
+	[SET_UPDATE_CHECK] = {
+		.name = "update_check", .nvs_key = "upd_check", .type = SETTING_BOOL,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_CHECK,
+		.def = 1, .max = 1,
+		.label = S_SET_UPDATE_CHECK, .hint = S_SET_UPDATE_CHECK_HINT,
+	},
+	[SET_UPDATE_REPO] = {
+		.name = "update_repo", .nvs_key = "upd_repo", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_REPO,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_UPDATE_REPO, .hint = S_SET_UPDATE_REPO_HINT,
+	},
+	[SET_UPDATE_URL] = {
+		.name = "update_url", .nvs_key = "upd_url", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_URL,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_UPDATE_URL, .hint = S_SET_UPDATE_URL_HINT,
 	},
 	[SET_RECENT_CYCLE] = {
 		.name = "recent_cycle", .nvs_key = "recent_cycle", .type = SETTING_UINT,
@@ -150,6 +176,10 @@ static bool str_valid(enum setting_id id, const char *s)
 		return mqtt_uri_valid(s);
 	case SET_MQTT_PREFIX:
 		return mqtt_prefix_valid(s);
+	case SET_UPDATE_REPO:
+		return update_repo_valid(s);
+	case SET_UPDATE_URL:
+		return update_url_valid(s);
 	default:
 		return true;
 	}
@@ -321,7 +351,13 @@ uint32_t settings_get(enum setting_id id)
 	return v;
 }
 
-int settings_set(enum setting_id id, uint32_t value, enum setting_src src)
+// Network changes of SETTING_CONFIRM settings only through settings_parse()
+static bool unconfirmed(enum setting_id id, enum setting_src src)
+{
+	return src == SETTING_SRC_NETWORK && (defs[id].access & SETTING_CONFIRM);
+}
+
+static int set_num(enum setting_id id, uint32_t value, enum setting_src src)
 {
 	bool same;
 
@@ -337,6 +373,13 @@ int settings_set(enum setting_id id, uint32_t value, enum setting_src src)
 	return SETTINGS_OK;
 }
 
+int settings_set(enum setting_id id, uint32_t value, enum setting_src src)
+{
+	if (valid_id(id) && unconfirmed(id, src))
+		return SETTINGS_ERR_ACCESS;
+	return set_num(id, value, src);
+}
+
 void settings_get_str(enum setting_id id, char *buf, size_t len)
 {
 	if (!len)
@@ -346,7 +389,7 @@ void settings_get_str(enum setting_id id, char *buf, size_t len)
 		LOCKED(strlcpy(buf, strs[slot[id]], len));
 }
 
-int settings_set_str(enum setting_id id, const char *value, enum setting_src src)
+static int set_str(enum setting_id id, const char *value, enum setting_src src)
 {
 	bool same;
 	char *s;
@@ -364,6 +407,13 @@ int settings_set_str(enum setting_id id, const char *value, enum setting_src src
 	return SETTINGS_OK;
 }
 
+int settings_set_str(enum setting_id id, const char *value, enum setting_src src)
+{
+	if (valid_id(id) && unconfirmed(id, src))
+		return SETTINGS_ERR_ACCESS;
+	return set_str(id, value, src);
+}
+
 static int parse_num(const char *text, uint32_t *v)
 {
 	char *end;
@@ -374,37 +424,102 @@ static int parse_num(const char *text, uint32_t *v)
 	return *end ? SETTINGS_ERR_VALUE : SETTINGS_OK;
 }
 
+// Numeric types; range checked by set_num()
+static int parse_value(const struct setting_def *d, const char *text, uint32_t *v)
+{
+	switch (d->type) {
+	case SETTING_BOOL:
+		if (!strcmp(text, "on"))
+			*v = 1;
+		else if (!strcmp(text, "off"))
+			*v = 0;
+		else
+			return SETTINGS_ERR_VALUE;
+		return SETTINGS_OK;
+	case SETTING_ENUM:
+		for (*v = 0; *v <= d->max && *v < SETTING_ENUM_MAX; (*v)++)
+			if (d->names[*v] && !strcmp(text, d->names[*v]))
+				return SETTINGS_OK;
+		return SETTINGS_ERR_VALUE;
+	default:
+		return parse_num(text, v);
+	}
+}
+
+static int apply(enum setting_id id, const char *text, enum setting_src src)
+{
+	uint32_t v = 0;
+	int err;
+
+	if (is_str(id))
+		return set_str(id, text, src);
+	err = parse_value(&defs[id], text, &v);
+	return err ? err : set_num(id, v, src);
+}
+
+struct pending_change {
+	enum setting_id id;
+	char text[SETTING_STR_MAX + 1];
+};
+
+static void change_confirmed(bool confirmed, void *arg)
+{
+	struct pending_change *p = arg;
+
+	if (confirmed)
+		apply(p->id, p->text, SETTING_SRC_NETWORK);
+	free(p);
+}
+
+// Turning the confirmation on is applied without one
+static bool needs_confirm(enum setting_id id, const char *text)
+{
+	char cur[SETTING_STR_MAX + 1];
+	uint32_t v;
+
+	if (is_str(id)) {
+		settings_get_str(id, cur, sizeof(cur));
+		return strcmp(cur, text);
+	}
+	parse_value(&defs[id], text, &v);
+	return v != settings_get(id) && !(id == SET_UPDATE_CONFIRM && v);
+}
+
+static int request_confirm(enum setting_id id, const char *text)
+{
+	const struct setting_def *d = &defs[id];
+	char detail[CONFIRM_DETAIL_MAX];
+	struct pending_change *p;
+	uint32_t v;
+
+	if (is_str(id) ? !str_valid(id, text) : parse_value(d, text, &v) || !num_valid(d, v))
+		return SETTINGS_ERR_VALUE;
+	if (!needs_confirm(id, text))
+		return apply(id, text, SETTING_SRC_NETWORK);
+	p = malloc(sizeof(*p));
+	if (!p)
+		return SETTINGS_ERR_REFUSED;
+	p->id = id;
+	strlcpy(p->text, text, sizeof(p->text));
+	snprintf(detail, sizeof(detail), "%s: %s", str(d->label), d->access & SETTING_SECRET ? SETTING_SECRET_SHOWN : text);
+	if (confirm_request(CONFIRM_SETTING, detail, change_confirmed, p) != CONFIRM_OK) {
+		free(p);
+		return SETTINGS_ERR_REFUSED;
+	}
+	return SETTINGS_ERR_CONFIRM;
+}
+
 int settings_parse(enum setting_id id, const char *text, enum setting_src src)
 {
 	const struct setting_def *d = settings_def(id);
-	uint32_t v = 0;
 
 	if (!d)
 		return SETTINGS_ERR_ID;
 	if (!access_ok(d, src))
 		return SETTINGS_ERR_ACCESS;
-	switch (d->type) {
-	case SETTING_STRING:
-		return settings_set_str(id, text, src);
-	case SETTING_BOOL:
-		if (!strcmp(text, "on"))
-			v = 1;
-		else if (strcmp(text, "off"))
-			return SETTINGS_ERR_VALUE;
-		break;
-	case SETTING_ENUM:
-		for (v = 0; v <= d->max && v < SETTING_ENUM_MAX; v++)
-			if (d->names[v] && !strcmp(text, d->names[v]))
-				break;
-		if (v > d->max || v == SETTING_ENUM_MAX)
-			return SETTINGS_ERR_VALUE;
-		break;
-	default:
-		if (parse_num(text, &v))
-			return SETTINGS_ERR_VALUE;
-		break;
-	}
-	return settings_set(id, v, src);
+	if (src == SETTING_SRC_NETWORK && (d->access & SETTING_CONFIRM))
+		return request_confirm(id, text);
+	return apply(id, text, src);
 }
 
 void settings_format(enum setting_id id, char *buf, size_t len)
@@ -494,6 +609,8 @@ const char *settings_err_str(int err)
 		return "invalid value";
 	case SETTINGS_ERR_CONFIRM:
 		return "waits for confirmation on the device";
+	case SETTINGS_ERR_REFUSED:
+		return "confirmation refused: another one pending or cycle running";
 	}
 	return "?";
 }

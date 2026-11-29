@@ -21,6 +21,10 @@ enum setting_id {
 	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0
 	SET_TZ,				// POSIX time zone; default "UTC0"
 	SET_NTP,			// NTP server; empty (default): server from DHCP, no fallback
+	SET_UPDATE_CONFIRM,		// installs and STM32 images need a button press; default on
+	SET_UPDATE_CHECK,		// periodic release check; default on
+	SET_UPDATE_REPO,		// GitHub owner/repository of releases; empty: none
+	SET_UPDATE_URL,			// manifest URL, overrides the repository; empty: none
 	SET_RECENT_CYCLE,		// internal: last started cycle, packed struct cycle_sel
 	SET_WIFI_SSID,			// internal: station SSID; empty: not provisioned
 	SET_WIFI_PASS,			// internal: WPA passphrase, empty or 8..63
@@ -77,7 +81,8 @@ enum settings_err {
 	SETTINGS_ERR_ID = -1,		// unknown id or name
 	SETTINGS_ERR_ACCESS = -2,	// not changeable from this source
 	SETTINGS_ERR_VALUE = -3,	// out of range or malformed text
-	SETTINGS_ERR_CONFIRM = -4,	// waits for device confirmation (M4)
+	SETTINGS_ERR_CONFIRM = -4,	// waits for device confirmation
+	SETTINGS_ERR_REFUSED = -5,	// confirmation refused: another one pending or cycle running
 };
 
 // Loads all values from NVS (defaults for missing or invalid entries) and starts the settings task
@@ -87,7 +92,7 @@ const struct setting_def *settings_def(enum setting_id id);
 // -1 for an unknown or internal name
 int settings_find(const char *name);
 
-// Numeric settings
+// Numeric settings. Network changes of SETTING_CONFIRM settings: SETTINGS_ERR_ACCESS, use settings_parse()
 uint32_t settings_get(enum setting_id id);
 int settings_set(enum setting_id id, uint32_t value, enum setting_src src);
 
@@ -95,7 +100,9 @@ int settings_set(enum setting_id id, uint32_t value, enum setting_src src);
 void settings_get_str(enum setting_id id, char *buf, size_t len);
 int settings_set_str(enum setting_id id, const char *value, enum setting_src src);
 
-// Text form used by the control port, web UI and MQTT; settings_parse validates and sets
+// Text form used by the control port, web UI and MQTT; settings_parse validates and sets. A network change of a
+// SETTING_CONFIRM setting returns SETTINGS_ERR_CONFIRM and is applied after the button press (confirm.h);
+// SET_UPDATE_CONFIRM to on is applied directly.
 int settings_parse(enum setting_id id, const char *text, enum setting_src src);
 void settings_format(enum setting_id id, char *buf, size_t len);
 
