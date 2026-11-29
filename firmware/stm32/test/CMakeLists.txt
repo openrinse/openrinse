@@ -15,6 +15,7 @@ add_executable(core_test
 	test_cycle.c
 	test_safety.c
 	test_server.c
+	test_mqtt_ha.c
 	sim_hw.c
 	${LINK}/link.c
 	${LINK}/link_msg.c
@@ -26,6 +27,7 @@ add_executable(core_test
 	${SRC}/core/recipe.c
 	${SRC}/core/safety.c
 	${ESP}/cycles.c
+	${ESP}/mqtt_ha.c
 )
 
 target_include_directories(core_test PRIVATE ${SRC} ${SRC}/core ${LINK} ${ESP} ${CMAKE_CURRENT_SOURCE_DIR})
