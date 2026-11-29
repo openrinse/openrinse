@@ -1,0 +1,184 @@
+// ST7789V 240x320 on SPI2 (GPIO matrix), used as 320x240 landscape, RGB565.
+// GPIO17 is shared with the STM32 reset, so the panel is reset by command (SWRESET), not by pin.
+#include <stdbool.h>
+
+#include "driver/gpio.h"
+#include "driver/spi_master.h"
+#include "esp_lcd_panel_io.h"
+#include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_st7789.h"
+#include "esp_lvgl_port.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "../board.h"
+#include "../stm32.h"
+#include "display.h"
+
+#define LCD_PCLK_HZ		(20 * 1000 * 1000)
+#define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
+#define PANEL_REINIT_US		150000
+
+static esp_lcd_panel_io_handle_t lcd_io;
+static esp_lcd_panel_handle_t lcd_panel;
+static lv_display_t *lcd_disp;
+static bool asleep;		// LVGL lock
+static uint32_t flushes_started;
+static volatile uint32_t flushes_done;
+
+static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *panel)
+{
+	spi_bus_config_t bus = {
+		.sclk_io_num = PIN_LCD_SCLK,
+		.mosi_io_num = PIN_LCD_MOSI,
+		.miso_io_num = -1,
+		.quadwp_io_num = -1,
+		.quadhd_io_num = -1,
+		.max_transfer_sz = LCD_H_RES * 20 * 2,
+	};
+	esp_lcd_panel_io_spi_config_t io_cfg = {
+		.cs_gpio_num = PIN_LCD_CS,
+		.dc_gpio_num = PIN_LCD_DC,
+		.spi_mode = 0,
+		.pclk_hz = LCD_PCLK_HZ,
+		.trans_queue_depth = 10,
+		.lcd_cmd_bits = 8,
+		.lcd_param_bits = 8,
+	};
+	esp_lcd_panel_dev_config_t dev_cfg = {
+		.reset_gpio_num = -1,
+		.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+		.bits_per_pixel = 16,
+	};
+
+	ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO));
+	ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &io_cfg, io));
+	ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(*io, &dev_cfg, panel));
+	ESP_ERROR_CHECK(esp_lcd_panel_reset(*panel));
+	ESP_ERROR_CHECK(esp_lcd_panel_init(*panel));
+	ESP_ERROR_CHECK(esp_lcd_panel_invert_color(*panel, false));
+	ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(*panel, true));
+}
+
+static void flush_started_cb(lv_event_t *e)
+{
+	flushes_started++;
+}
+
+// Replaces the esp_lvgl_port callback to count finished transfers
+static bool flush_done_cb(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx)
+{
+	flushes_done++;
+	lv_display_flush_ready(ctx);
+	return false;
+}
+
+static void flush_hooks_init(void)
+{
+	const esp_lcd_panel_io_callbacks_t cbs = { .on_color_trans_done = flush_done_cb };
+
+	lv_display_add_event_cb(lcd_disp, flush_started_cb, LV_EVENT_FLUSH_START, NULL);
+	ESP_ERROR_CHECK(esp_lcd_panel_io_register_event_callbacks(lcd_io, &cbs, lcd_disp));
+}
+
+void display_init(uint32_t max_sleep_ms)
+{
+	lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
+
+	lcd_init(&lcd_io, &lcd_panel);
+	port_cfg.task_priority = PRIO_UI;
+	port_cfg.task_affinity = CORE_APP;
+	port_cfg.task_max_sleep_ms = max_sleep_ms;
+	ESP_ERROR_CHECK(lvgl_port_init(&port_cfg));
+	const lvgl_port_display_cfg_t disp_cfg = {
+		.io_handle = lcd_io,
+		.panel_handle = lcd_panel,
+		.buffer_size = LCD_H_RES * 20,
+		.double_buffer = true,
+		.hres = LCD_H_RES,
+		.vres = LCD_V_RES,
+		.color_format = LV_COLOR_FORMAT_RGB565,
+		.rotation = {
+			.swap_xy = true,
+			.mirror_x = false,
+			.mirror_y = true,
+		},
+		.flags = {
+			.buff_dma = true,
+			.swap_bytes = true,
+		},
+	};
+	lcd_disp = lvgl_port_add_disp(&disp_cfg);
+
+	lvgl_port_lock(0);
+	flush_hooks_init();
+	lvgl_port_unlock();
+}
+
+// Full redraw, returns when all pixel data has been sent
+static void redraw_now(void)
+{
+	uint32_t started = flushes_started, done = flushes_done;
+
+	lv_obj_invalidate(lv_screen_active());
+	lv_refr_now(lcd_disp);
+	while (flushes_done - done < flushes_started - started)
+		vTaskDelay(1);
+}
+
+// An STM32 reset also resets the panel
+static void panel_reinit(void)
+{
+	lvgl_port_lock(0);
+	esp_lcd_panel_reset(lcd_panel);
+	esp_lcd_panel_init(lcd_panel);
+	esp_lcd_panel_swap_xy(lcd_panel, true);
+	esp_lcd_panel_mirror(lcd_panel, false, true);
+	esp_lcd_panel_invert_color(lcd_panel, false);
+	if (asleep) {
+		esp_lcd_panel_disp_sleep(lcd_panel, true);
+	} else {
+		esp_lcd_panel_disp_on_off(lcd_panel, true);
+		lv_obj_invalidate(lv_screen_active());
+	}
+	lvgl_port_unlock();
+}
+
+void display_check_reset(void)
+{
+	static bool started;
+	static uint32_t nrst_seen;
+	static int64_t nrst_us;
+
+	if (!started) {
+		nrst_seen = stm32_nrst_count();
+		started = true;
+	}
+	if (stm32_nrst_count() != nrst_seen) {
+		nrst_seen = stm32_nrst_count();
+		nrst_us = esp_timer_get_time();
+	}
+	if (nrst_us && gpio_get_level(PIN_STM_NRST) && esp_timer_get_time() - nrst_us > PANEL_REINIT_US) {
+		nrst_us = 0;
+		panel_reinit();
+	}
+}
+
+void display_sleep(void)
+{
+	lv_display_enable_invalidation(lcd_disp, false);
+	esp_lcd_panel_disp_on_off(lcd_panel, false);
+	esp_lcd_panel_disp_sleep(lcd_panel, true);
+	asleep = true;
+}
+
+void display_wake(void)
+{
+	esp_lcd_panel_disp_sleep(lcd_panel, false);
+	vTaskDelay(pdMS_TO_TICKS(PANEL_SLPOUT_MS));
+	lv_display_enable_invalidation(lcd_disp, true);
+	redraw_now();
+	esp_lcd_panel_disp_on_off(lcd_panel, true);
+	asleep = false;
+}

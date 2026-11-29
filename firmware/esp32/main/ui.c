@@ -1,7 +1,4 @@
-// Placeholder UI (stage 1 layout, stage 2 menu).
-//
-// Display: ST7789V 240x320 on SPI2 (GPIO matrix), used as 320x240 landscape, RGB565.
-// GPIO17 is shared with the STM32 reset, so the panel is reset by command (SWRESET), not by pin.
+// Placeholder UI (stage 1 layout, stage 2 menu)
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,22 +29,17 @@
 #include "stm32.h"
 #include "stm32_update.h"
 #include "ui.h"
+#include "ui/display.h"
 #include "ui/lights.h"
 #include "ui/sound.h"
 #include "wallclock.h"
 
 static const char *TAG = "ui";
 
-#define LCD_H_RES		320
-#define LCD_V_RES		240
-#define LCD_PCLK_HZ		(20 * 1000 * 1000)
-
-#define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define TOUCH_DEBOUNCE_SAMPLES	5	// 50 ms; isolated low samples were seen without a touch
 #define TOUCH_COOLDOWN_MS	2000	// opening the door touches the handle electrode repeatedly
 #define INPUT_PERIOD_MS		LIGHTS_STEP_MS
 #define TICK_MS			100
-#define PANEL_REINIT_US		150000
 #define MSG_US			3000000
 #define DOOR_RELEASE_MS		600	// stock
 #define END_TIMEOUT_US		30000000
@@ -106,9 +98,6 @@ static volatile unsigned touch_events;
 static volatile uint32_t user_inputs;
 
 static QueueHandle_t key_q;
-static esp_lcd_panel_io_handle_t lcd_io;
-static esp_lcd_panel_handle_t lcd_panel;
-static lv_display_t *lcd_disp;
 static volatile bool alive;
 
 static lv_obj_t *lbl_clock, *lbl_wifi, *tank, *tank_fill;
@@ -141,100 +130,12 @@ static int64_t msg_until;
 static char msg[48];
 static uint32_t inputs_seen;
 static int64_t fade_end_us;
-static uint32_t flushes_started;
-static volatile uint32_t flushes_done;
 
 static volatile enum standby standby;
 static volatile bool standby_req, wake_req;
 static volatile bool pattern_req;
 static lv_obj_t *pattern;
 static volatile uint8_t shown_scr;
-
-// ---- display ----
-
-static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *panel)
-{
-	spi_bus_config_t bus = {
-		.sclk_io_num = PIN_LCD_SCLK,
-		.mosi_io_num = PIN_LCD_MOSI,
-		.miso_io_num = -1,
-		.quadwp_io_num = -1,
-		.quadhd_io_num = -1,
-		.max_transfer_sz = LCD_H_RES * 20 * 2,
-	};
-	esp_lcd_panel_io_spi_config_t io_cfg = {
-		.cs_gpio_num = PIN_LCD_CS,
-		.dc_gpio_num = PIN_LCD_DC,
-		.spi_mode = 0,
-		.pclk_hz = LCD_PCLK_HZ,
-		.trans_queue_depth = 10,
-		.lcd_cmd_bits = 8,
-		.lcd_param_bits = 8,
-	};
-	esp_lcd_panel_dev_config_t dev_cfg = {
-		.reset_gpio_num = -1,
-		.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
-		.bits_per_pixel = 16,
-	};
-
-	ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO));
-	ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &io_cfg, io));
-	ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(*io, &dev_cfg, panel));
-	ESP_ERROR_CHECK(esp_lcd_panel_reset(*panel));
-	ESP_ERROR_CHECK(esp_lcd_panel_init(*panel));
-	ESP_ERROR_CHECK(esp_lcd_panel_invert_color(*panel, false));
-	ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(*panel, true));
-}
-
-static void flush_started_cb(lv_event_t *e)
-{
-	flushes_started++;
-}
-
-// Replaces the esp_lvgl_port callback to count finished transfers
-static bool flush_done_cb(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_data_t *edata, void *ctx)
-{
-	flushes_done++;
-	lv_display_flush_ready(ctx);
-	return false;
-}
-
-static void flush_hooks_init(void)
-{
-	const esp_lcd_panel_io_callbacks_t cbs = { .on_color_trans_done = flush_done_cb };
-
-	lv_display_add_event_cb(lcd_disp, flush_started_cb, LV_EVENT_FLUSH_START, NULL);
-	ESP_ERROR_CHECK(esp_lcd_panel_io_register_event_callbacks(lcd_io, &cbs, lcd_disp));
-}
-
-// Full redraw, returns when all pixel data has been sent
-static void redraw_now(void)
-{
-	uint32_t started = flushes_started, done = flushes_done;
-
-	lv_obj_invalidate(lv_screen_active());
-	lv_refr_now(lcd_disp);
-	while (flushes_done - done < flushes_started - started)
-		vTaskDelay(1);
-}
-
-// An STM32 reset also resets the panel
-static void panel_reinit(void)
-{
-	lvgl_port_lock(0);
-	esp_lcd_panel_reset(lcd_panel);
-	esp_lcd_panel_init(lcd_panel);
-	esp_lcd_panel_swap_xy(lcd_panel, true);
-	esp_lcd_panel_mirror(lcd_panel, false, true);
-	esp_lcd_panel_invert_color(lcd_panel, false);
-	if (standby == SB_DARK) {
-		esp_lcd_panel_disp_sleep(lcd_panel, true);
-	} else {
-		esp_lcd_panel_disp_on_off(lcd_panel, true);
-		lv_obj_invalidate(lv_screen_active());
-	}
-	lvgl_port_unlock();
-}
 
 // ---- inputs ----
 
@@ -315,22 +216,13 @@ static void input_task(void *arg)
 {
 	bool was_touched = false;
 	unsigned touch_run = 0;
-	uint32_t nrst_seen = stm32_nrst_count();
-	int64_t nrst_us = 0;
 
 	ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 	for (;;) {
 		uint32_t smooth;
 
 		esp_task_wdt_reset();
-		if (stm32_nrst_count() != nrst_seen) {
-			nrst_seen = stm32_nrst_count();
-			nrst_us = esp_timer_get_time();
-		}
-		if (nrst_us && gpio_get_level(PIN_STM_NRST) && esp_timer_get_time() - nrst_us > PANEL_REINIT_US) {
-			nrst_us = 0;
-			panel_reinit();
-		}
+		display_check_reset();
 
 		for (int i = 0; i < BTN_COUNT; i++) {
 			bool down = gpio_get_level(btn_pin[i]) != btn_idle[i];
@@ -1152,9 +1044,7 @@ static void standby_enter(void)
 static void standby_dark(void)
 {
 	lights_dark();
-	lv_display_enable_invalidation(lcd_disp, false);
-	esp_lcd_panel_disp_on_off(lcd_panel, false);
-	esp_lcd_panel_disp_sleep(lcd_panel, true);
+	display_sleep();
 	standby = SB_DARK;
 }
 
@@ -1163,13 +1053,8 @@ static void standby_exit(void)
 	if (standby == SB_AWAKE)
 		return;
 	// The backlight stays at 0 until the frame is in panel RAM, so the panel wake is not visible
-	if (standby == SB_DARK) {
-		esp_lcd_panel_disp_sleep(lcd_panel, false);
-		vTaskDelay(pdMS_TO_TICKS(PANEL_SLPOUT_MS));
-		lv_display_enable_invalidation(lcd_disp, true);
-		redraw_now();
-		esp_lcd_panel_disp_on_off(lcd_panel, true);
-	}
+	if (standby == SB_DARK)
+		display_wake();
 	standby = SB_AWAKE;
 	lights_fade_in();
 }
@@ -1394,8 +1279,6 @@ void ui_beep(int hz, int ms)
 
 void ui_start(void)
 {
-	lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
-
 	lights_init();
 	key_q = xQueueCreate(8, sizeof(uint8_t));
 	sound_init();
@@ -1403,33 +1286,9 @@ void ui_start(void)
 	buttons_init();
 	touch_init();
 
-	lcd_init(&lcd_io, &lcd_panel);
-	port_cfg.task_priority = PRIO_UI;
-	port_cfg.task_affinity = CORE_APP;
-	port_cfg.task_max_sleep_ms = TICK_MS;
-	ESP_ERROR_CHECK(lvgl_port_init(&port_cfg));
-	const lvgl_port_display_cfg_t disp_cfg = {
-		.io_handle = lcd_io,
-		.panel_handle = lcd_panel,
-		.buffer_size = LCD_H_RES * 20,
-		.double_buffer = true,
-		.hres = LCD_H_RES,
-		.vres = LCD_V_RES,
-		.color_format = LV_COLOR_FORMAT_RGB565,
-		.rotation = {
-			.swap_xy = true,
-			.mirror_x = false,
-			.mirror_y = true,
-		},
-		.flags = {
-			.buff_dma = true,
-			.swap_bytes = true,
-		},
-	};
-	lcd_disp = lvgl_port_add_disp(&disp_cfg);
+	display_init(TICK_MS);
 
 	lvgl_port_lock(0);
-	flush_hooks_init();
 	screen_build();
 	lvgl_port_unlock();
 
