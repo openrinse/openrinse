@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Write an STM32 image through the ESP32 firmware devtools: HTTP POST /stm32 (firmware/esp32/README.md)."""
+"""Write an STM32 image through the ESP32 firmware devtools: HTTP POST /stm32 (firmware/esp32/README.md).
+Password from the environment variable OPENRINSE_PASS (HTTP Basic auth)."""
 import argparse
+import base64
+import os
 import struct
 import sys
 import urllib.error
@@ -41,6 +44,8 @@ def main():
         sys.exit(f"{args.file}: {err}")
     req = urllib.request.Request(f"http://{args.host}/stm32", data=data, method="POST",
                                  headers={"Content-Type": "application/octet-stream"})
+    if os.environ.get("OPENRINSE_PASS"):
+        req.add_header("Authorization", "Basic " + base64.b64encode(f":{os.environ['OPENRINSE_PASS']}".encode()).decode())
     try:
         with urllib.request.urlopen(req, timeout=args.timeout) as r:
             print(r.read().decode(errors="replace").strip())

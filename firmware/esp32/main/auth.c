@@ -20,7 +20,7 @@ static const char *TAG = "auth";
 #define NVS_KEY			"pw"
 #define SALT_LEN		16
 #define HASH_LEN		32
-#define ITERATIONS		2000	// target 100..300 ms per verify; time logged at the first derivation
+#define ITERATIONS		1000	// about 300 ms per verify (2000: 640 ms measured on the dev board)
 #define FAIL_DELAY_MS		1000
 
 struct stored {
