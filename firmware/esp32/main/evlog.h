@@ -64,7 +64,7 @@ enum evlog_setting {
 
 struct evlog_rec {
 	uint32_t seq;
-	uint32_t up_ms;
+	uint32_t time;			// EVLOG_TIME_UNIX: Unix time [s], else ESP uptime [ms]
 	uint32_t a;
 	uint32_t b;
 	uint32_t stm_ms;
@@ -74,7 +74,7 @@ struct evlog_rec {
 	uint8_t code;
 	uint8_t stm_phase;
 	uint8_t stm_boot;
-	uint16_t reserved;
+	uint16_t flags;			// EVLOG_TIME_UNIX; dose records: EVLOG_DOSE_*
 	uint16_t crc;
 };
 
@@ -86,6 +86,7 @@ enum evlog_pump {
 
 #define EVLOG_DOSE_ON_UNKNOWN	2
 
+#define EVLOG_TIME_UNIX		(1u << 15)	// valid wall time when the record was written
 #define EVLOG_DOSE_CUT		(1u << 0)
 #define EVLOG_DOSE_STORM	(1u << 1)
 #define EVLOG_DOSE_LOST		(1u << 2)
@@ -116,5 +117,7 @@ void evlog_dose(const struct evlog_dose *d);
 
 // Calls fn for the newest n records, oldest first
 void evlog_each_latest(unsigned n, void (*fn)(const struct evlog_rec *r, void *arg), void *arg);
+// time=<local ISO time>, unix=<s> without time zone data, or t=<uptime s>
+void evlog_time(const struct evlog_rec *r, char *buf, size_t len);
 size_t evlog_format(const struct evlog_rec *r, char *buf, size_t len);
 uint32_t evlog_dropped(void);

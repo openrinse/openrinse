@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "esp_log.h"
 #include "esp_partition.h"
@@ -12,6 +13,7 @@
 #include "board.h"
 #include "evlog.h"
 #include "link.h"
+#include "wallclock.h"
 
 static const char *TAG = "evlog";
 
@@ -172,7 +174,12 @@ bool evlog_last_stm32(uint16_t *idx)
 
 static void enqueue(struct evlog_rec *r)
 {
-	r->up_ms = (uint32_t)(esp_timer_get_time() / 1000);
+	if (wallclock_valid()) {
+		r->time = (uint32_t)time(NULL);
+		r->flags |= EVLOG_TIME_UNIX;
+	} else {
+		r->time = (uint32_t)(esp_timer_get_time() / 1000);
+	}
 	if (!part || xQueueSend(queue, r, 0) != pdTRUE)
 		dropped++;
 }
@@ -218,7 +225,7 @@ void evlog_dose(const struct evlog_dose *d)
 		.stm_ms = d->t_us,
 		.stm_idx = d->run_edges,
 		.stm_boot = d->edges,
-		.reserved = d->flags,
+		.flags = d->flags,
 	};
 
 	enqueue(&r);
@@ -318,33 +325,46 @@ static const char *const stm_names[] = {
 
 #define NAME(tab, i)	((i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")
 
+// Local wall time, or uptime for records written without valid time
+void evlog_time(const struct evlog_rec *r, char *buf, size_t len)
+{
+	struct tm tm;
+
+	if ((r->flags & EVLOG_TIME_UNIX) && wallclock_local(r->time, &tm))
+		snprintf(buf, len, "time=%04d-%02d-%02dT%02d:%02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+			 tm.tm_hour, tm.tm_min, tm.tm_sec);
+	else if (r->flags & EVLOG_TIME_UNIX)
+		snprintf(buf, len, "unix=%lu", (unsigned long)r->time);
+	else
+		snprintf(buf, len, "t=%lu.%03lu", (unsigned long)(r->time / 1000), (unsigned long)(r->time % 1000));
+}
+
 size_t evlog_format(const struct evlog_rec *r, char *buf, size_t len)
 {
+	char t[32];
 	static const char *const pumps[] = { "det", "rinse", "?" };
 	static const char *const on[] = { "off", "on", "?" };
 	int n;
 
+	evlog_time(r, t, sizeof(t));
 	if (r->src == EVLOG_SRC_DOSE)
-		n = snprintf(buf, len, "%lu boot=%u t=%lu.%03lu DOSE %s %s n=%u run_ms=%lu run_edges=%u last_edge_us=%lu "
+		n = snprintf(buf, len, "%lu boot=%u %s DOSE %s %s n=%u run_ms=%lu run_edges=%u last_edge_us=%lu "
 			     "stm_t_us=%lu%s%s%s%s%s\n",
-			     (unsigned long)r->seq, r->esp_boot, (unsigned long)(r->up_ms / 1000),
-			     (unsigned long)(r->up_ms % 1000), NAME(pumps, r->code), NAME(on, r->stm_phase),
+			     (unsigned long)r->seq, r->esp_boot, t, NAME(pumps, r->code), NAME(on, r->stm_phase),
 			     r->stm_boot, (unsigned long)r->a, r->stm_idx, (unsigned long)r->b,
-			     (unsigned long)r->stm_ms, r->reserved & EVLOG_DOSE_CUT ? " cut" : "",
-			     r->reserved & EVLOG_DOSE_STORM ? " storm" : "", r->reserved & EVLOG_DOSE_LOST ? " lost" : "",
-			     r->reserved & EVLOG_DOSE_DROPPED ? " dropped" : "",
-			     r->reserved & EVLOG_DOSE_RUN_STORM ? " run_storm" : "");
+			     (unsigned long)r->stm_ms, r->flags & EVLOG_DOSE_CUT ? " cut" : "",
+			     r->flags & EVLOG_DOSE_STORM ? " storm" : "", r->flags & EVLOG_DOSE_LOST ? " lost" : "",
+			     r->flags & EVLOG_DOSE_DROPPED ? " dropped" : "",
+			     r->flags & EVLOG_DOSE_RUN_STORM ? " run_storm" : "");
 	else if (r->src == EVLOG_SRC_STM32)
-		n = snprintf(buf, len, "%lu boot=%u t=%lu.%03lu STM32 %s(0x%02x) a=%lu b=%lu idx=%u stm_boot=%u "
+		n = snprintf(buf, len, "%lu boot=%u %s STM32 %s(0x%02x) a=%lu b=%lu idx=%u stm_boot=%u "
 			     "stm_t=%lu.%03lu phase=%u\n",
-			     (unsigned long)r->seq, r->esp_boot, (unsigned long)(r->up_ms / 1000),
-			     (unsigned long)(r->up_ms % 1000), NAME(stm_names, r->code), r->code,
+			     (unsigned long)r->seq, r->esp_boot, t, NAME(stm_names, r->code), r->code,
 			     (unsigned long)r->a, (unsigned long)r->b, r->stm_idx, r->stm_boot,
 			     (unsigned long)(r->stm_ms / 1000), (unsigned long)(r->stm_ms % 1000), r->stm_phase);
 	else
-		n = snprintf(buf, len, "%lu boot=%u t=%lu.%03lu ESP %s a=%lu b=%lu\n",
-			     (unsigned long)r->seq, r->esp_boot, (unsigned long)(r->up_ms / 1000),
-			     (unsigned long)(r->up_ms % 1000), NAME(esp_names, r->code),
+		n = snprintf(buf, len, "%lu boot=%u %s ESP %s a=%lu b=%lu\n",
+			     (unsigned long)r->seq, r->esp_boot, t, NAME(esp_names, r->code),
 			     (unsigned long)r->a, (unsigned long)r->b);
 	return n < 0 ? 0 : (size_t)n < len ? (size_t)n : len - 1;
 }
