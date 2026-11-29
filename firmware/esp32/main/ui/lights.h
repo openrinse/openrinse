@@ -1,7 +1,7 @@
 // Backlight, key LEDs and interior LED requests
 #pragma once
 
-#include "../link_master.h"
+#include "link_master.h"
 
 #define LIGHTS_STEP_MS		10	// lights_step() period
 #define LIGHTS_FADE_OUT_MS	3000

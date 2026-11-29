@@ -9,8 +9,8 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
-#include "../board.h"
-#include "../link_master.h"
+#include "board.h"
+#include "link_master.h"
 #include "display.h"
 #include "input.h"
 #include "lights.h"

@@ -26,6 +26,8 @@ add_custom_target(build_id
 	BYPRODUCTS ${BUILD_ID_DIR}/build_id.h
 	VERBATIM)
 add_dependencies(${COMPONENT_LIB} build_id)
+# -iquote: strings.h on an -I path would shadow the C library <strings.h>
+target_compile_options(${COMPONENT_LIB} PRIVATE -iquote ${CMAKE_CURRENT_LIST_DIR})
 target_include_directories(${COMPONENT_LIB} PRIVATE ${BUILD_ID_DIR})
 
 if(EXISTS ${OPENRINSE_STM32_IMAGE})

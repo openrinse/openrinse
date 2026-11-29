@@ -4,7 +4,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
-#include "../board.h"
+#include "board.h"
 #include "sound.h"
 
 #define TONE_DUTY		200

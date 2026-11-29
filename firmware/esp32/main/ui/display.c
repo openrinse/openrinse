@@ -12,8 +12,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "../board.h"
-#include "../stm32.h"
+#include "board.h"
+#include "stm32.h"
 #include "display.h"
 
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)

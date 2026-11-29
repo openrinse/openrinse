@@ -3,7 +3,7 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 
-#include "../board.h"
+#include "board.h"
 #include "lights.h"
 
 #define LED_MODE		LEDC_LOW_SPEED_MODE
