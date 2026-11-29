@@ -10,6 +10,7 @@
 #include "esp_lvgl_port.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
 #include "board.h"
@@ -19,6 +20,7 @@
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define PANEL_REINIT_US		150000
+#define GRAB_SEND_MS		1000
 
 static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
@@ -26,6 +28,8 @@ static lv_display_t *lcd_disp;
 static bool asleep;		// LVGL lock
 static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
+static StreamBufferHandle_t grab_sb;	// LVGL lock
+static int32_t grab_row;
 
 static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *panel)
 {
@@ -61,9 +65,35 @@ static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *pane
 	ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(*panel, true));
 }
 
+// Bands must arrive top to bottom at full width: the receiver gets a plain RGB565 frame
+static void grab_band(const lv_area_t *a)
+{
+	const uint8_t *px = lv_display_get_buf_active(lcd_disp)->data;
+	size_t len = lv_area_get_size(a) * 2;
+
+	size_t n;
+
+	if (a->x1 != 0 || a->x2 != LCD_H_RES - 1 || a->y1 != grab_row) {
+		grab_sb = NULL;
+		return;
+	}
+	for (; len; px += n, len -= n) {
+		n = xStreamBufferSend(grab_sb, px, len, pdMS_TO_TICKS(GRAB_SEND_MS));
+		if (!n) {
+			grab_sb = NULL;
+			return;
+		}
+	}
+	grab_row = a->y2 + 1;
+	if (grab_row == LCD_V_RES)
+		grab_sb = NULL;
+}
+
 static void flush_started_cb(lv_event_t *e)
 {
 	flushes_started++;
+	if (grab_sb)
+		grab_band(lv_event_get_param(e));
 }
 
 // Replaces the esp_lvgl_port callback to count finished transfers
@@ -181,4 +211,26 @@ void display_wake(void)
 	redraw_now();
 	esp_lcd_panel_disp_on_off(lcd_panel, true);
 	asleep = false;
+}
+
+bool display_grab(StreamBufferHandle_t sb)
+{
+	bool ok;
+
+	lvgl_port_lock(0);
+	ok = !asleep && !grab_sb;
+	if (ok) {
+		grab_sb = sb;
+		grab_row = 0;
+		lv_obj_invalidate(lv_screen_active());
+	}
+	lvgl_port_unlock();
+	return ok;
+}
+
+void display_grab_cancel(void)
+{
+	lvgl_port_lock(0);
+	grab_sb = NULL;
+	lvgl_port_unlock();
 }

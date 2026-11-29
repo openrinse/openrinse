@@ -24,6 +24,7 @@
 #include "link_master.h"
 #include "stm32.h"
 #include "stm32_update.h"
+#include "ui/display.h"
 
 #define PRIO_DBG		(PRIO_NET + 1)
 #define STM32_IMAGE_MAX		65536
@@ -465,12 +466,44 @@ static esp_err_t restart_post(httpd_req_t *req)
 	return ESP_OK;
 }
 
+#define FRAME_BYTES		(LCD_H_RES * LCD_V_RES * 2)
+#define FRAME_CHUNK		1024
+#define FRAME_TIMEOUT_MS	2000
+
+// GET /frame: raw RGB565 little endian, 320x240; tools convert to PNG
+static esp_err_t frame_get(httpd_req_t *req)
+{
+	StreamBufferHandle_t sb = xStreamBufferCreate(4 * FRAME_CHUNK, 1);
+	static uint8_t buf[FRAME_CHUNK];
+	size_t sent = 0, n;
+
+	if (!sb)
+		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "memory");
+	if (!display_grab(sb)) {
+		vStreamBufferDelete(sb);
+		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "standby or busy");
+	}
+	httpd_resp_set_type(req, "application/octet-stream");
+	while (sent < FRAME_BYTES) {
+		n = xStreamBufferReceive(sb, buf, sizeof(buf), pdMS_TO_TICKS(FRAME_TIMEOUT_MS));
+		if (!n || httpd_resp_send_chunk(req, (char *)buf, n) != ESP_OK)
+			break;
+		sent += n;
+	}
+	display_grab_cancel();
+	vStreamBufferDelete(sb);
+	if (sent < FRAME_BYTES)
+		return ESP_FAIL;
+	return httpd_resp_send_chunk(req, NULL, 0);
+}
+
 void devtools_http_register(httpd_handle_t srv)
 {
 	static const httpd_uri_t uris[] = {
 		{ .uri = "/stm32", .method = HTTP_POST, .handler = stm32_post },
 		{ .uri = "/flash", .method = HTTP_POST, .handler = flash_post },
 		{ .uri = "/restart", .method = HTTP_POST, .handler = restart_post },
+		{ .uri = "/frame", .method = HTTP_GET, .handler = frame_get },
 	};
 
 	for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
