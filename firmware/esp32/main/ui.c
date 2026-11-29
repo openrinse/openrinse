@@ -26,7 +26,7 @@ enum standby { SB_AWAKE, SB_FADING, SB_DARK };
 
 // Selection order
 static const struct screen *const state_screens[] = {
-	&scr_update, &scr_link, &scr_end, &scr_fault, &scr_paused, &scr_running, &scr_confirm,
+	&scr_update, &scr_confirm, &scr_link, &scr_end, &scr_fault, &scr_paused, &scr_running,
 };
 
 // LVGL task only
