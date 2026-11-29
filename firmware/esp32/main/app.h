@@ -28,6 +28,7 @@ struct app_state {
 	const char *host;		// host name and setup access point SSID
 	bool time_valid;
 	bool password_set;		// web/API/control port password
+	uint8_t fault_acked;		// STM32 fault code acknowledged on the device, 0 none
 	struct update_brief update;	// ESP update; update.downloading: MQTT stays disconnected
 	struct confirm_info confirm;	// pending device confirmation
 };
@@ -38,3 +39,6 @@ void app_get(struct app_state *s);
 bool app_wait(uint32_t *seq, int timeout_ms);
 // Called by producers after their state changed; any task, not from ISRs
 void app_changed(void);
+// Device fault screen: code acknowledged (0 clears); remote starts are not blocked by it
+void app_fault_ack(uint8_t code);
+uint8_t app_fault_acked(void);

@@ -273,6 +273,12 @@ static void make_key(struct state_key *k, const struct app_state *a)
 	k->time_valid = a->time_valid;
 }
 
+// Interrupted is a notice; an acknowledged fault no longer blocks remote starts
+static uint8_t blocking_fault(uint8_t code)
+{
+	return code == LINK_FAULT_INTERRUPTED || code == app_fault_acked() ? 0 : code;
+}
+
 static void get_machine(struct mqtt_machine *m, const struct linkm_snapshot *s)
 {
 	*m = (struct mqtt_machine){
@@ -280,7 +286,7 @@ static void get_machine(struct mqtt_machine *m, const struct linkm_snapshot *s)
 		.state = s->st.state,
 		.pause = s->st.pause_reason,
 		.inputs = s->st.inputs,
-		.fault = s->st.fault,
+		.fault = blocking_fault(s->st.fault),
 		.remote_start = settings_get(SET_REMOTE_START),
 		.supply = settings_get(SET_FILL) == LINK_FILL_YV,
 		.busy = stm32_update_busy(),

@@ -28,7 +28,6 @@ static const struct fault_text faults[] = {
 	{ LINK_FAULT_INTERRUPTED,	S_FAULT_INTERRUPTED,	S_FAULT_INTERRUPTED_ACTION },
 };
 
-static uint8_t acked;
 
 static const struct fault_text *lookup(uint8_t code)
 {
@@ -48,22 +47,22 @@ static void track(const struct app_state *s)
 		sound_alert();
 	seen = s->link.st.fault;
 	if (!s->link.st.fault)
-		acked = 0;
+		app_fault_ack(0);
 }
 
 static bool active(const struct app_state *s)
 {
 	const struct link_status *st = &s->link.st;
 
-	return st->state == LINK_ST_IDLE && st->fault && st->fault != acked;
+	return st->state == LINK_ST_IDLE && st->fault && st->fault != s->fault_acked;
 }
 
 static void key(uint8_t key, const struct app_state *s)
 {
 	if (key != KEY_OK)
 		return;
-	acked = s->link.st.fault;
-	if (acked == LINK_FAULT_INTERRUPTED)
+	app_fault_ack(s->link.st.fault);
+	if (s->link.st.fault == LINK_FAULT_INTERRUPTED)
 		ui_cmd_type(CMD_DRAIN);
 }
 

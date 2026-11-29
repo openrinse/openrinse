@@ -214,7 +214,7 @@ const char *mqtt_ha_activity(const struct mqtt_machine *m)
 	}
 }
 
-// A latched fault blocks remote starts until a start on the device clears it
+// fault: unacknowledged fault other than the interrupted notice (mqtt.c)
 const char *mqtt_ha_start_block(const struct mqtt_machine *m)
 {
 	if (!m->valid)

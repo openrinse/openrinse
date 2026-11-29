@@ -8,6 +8,8 @@
 #include "settings.h"
 #include "wallclock.h"
 
+static volatile uint8_t fault_acked;
+
 #define CHANGED_BIT		(1u << 0)
 #define WAIT_SLICE_MS		50	// bounds a change missed between the seq check and the wait
 
@@ -45,6 +47,7 @@ void app_get(struct app_state *s)
 	s->host = wifi_hostname();
 	s->time_valid = wallclock_valid();
 	s->password_set = auth_is_set();
+	s->fault_acked = fault_acked;
 	update_brief(&s->update);
 	confirm_get(&s->confirm);
 }
@@ -80,4 +83,17 @@ void app_changed(void)
 		return;
 	xEventGroupSetBits(events, CHANGED_BIT);
 	xEventGroupClearBits(events, CHANGED_BIT);
+}
+
+void app_fault_ack(uint8_t code)
+{
+	if (fault_acked != code) {
+		fault_acked = code;
+		app_changed();
+	}
+}
+
+uint8_t app_fault_acked(void)
+{
+	return fault_acked;
 }
