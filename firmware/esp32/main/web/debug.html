@@ -25,8 +25,8 @@ canvas{width:100%;max-width:640px;image-rendering:pixelated;background:#000;disp
 label.c{display:inline-block;margin-left:.5em}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(24em,1fr));gap:0 1em;align-items:start}
 </style></head><body>
-<p class="warn">Direct hardware control for development and troubleshooting. Use with caution.</p>
 <h1>openrinse debug <a href="/">back</a></h1>
+<p class="warn">Direct hardware control for development and troubleshooting. Use with caution.</p>
 <div class="cols"><div><h2>State</h2><div class="card"><dl id="d"><dt>Data</dt><dd>-</dd></dl></div></div>
 <div><h2>Screen</h2>
 <div class="card"><canvas id="cv" width="320" height="240"></canvas>
@@ -42,12 +42,13 @@ label.c{display:inline-block;margin-left:.5em}
 <script>
 const $=i=>document.getElementById(i);
 const ST=['idle','prefill','running','paused','cancelling'];
-const IN=['door_open','tank_full','det_sense','rinse_sense','uv_low'];
+/* pump sense inputs are low while the pump runs: shown inverted as running */
+const IN=['door_open','tank_full','det_running','rinse_running','uv_low'],IN_INV=0x0c;
 const OUT=['heater','wash','drain','fill','valve','det','rinse','door'];
 const FL=['interrupted','heater_lock','ntc_valid','fill_yv','no_dose','link_lost','dosed'];
 let RS=false,frame=null;
 function el(t,a,...c){const e=document.createElement(t);Object.assign(e,a||{});e.append(...c);return e}
-function bits(v,names){return el('span',{},'0x'+v.toString(16)+' ',...names.map((n,i)=>el('span',{className:v>>i&1?'on':'off'},n)))}
+function bits(v,names,inv=0){return el('span',{},'0x'+v.toString(16)+' ',...names.map((n,i)=>el('span',{className:(v^inv)>>i&1?'on':'off'},n)))}
 function post(p,b){
  return fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})
   .then(r=>r.json().catch(()=>({})).then(j=>{$('msg').textContent=j.ok?p+': OK':p+': '+(j.error||j.link||'HTTP '+r.status)}))
@@ -63,7 +64,7 @@ function show(j){
   ['State',s.state+' '+(ST[s.state]||'?')+' pause='+s.pause+' recipe='+s.recipe+' phase='+s.phase+' type='+s.phase_type],
   ['Phase time',s.phase_elapsed+' / '+s.phase_total+' s, remaining '+s.remaining+' s'],
   ['Temperature',(s.temp==null?'invalid':s.temp.toFixed(1)+' °C')+', setpoint '+s.setpoint+' °C'],
-  ['Inputs',bits(s.inputs,IN)],['Outputs',bits(s.outputs,OUT)],['Flags',bits(s.flags,FL)],
+  ['Inputs',bits(s.inputs,IN,IN_INV)],['Outputs',bits(s.outputs,OUT)],['Flags',bits(s.flags,FL)],
   ['Fault','0x'+s.fault.toString(16)],['Log head',s.log_head]);
  else rows.push(['Status','not valid']);
  rows.push(['STM32',m?m.version+' build '+m.build+' proto '+m.proto+' mcu 0x'+m.mcu_id.toString(16)+' flash '+m.flash_kb+' KB caps 0x'+m.caps.toString(16):'no info'],
