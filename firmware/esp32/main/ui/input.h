@@ -1,0 +1,17 @@
+// Buttons, touch key T7 and the input task
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+enum key { KEY_PREV, KEY_NEXT, KEY_OK, KEY_TOUCH };
+
+void input_init(void);
+// Starts the input task: keys, panel reset check, light fades
+void input_start(void);
+// LVGL task: next key, false if none
+bool input_key(uint8_t *key);
+// Counts button presses and touches, including touches that produce no key
+uint32_t input_count(void);
+void input_status(char *buf, size_t len);
