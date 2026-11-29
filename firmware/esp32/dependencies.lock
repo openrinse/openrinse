@@ -33,6 +33,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.15.1
+  espressif/mqtt:
+    component_hash: fb18bc3b65aa8c94693a9811ffc322cca8a65d92d5ec84983d3e385080e3969c
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.3'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.1.0
   idf:
     source:
       type: idf
@@ -48,8 +58,9 @@ direct_dependencies:
 - espressif/cjson
 - espressif/esp_lvgl_port
 - espressif/mdns
+- espressif/mqtt
 - idf
 - lvgl/lvgl
-manifest_hash: c9f5d85e5d5452f7039ccc13012d6940260352c5effa4ae1af4bb1b72dd74df9
+manifest_hash: fbb3b782cd702e5daebadb8bd7142a690560a1669356e93ad9c75da5a7349cbb
 target: esp32
 version: 3.0.0

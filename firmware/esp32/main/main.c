@@ -80,7 +80,7 @@ void sys_stacks(void (*fn)(const char *name, unsigned free_b, void *arg), void *
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 		"dbg_rx", "dbg_port",
 #endif
-		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer",
+		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer", "mqtt_svc", "mqtt_task",
 	};
 
 	for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {

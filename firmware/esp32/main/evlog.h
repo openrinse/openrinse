@@ -47,6 +47,7 @@ enum evlog_esp {
 	EV_AUTH_CHANGE,		// a: 1 password set, 0 cleared
 	EV_WIFI_PORTAL,		// setup access point; a: enum wifi_portal_reason (0: stopped), b: station failures
 	EV_WIFI_CREDENTIALS,	// new station credentials stored; a: SSID length, b: enum wifi_cred_src
+	EV_MQTT,		// broker connection; a: 1 connected, 0 lost
 };
 
 enum evlog_setting {
@@ -60,6 +61,10 @@ enum evlog_setting {
 	EVLOG_SET_RECENT_CYCLE,
 	EVLOG_SET_WIFI_SSID,
 	EVLOG_SET_WIFI_PASS,
+	EVLOG_SET_MQTT_URI,
+	EVLOG_SET_MQTT_USER,
+	EVLOG_SET_MQTT_PASS,
+	EVLOG_SET_MQTT_PREFIX,
 };
 
 struct evlog_rec {

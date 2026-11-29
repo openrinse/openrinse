@@ -11,6 +11,7 @@
 #include "app.h"
 #include "board.h"
 #include "evlog.h"
+#include "mqtt_ha.h"
 #include "settings.h"
 #include "wallclock.h"
 #include "wifi.h"
@@ -18,7 +19,7 @@
 static const char *TAG = "settings";
 
 #define NVS_NS			"openrinse"
-#define STR_SLOTS		4
+#define STR_SLOTS		8
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
 
@@ -80,6 +81,30 @@ static const struct setting_def defs[SET_COUNT] = {
 		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_WIFI_PASS,
 		.min = 0, .max = WIFI_PASS_MAX, .def_str = "",
 	},
+	[SET_MQTT_URI] = {
+		.name = "mqtt_uri", .nvs_key = "mqtt_uri", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_MQTT_URI,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_MQTT_URI, .hint = S_SET_MQTT_URI_HINT,
+	},
+	[SET_MQTT_USER] = {
+		.name = "mqtt_user", .nvs_key = "mqtt_user", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_MQTT_USER,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_MQTT_USER, .hint = S_NONE,
+	},
+	[SET_MQTT_PASS] = {
+		.name = "mqtt_pass", .nvs_key = "mqtt_pass", .type = SETTING_STRING,
+		.access = SETTING_REMOTE | SETTING_SECRET, .log_id = EVLOG_SET_MQTT_PASS,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_MQTT_PASS, .hint = S_NONE,
+	},
+	[SET_MQTT_PREFIX] = {
+		.name = "mqtt_prefix", .nvs_key = "mqtt_prefix", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_MQTT_PREFIX,
+		.min = 1, .max = MQTT_PREFIX_MAX, .def_str = "homeassistant",
+		.label = S_SET_MQTT_PREFIX, .hint = S_SET_MQTT_PREFIX_HINT,
+	},
 };
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
@@ -121,6 +146,10 @@ static bool str_valid(enum setting_id id, const char *s)
 		return wallclock_server_valid(s);
 	case SET_WIFI_PASS:
 		return wifi_pass_valid(s);
+	case SET_MQTT_URI:
+		return mqtt_uri_valid(s);
+	case SET_MQTT_PREFIX:
+		return mqtt_prefix_valid(s);
 	default:
 		return true;
 	}

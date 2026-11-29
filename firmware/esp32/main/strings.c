@@ -16,6 +16,12 @@ static const char *const table[S_COUNT] = {
 	[S_SET_TZ_HINT]				= "POSIX TZ. Example: CET-1CEST,M3.5.0,M10.5.0/3",
 	[S_SET_NTP]				= "NTP server",
 	[S_SET_NTP_HINT]			= "Empty: server from DHCP. Example: time.cloudflare.com",
+	[S_SET_MQTT_URI]			= "MQTT broker",
+	[S_SET_MQTT_URI_HINT]			= "Empty: MQTT off. Example: mqtt://192.168.1.10:1883",
+	[S_SET_MQTT_USER]			= "MQTT user",
+	[S_SET_MQTT_PASS]			= "MQTT password",
+	[S_SET_MQTT_PREFIX]			= "MQTT discovery prefix",
+	[S_SET_MQTT_PREFIX_HINT]		= "Home Assistant default: homeassistant",
 
 	[S_BACK]				= "Back",
 	[S_START]				= "Start",

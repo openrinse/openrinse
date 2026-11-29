@@ -19,6 +19,12 @@ enum str_id {
 	S_SET_TZ_HINT,
 	S_SET_NTP,
 	S_SET_NTP_HINT,			// "Empty: server from DHCP. Example: time.cloudflare.com"
+	S_SET_MQTT_URI,
+	S_SET_MQTT_URI_HINT,
+	S_SET_MQTT_USER,
+	S_SET_MQTT_PASS,
+	S_SET_MQTT_PREFIX,
+	S_SET_MQTT_PREFIX_HINT,
 
 	// device UI: common
 	S_BACK,

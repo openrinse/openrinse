@@ -24,6 +24,7 @@
 #include "devtools.h"
 #include "evlog.h"
 #include "link_master.h"
+#include "mqtt.h"
 #include "settings.h"
 #include "stm32_update.h"
 #include "sys.h"
@@ -131,6 +132,16 @@ static void cmd_wifi(const char *arg)
 	} else {
 		out("ERR usage: wifi [setup]\n");
 	}
+}
+
+static void print_mqtt(void)
+{
+	struct mqtt_info mi;
+
+	mqtt_info(&mi);
+	out("mqtt state=%s%s uri=%s sent=%lu received=%lu error=%s\n", mqtt_state_str(mi.state),
+	    mi.paused ? " paused" : "", mi.uri[0] ? mi.uri : "-", (unsigned long)mi.sent,
+	    (unsigned long)mi.received, mi.error[0] ? mi.error : "-");
 }
 
 static void print_command(void)
@@ -487,13 +498,16 @@ static void cmd_config(char **argv)
 		config_usage("ERR usage: ", "\n");
 		return;
 	}
-	err = settings_parse(id, id == SET_NTP && !strcmp(val, "dhcp") ? "" : val, SETTING_SRC_NETWORK);
+	if ((id == SET_NTP && !strcmp(val, "dhcp")) || (settings_def(id)->type == SETTING_STRING && !strcmp(val, "\"\"")))
+		val = "";
+	err = settings_parse(id, val, SETTING_SRC_NETWORK);
 	if (err == SETTINGS_ERR_VALUE)
 		config_usage("ERR usage: ", "\n");
 	else if (err)
 		out("ERR %s\n", settings_err_str(err));
 	else
-		out("OK %s=%s%s\n", key, val, settings_def(id)->access & SETTING_BOOT ? ", applied after reboot" : "");
+		out("OK %s=%s%s\n", key, settings_def(id)->access & SETTING_SECRET && val[0] ? SETTING_SECRET_SHOWN : val,
+		    settings_def(id)->access & SETTING_BOOT ? ", applied after reboot" : "");
 }
 
 static void cmd_led(int argc, char **argv)
@@ -527,7 +541,7 @@ static void print_help(void)
 {
 	out("auth <password> (first line once a password is set) | passwd <password>|off | ");
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | ");
-	out("stm32 info | stm32 update | wifi [setup] | ");
+	out("stm32 info | stm32 update | wifi [setup] | mqtt | ");
 	config_usage("", "");
 	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | reboot\n");
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
@@ -576,6 +590,8 @@ static void cmd(char *line)
 		cmd_cart(argv[1]);
 	} else if (!strcmp(argv[0], "wifi")) {
 		cmd_wifi(argv[1]);
+	} else if (!strcmp(argv[0], "mqtt")) {
+		print_mqtt();
 	} else if (!strcmp(argv[0], "config")) {
 		cmd_config(argv);
 	} else if (!strcmp(argv[0], "ui")) {

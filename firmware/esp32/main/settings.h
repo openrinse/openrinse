@@ -24,6 +24,10 @@ enum setting_id {
 	SET_RECENT_CYCLE,		// internal: last started cycle, packed struct cycle_sel
 	SET_WIFI_SSID,			// internal: station SSID; empty: not provisioned
 	SET_WIFI_PASS,			// internal: WPA passphrase, empty or 8..63
+	SET_MQTT_URI,			// broker, mqtt:// or mqtts://; empty (default): MQTT off
+	SET_MQTT_USER,
+	SET_MQTT_PASS,
+	SET_MQTT_PREFIX,		// Home Assistant discovery prefix; default "homeassistant"
 	SET_COUNT
 };
 
