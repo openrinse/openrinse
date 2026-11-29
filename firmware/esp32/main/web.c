@@ -69,7 +69,7 @@ static struct route routes[WEB_ROUTES_MAX];
 static unsigned route_count;
 
 // Placeholder until access control (M3): every request passes
-static bool authorised(httpd_req_t *req)
+bool web_authorised(httpd_req_t *req)
 {
 	return true;
 }
@@ -78,7 +78,7 @@ static esp_err_t dispatch(httpd_req_t *req)
 {
 	const struct route *r = req->user_ctx;
 
-	if (r->auth && !authorised(req)) {
+	if (r->auth && !web_authorised(req)) {
 		httpd_resp_set_status(req, "401 Unauthorized");
 		httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"openrinse\"");
 		return httpd_resp_sendstr(req, "authorisation required\n");
