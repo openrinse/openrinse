@@ -31,7 +31,9 @@ add_executable(core_test
 )
 
 target_include_directories(core_test PRIVATE ${SRC} ${SRC}/core ${LINK} ${ESP} ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(core_test PRIVATE CORE_TEST)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/version.cmake)
+target_compile_definitions(core_test PRIVATE CORE_TEST FW_VERSION_MAJOR=${OPENRINSE_VERSION_MAJOR}
+	FW_VERSION_MINOR=${OPENRINSE_VERSION_MINOR} FW_VERSION_PATCH=${OPENRINSE_VERSION_PATCH})
 target_compile_options(core_test PRIVATE -Wall -Wextra -Werror -g -O1)
 target_link_libraries(core_test PRIVATE m)
 
