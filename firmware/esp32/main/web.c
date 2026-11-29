@@ -1,5 +1,4 @@
 // HTTP server: OTA upload; devtools handlers
-#include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
@@ -12,6 +11,8 @@
 #include "evlog.h"
 #include "stm32_update.h"
 #include "web.h"
+
+static const char *TAG = "web";
 
 #define RECV_TIMEOUTS_MAX	3	// consecutive httpd receive timeouts (recv_wait_timeout each) before abort
 
@@ -59,17 +60,66 @@ static esp_err_t ota_post(httpd_req_t *req)
 	return ESP_OK;
 }
 
+struct route {
+	web_handler_t handler;
+	bool auth;
+};
+
+static struct route routes[WEB_ROUTES_MAX];
+static unsigned route_count;
+
+// Placeholder until access control (M3): every request passes
+static bool authorised(httpd_req_t *req)
+{
+	return true;
+}
+
+static esp_err_t dispatch(httpd_req_t *req)
+{
+	const struct route *r = req->user_ctx;
+
+	if (r->auth && !authorised(req)) {
+		httpd_resp_set_status(req, "401 Unauthorized");
+		httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"openrinse\"");
+		return httpd_resp_sendstr(req, "authorisation required\n");
+	}
+	return r->handler(req);
+}
+
+void web_register(const char *uri, httpd_method_t method, web_handler_t handler, bool auth)
+{
+	httpd_uri_t u = { .uri = uri, .method = method, .handler = dispatch };
+	struct route *r;
+
+	if (route_count == WEB_ROUTES_MAX) {
+		ESP_LOGE(TAG, "route table full: %s", uri);
+		return;
+	}
+	r = &routes[route_count++];
+	r->handler = handler;
+	r->auth = auth;
+	u.user_ctx = r;
+	if (httpd_register_uri_handler(srv, &u) != ESP_OK)
+		ESP_LOGE(TAG, "register %s failed", uri);
+}
+
+httpd_handle_t web_server(void)
+{
+	return srv;
+}
+
 void web_start(void)
 {
 	httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-	httpd_uri_t ota = { .uri = "/ota", .method = HTTP_POST, .handler = ota_post };
 
 	cfg.recv_wait_timeout = 10;
 	cfg.core_id = CORE_NET;
 	cfg.task_priority = PRIO_NET;
+	cfg.max_uri_handlers = WEB_ROUTES_MAX;
+	cfg.uri_match_fn = httpd_uri_match_wildcard;
 	ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
-	httpd_register_uri_handler(srv, &ota);
+	web_register("/ota", HTTP_POST, ota_post, true);
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
-	devtools_http_register(srv);
+	devtools_http_register();
 #endif
 }

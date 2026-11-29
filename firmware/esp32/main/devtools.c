@@ -25,6 +25,7 @@
 #include "stm32.h"
 #include "stm32_update.h"
 #include "ui/display.h"
+#include "web.h"
 #include "ui/input.h"
 
 #define PRIO_DBG		(PRIO_NET + 1)
@@ -518,17 +519,12 @@ static esp_err_t frame_get(httpd_req_t *req)
 	return httpd_resp_send_chunk(req, NULL, 0);
 }
 
-void devtools_http_register(httpd_handle_t srv)
+void devtools_http_register(void)
 {
-	static const httpd_uri_t uris[] = {
-		{ .uri = "/stm32", .method = HTTP_POST, .handler = stm32_post },
-		{ .uri = "/flash", .method = HTTP_POST, .handler = flash_post },
-		{ .uri = "/restart", .method = HTTP_POST, .handler = restart_post },
-		{ .uri = "/frame", .method = HTTP_GET, .handler = frame_get },
-	};
-
-	for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++)
-		httpd_register_uri_handler(srv, &uris[i]);
+	web_register("/stm32", HTTP_POST, stm32_post, true);
+	web_register("/flash", HTTP_POST, flash_post, true);
+	web_register("/restart", HTTP_POST, restart_post, true);
+	web_register("/frame", HTTP_GET, frame_get, true);
 }
 
 void devtools_start(void)
