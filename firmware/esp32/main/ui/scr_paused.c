@@ -1,4 +1,4 @@
-// Cycle paused: reason, resume or cancel
+// Cycle paused: reason, resume or cancel. Water pause (before the first phase): cancel only, continues when full
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
@@ -27,9 +27,17 @@ static bool active(const struct app_state *s)
 	return s->link.st.state == LINK_ST_PAUSED;
 }
 
+static bool water(const struct app_state *s)
+{
+	return s->link.st.pause_reason == LINK_PAUSE_WATER;
+}
+
 static void key(uint8_t key, const struct app_state *s)
 {
-	if (key != KEY_OK)
+	if (water(s)) {
+		if (key == KEY_OK)
+			ui_cmd_type(CMD_CANCEL);
+	} else if (key != KEY_OK)
 		sel ^= 1;
 	else
 		ui_cmd_type(sel ? CMD_CANCEL : CMD_RESUME);
@@ -43,6 +51,11 @@ static void render(const struct app_state *s)
 	lay_str(LINE_MAIN, reason(s->link.st.pause_reason));
 	fmt_time(t, sizeof(t), s->link.st.remaining_s);
 	lay_text(LINE_SUB, str(S_REMAINING), t);
+	if (water(s)) {
+		lay_str(LINE_DETAIL, S_FILL_TANK);
+		lay_str(LINE_HINT, S_HINT_CANCEL);
+		return;
+	}
 	lay_str(LINE_DETAIL, sel ? S_SEL_CANCEL : S_SEL_RESUME);
 	lay_str(LINE_HINT, S_HINT_SELECT_CONFIRM);
 }

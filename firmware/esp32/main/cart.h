@@ -67,6 +67,11 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_ab
 void cart_force_flags(uint8_t flags);
 #endif
 
+// NVS: a decrement left due by an ESP reset
+void cart_init(void);
+// Commands task, every few seconds: deferred counter decrement after the first dose
+void cart_tick(void);
+
 // Result of the last successful read, including the count after a start; any task
 bool cart_last(struct cart_info *ci);
 

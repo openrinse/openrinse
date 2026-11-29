@@ -190,6 +190,7 @@ static void cmd_task(void *arg)
 		struct cmd_done d;
 
 		if (xQueueReceive(q, &it, pdMS_TO_TICKS(CART_POLL_MS)) != pdTRUE) {
+			cart_tick();
 			cart_poll();
 			continue;
 		}
@@ -200,6 +201,7 @@ static void cmd_task(void *arg)
 		d.link_res = LINK_RES_OK;
 		execute(&it, &d);
 		publish(&d);
+		cart_tick();
 		if (d.type == CMD_REBOOT && d.res == CMD_OK) {
 			vTaskDelay(pdMS_TO_TICKS(REBOOT_DELAY_MS));
 			esp_restart();
@@ -209,6 +211,7 @@ static void cmd_task(void *arg)
 
 void cmd_init(void)
 {
+	cart_init();
 	q = xQueueCreate(QUEUE_LEN, sizeof(struct item));
 	xTaskCreatePinnedToCore(cmd_task, "cmd", 4096, NULL, PRIO_CMD, NULL, CORE_APP);
 }
