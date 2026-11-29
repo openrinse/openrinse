@@ -13,6 +13,7 @@
 #include "nvs_flash.h"
 
 #include "app.h"
+#include "auth.h"
 #include "board.h"
 #include "commands.h"
 #include "evlog.h"
@@ -168,6 +169,7 @@ void app_main(void)
 	evlog_init();
 	app_init();
 	settings_init();
+	auth_init();
 	log_boot();
 	rollback_init();
 

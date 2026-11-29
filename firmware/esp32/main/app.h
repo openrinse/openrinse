@@ -22,6 +22,7 @@ struct app_state {
 	bool wifi_up;
 	uint32_t ip;			// IPv4, network byte order; 0 without connection
 	bool time_valid;
+	bool password_set;		// web/API/control port password
 };
 
 void app_init(void);

@@ -43,6 +43,8 @@ enum evlog_esp {
 	EV_STM32_INCOMPATIBLE,	// a: STM32 protocol, b: expected protocol
 	EV_TIME_SYNC,		// first SNTP synchronisation since boot; a: Unix time [s]
 	EV_CONFIG_STORE_FAIL,	// setting not written to NVS; a: enum evlog_setting, b: esp_err_t
+	EV_AUTH_FAIL,		// wrong password; a: enum cmd_src, b: peer IPv4 (network byte order), 0 unknown
+	EV_AUTH_CHANGE,		// a: 1 password set, 0 cleared
 };
 
 enum evlog_setting {

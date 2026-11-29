@@ -3,6 +3,7 @@
 #include "freertos/task.h"
 
 #include "app.h"
+#include "auth.h"
 #include "wifi.h"
 #include "settings.h"
 #include "wallclock.h"
@@ -40,6 +41,7 @@ void app_get(struct app_state *s)
 	s->ip = wifi_ip_addr();
 	s->wifi_up = s->ip != 0;
 	s->time_valid = wallclock_valid();
+	s->password_set = auth_is_set();
 }
 
 bool app_wait(uint32_t *last_seq, int timeout_ms)
