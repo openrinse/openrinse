@@ -32,6 +32,7 @@
 #include "stm32.h"
 #include "stm32_update.h"
 #include "ui.h"
+#include "ui/lights.h"
 #include "ui/sound.h"
 #include "wallclock.h"
 
@@ -44,22 +45,13 @@ static const char *TAG = "ui";
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define TOUCH_DEBOUNCE_SAMPLES	5	// 50 ms; isolated low samples were seen without a touch
 #define TOUCH_COOLDOWN_MS	2000	// opening the door touches the handle electrode repeatedly
-#define INPUT_PERIOD_MS		10
+#define INPUT_PERIOD_MS		LIGHTS_STEP_MS
 #define TICK_MS			100
 #define PANEL_REINIT_US		150000
 #define MSG_US			3000000
 #define DOOR_RELEASE_MS		600	// stock
 #define END_TIMEOUT_US		30000000
 
-#define LED_MODE		LEDC_LOW_SPEED_MODE
-#define LED_TIMER		LEDC_TIMER_1
-#define LED_CH_KEYS		LEDC_CHANNEL_1
-#define LED_CH_BL		LEDC_CHANNEL_2
-#define LED_PWM_HZ		20000
-#define LED_FULL		1024	// 10 bit, constant high
-#define FADE_OUT_MS		3000
-#define FADE_IN_MS		500
-#define BL_PWM			1	// 0: backlight on/off only, off at the end of the fade-out
 // Visible area behind the front bezel (test pattern photo, rev 2.4): about 5 px hidden left, right and top, 3 px
 // at the bottom. Padding keeps about 7..10 px visible margin.
 #define PAD_LEFT		15
@@ -112,7 +104,6 @@ static uint32_t touch_base;
 static volatile uint32_t touch_smooth;
 static volatile unsigned touch_events;
 static volatile uint32_t user_inputs;
-static volatile uint32_t fade_req;	// seq << 24 | duty << 12 | ms; applied by the input task
 
 static QueueHandle_t key_q;
 static esp_lcd_panel_io_handle_t lcd_io;
@@ -150,9 +141,6 @@ static int64_t msg_until;
 static char msg[48];
 static uint32_t inputs_seen;
 static int64_t fade_end_us;
-static struct link_led led_normal = { .mode = LINK_LED_AUTO, .brightness = 255 };
-static struct link_led led_req;
-static bool led_pending;
 static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
 
@@ -246,74 +234,6 @@ static void panel_reinit(void)
 		lv_obj_invalidate(lv_screen_active());
 	}
 	lvgl_port_unlock();
-}
-
-// ---- key LEDs and backlight ----
-
-static void leds_init(void)
-{
-	ledc_timer_config_t t = {
-		.speed_mode = LED_MODE,
-		.duty_resolution = LEDC_TIMER_10_BIT,
-		.timer_num = LED_TIMER,
-		.freq_hz = LED_PWM_HZ,
-		.clk_cfg = LEDC_AUTO_CLK,
-	};
-	ledc_channel_config_t c = {
-		.gpio_num = PIN_KEY_LED,
-		.speed_mode = LED_MODE,
-		.channel = LED_CH_KEYS,
-		.timer_sel = LED_TIMER,
-		.duty = 0,
-	};
-
-	ESP_ERROR_CHECK(ledc_timer_config(&t));
-	ESP_ERROR_CHECK(ledc_channel_config(&c));
-	if (BL_PWM) {
-		c.gpio_num = PIN_LCD_BL;
-		c.channel = LED_CH_BL;
-		ESP_ERROR_CHECK(ledc_channel_config(&c));
-	}
-}
-
-// Software fade: the ESP32 LEDC hardware fade cannot be stopped (no SOC_LEDC_SUPPORT_FADE_STOP)
-static void leds_fade(uint32_t duty, int ms)
-{
-	static uint8_t seq;
-
-	fade_req = (uint32_t)++seq << 24 | duty << 12 | ms;
-}
-
-static void leds_step(void)
-{
-	static uint32_t req_seen;
-	static int duty, steps_left;
-	uint32_t req = fade_req;
-	int target = req >> 12 & 0xfff;
-
-	if (req != req_seen) {
-		req_seen = req;
-		steps_left = (req & 0xfff) / INPUT_PERIOD_MS;
-	}
-	if (duty == target)
-		return;
-	if (steps_left > 1)
-		duty += (target - duty) / steps_left--;
-	else
-		duty = target;
-	ledc_set_duty(LED_MODE, LED_CH_KEYS, duty);
-	ledc_update_duty(LED_MODE, LED_CH_KEYS);
-	if (BL_PWM) {
-		ledc_set_duty(LED_MODE, LED_CH_BL, duty);
-		ledc_update_duty(LED_MODE, LED_CH_BL);
-	}
-}
-
-static void lights_on(void)
-{
-	leds_fade(LED_FULL, FADE_IN_MS);
-	if (!BL_PWM)
-		gpio_set_level(PIN_LCD_BL, 1);
 }
 
 // ---- inputs ----
@@ -434,7 +354,7 @@ static void input_task(void *arg)
 		} else if (!touch_run) {
 			was_touched = false;
 		}
-		leds_step();
+		lights_step();
 		vTaskDelay(pdMS_TO_TICKS(INPUT_PERIOD_MS));
 	}
 }
@@ -1214,23 +1134,6 @@ static void render(enum screen scr, const struct linkm_snapshot *s, const struct
 	show_bar(percent);
 }
 
-// ---- interior LED ----
-
-// Single place for LED commands; retried while the queue is busy or the link is down
-static void interior_led(const struct link_led *l)
-{
-	led_req = *l;
-	led_pending = true;
-}
-
-static void interior_led_send(const struct linkm_snapshot *s)
-{
-	uint8_t p[LINK_PAYLOAD_MAX];
-
-	if (led_pending && s->up && linkm_command_async(LINK_LED, p, link_enc_led_ext(&led_req, p)) == LINK_RES_OK)
-		led_pending = false;
-}
-
 // ---- standby ----
 
 static bool standby_allowed(enum screen scr)
@@ -1241,20 +1144,14 @@ static bool standby_allowed(enum screen scr)
 
 static void standby_enter(void)
 {
-	struct link_led off = led_normal;
-
-	off.brightness = 0;
-	off.fade_ms = FADE_OUT_MS;
 	standby = SB_FADING;
-	fade_end_us = esp_timer_get_time() + FADE_OUT_MS * 1000LL;
-	leds_fade(0, FADE_OUT_MS);
-	interior_led(&off);
+	fade_end_us = esp_timer_get_time() + LIGHTS_FADE_OUT_MS * 1000LL;
+	lights_fade_out();
 }
 
 static void standby_dark(void)
 {
-	if (!BL_PWM)
-		gpio_set_level(PIN_LCD_BL, 0);
+	lights_dark();
 	lv_display_enable_invalidation(lcd_disp, false);
 	esp_lcd_panel_disp_on_off(lcd_panel, false);
 	esp_lcd_panel_disp_sleep(lcd_panel, true);
@@ -1273,12 +1170,8 @@ static void standby_exit(void)
 		redraw_now();
 		esp_lcd_panel_disp_on_off(lcd_panel, true);
 	}
-	struct link_led on = led_normal;
-
-	on.fade_ms = FADE_IN_MS;
 	standby = SB_AWAKE;
-	interior_led(&on);
-	lights_on();
+	lights_fade_in();
 }
 
 static void standby_update(enum screen scr, const struct linkm_snapshot *s, bool input)
@@ -1410,7 +1303,7 @@ static void tick(lv_timer_t *t)
 	render(scr, &s, &u, &c);
 	pattern_update();
 	standby_update(scr, &s, input || pattern_req);
-	interior_led_send(&s);
+	lights_interior_send(&s);
 	shown_scr = scr;
 	alive = true;
 }
@@ -1503,12 +1396,9 @@ void ui_start(void)
 {
 	lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
 
-	gpio_set_level(PIN_LCD_BL, 0);
-	gpio_set_direction(PIN_LCD_BL, GPIO_MODE_INPUT_OUTPUT);
-
+	lights_init();
 	key_q = xQueueCreate(8, sizeof(uint8_t));
 	sound_init();
-	leds_init();
 
 	buttons_init();
 	touch_init();
