@@ -13,6 +13,7 @@
 #define COL_BG			0xebe7e0
 #define COL_TEXT		0x1c1b1f
 #define COL_MUTED		0x5d5a55
+#define COL_DIM			0x989593	// COL_TEXT at 40 % on COL_BG: inactive status symbols
 #define COL_TRACK		0xd2cdc4
 #define COL_ACCENT		0x00639b
 #define COL_WARN		0x8a5100

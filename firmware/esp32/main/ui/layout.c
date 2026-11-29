@@ -76,7 +76,7 @@ static void drop_draw(lv_event_t *e)
 {
 	lv_obj_t *o = lv_event_get_target(e);
 	lv_layer_t *layer = lv_event_get_layer(e);
-	lv_color_t col = lv_color_hex(COL_TEXT);
+	lv_color_t col = lv_color_hex((uintptr_t)lv_obj_get_user_data(o));
 	lv_area_t a;
 	lv_draw_rect_dsc_t rd;
 	lv_draw_triangle_dsc_t td;
@@ -104,15 +104,21 @@ static void drop_draw(lv_event_t *e)
 static void status_bar(const struct app_state *s)
 {
 	bool cassette = s->link.status_valid && s->cart_valid && s->cart.present;
+	bool full = s->link.st.inputs & LINK_IN_TANK_FULL;
+	uintptr_t drop_col = full ? COL_TEXT : COL_DIM;
 	char clock[8] = "", count[4];
 	struct tm tm;
 
 	if (wallclock_local(time(NULL), &tm))
 		snprintf(clock, sizeof(clock), "%02d:%02d", tm.tm_hour, tm.tm_min);
 	set_text(lbl_clock, clock);
-	lv_obj_set_style_text_opa(lbl_wifi, s->wifi_up ? LV_OPA_COVER : LV_OPA_40, 0);
+	lv_obj_set_style_text_color(lbl_wifi, lv_color_hex(s->wifi_up ? COL_TEXT : COL_DIM), 0);
 	visible(tank, s->link.status_valid && settings_get(SET_FILL) == LINK_FILL_NV);
-	visible(tank_fill, s->link.st.inputs & LINK_IN_TANK_FULL);
+	visible(tank_fill, full);
+	if (drop_col != (uintptr_t)lv_obj_get_user_data(drop)) {
+		lv_obj_set_user_data(drop, (void *)drop_col);
+		lv_obj_invalidate(drop);
+	}
 	visible(cass, cassette);
 	visible(cass_notch, cassette);
 	if (cassette) {
@@ -226,6 +232,7 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_remove_style_all(drop);
 	lv_obj_set_size(drop, DROP_W, DROP_H);
 	lv_obj_align(drop, LV_ALIGN_CENTER, 0, 0);
+	lv_obj_set_user_data(drop, (void *)(uintptr_t)COL_DIM);
 	lv_obj_add_event_cb(drop, drop_draw, LV_EVENT_DRAW_MAIN, NULL);
 
 	cass = lv_obj_create(scr);
