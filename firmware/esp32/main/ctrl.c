@@ -14,6 +14,7 @@
 #include "lwip/sockets.h"
 
 #include "app.h"
+#include "auth.h"
 #include "board.h"
 #include "build_id.h"
 #include "cart.h"
@@ -38,8 +39,16 @@ static const char *TAG = "ctrl";
 #define LOG_MAX			2000
 #define CTRL_LINE_MAX		96
 #define CTRL_ARGS_MAX		6
+#define AUTH_FAILS_MAX		3
+#define CTRL_STACK		5120	// PBKDF2 contexts in auth_check()
 
 static int client = -1;
+
+struct session {
+	uint32_t auth_seq;	// auth_seq() when authed was set
+	bool authed;
+	uint8_t fails;
+};
 
 static void out(const char *fmt, ...)
 {
@@ -501,6 +510,7 @@ static void cmd_reboot(void)
 
 static void print_help(void)
 {
+	out("auth <password> (first line once a password is set) | passwd <password> | ");
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart refill | ");
 	out("stm32 info | stm32 update | ");
 	config_usage("", "");
@@ -576,6 +586,82 @@ static void cmd(char *line)
 }
 
 
+static uint32_t peer_ip(int c)
+{
+	struct sockaddr_in a;
+	socklen_t len = sizeof(a);
+
+	return getpeername(c, (struct sockaddr *)&a, &len) || a.sin_family != AF_INET ? 0 : a.sin_addr.s_addr;
+}
+
+static void session_open(struct session *ss)
+{
+	ss->auth_seq = auth_seq();
+	ss->authed = !auth_is_set();
+	ss->fails = 0;
+}
+
+// A password set or deleted during the session applies at once
+static bool session_authed(struct session *ss)
+{
+	if (ss->auth_seq != auth_seq())
+		session_open(ss);
+	return ss->authed;
+}
+
+static const char *arg_rest(const char *line, const char *word)
+{
+	size_t n = strlen(word);
+
+	return !strncmp(line, word, n) && line[n] == ' ' ? line + n + 1 : NULL;
+}
+
+static void cmd_auth(struct session *ss, const char *pass)
+{
+	uint32_t seq = auth_seq();
+
+	if (!auth_is_set()) {
+		out("OK auth, no password set\n");
+	} else if (auth_check(pass)) {
+		ss->auth_seq = seq;
+		ss->authed = true;
+		ss->fails = 0;
+		out("OK auth\n");
+	} else {
+		ss->fails++;
+		auth_failed(CMD_SRC_CONTROL, peer_ip(client));
+		out("ERR auth failed\n");
+	}
+}
+
+static void cmd_passwd(const char *pass)
+{
+	if (strlen(pass) < AUTH_PASS_MIN || strlen(pass) > AUTH_PASS_MAX)
+		out("ERR password length %d..%d\n", AUTH_PASS_MIN, AUTH_PASS_MAX);
+	else if (!auth_set(pass))
+		out("ERR password not stored\n");
+	else
+		out("OK passwd\n");
+}
+
+// auth and passwd take the rest of the line: passwords may contain spaces
+static void session_line(struct session *ss, char *line)
+{
+	const char *pass = arg_rest(line, "auth");
+	bool authed = session_authed(ss);
+
+	if (pass) {
+		cmd_auth(ss, pass);
+	} else if (!authed) {
+		out("ERR auth required\n");
+	} else if ((pass = arg_rest(line, "passwd"))) {
+		cmd_passwd(pass);
+		ss->auth_seq = auth_seq();
+	} else {
+		cmd(line);
+	}
+}
+
 // A half-open connection (client asleep or out of range) is closed after about 45 s
 static void keepalive(int s)
 {
@@ -605,6 +691,7 @@ static void ctrl_task(void *arg)
 	}
 	for (;;) {
 		int c = accept(ls, NULL, NULL);
+		struct session ss;
 		bool overlong = false;
 		int len = 0;
 
@@ -613,8 +700,9 @@ static void ctrl_task(void *arg)
 		setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 		keepalive(c);
 		client = c;
+		session_open(&ss);
 		out("openrinse ready\n");
-		for (;;) {
+		while (ss.fails < AUTH_FAILS_MAX) {
 			char ch;
 
 			if (recv(c, &ch, 1, 0) <= 0)
@@ -624,7 +712,7 @@ static void ctrl_task(void *arg)
 				if (overlong)
 					out("ERR line longer than %d characters\n", CTRL_LINE_MAX - 1);
 				else if (len)
-					cmd(line);
+					session_line(&ss, line);
 				len = 0;
 				overlong = false;
 			} else if (len < (int)sizeof(line) - 1) {
@@ -640,5 +728,5 @@ static void ctrl_task(void *arg)
 
 void ctrl_start(void)
 {
-	xTaskCreatePinnedToCore(ctrl_task, "ctrl", 4096, NULL, PRIO_NET, NULL, CORE_NET);
+	xTaskCreatePinnedToCore(ctrl_task, "ctrl", CTRL_STACK, NULL, PRIO_NET, NULL, CORE_NET);
 }
