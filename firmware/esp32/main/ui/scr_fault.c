@@ -4,6 +4,7 @@
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
+#include "sound.h"
 
 struct fault_text {
 	uint8_t code;
@@ -39,7 +40,14 @@ static const struct fault_text *lookup(uint8_t code)
 
 static void track(const struct app_state *s)
 {
-	if (s->link.status_valid && !s->link.st.fault)
+	static uint8_t seen;
+
+	if (!s->link.status_valid)
+		return;
+	if (s->link.st.fault && s->link.st.fault != seen)
+		sound_alert();
+	seen = s->link.st.fault;
+	if (!s->link.st.fault)
 		acked = 0;
 }
 

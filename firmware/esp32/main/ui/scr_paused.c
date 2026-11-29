@@ -2,6 +2,7 @@
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
+#include "sound.h"
 
 static uint8_t sel;		// 0: resume, 1: cancel
 
@@ -18,7 +19,16 @@ static enum str_id reason(uint8_t r)
 
 static void track(const struct app_state *s)
 {
-	if (s->link.status_valid && s->link.st.state != LINK_ST_PAUSED)
+	static bool water_seen;
+	bool w;
+
+	if (!s->link.status_valid)
+		return;
+	w = s->link.st.state == LINK_ST_PAUSED && s->link.st.pause_reason == LINK_PAUSE_WATER;
+	if (w && !water_seen)
+		sound_alert();
+	water_seen = w;
+	if (s->link.st.state != LINK_ST_PAUSED)
 		sel = 0;
 }
 
