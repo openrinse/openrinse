@@ -6,6 +6,7 @@
 #include "freertos/task.h"
 
 #include "app.h"
+#include "auth.h"
 #include "board.h"
 #include "commands.h"
 #include "evlog.h"
@@ -50,6 +51,8 @@ static int check(const struct cmd_req *rq, enum cmd_src src)
 		evlog_esp(EV_REMOTE_REFUSED, rq->start.sel.id, 0);
 		return CMD_ERR_REMOTE_START;
 	}
+	if (rq->type == CMD_AUTH_RESET)
+		return src == CMD_SRC_DEVICE ? CMD_OK : CMD_ERR_SOURCE;
 	if (rq->type == CMD_CART_READ)
 		return CMD_OK;
 	if (stm32_update_busy())
@@ -156,6 +159,9 @@ static void execute(const struct item *it, struct cmd_done *d)
 		break;
 	case CMD_REBOOT:
 		d->res = stm32_update_busy() ? CMD_ERR_STATE : CMD_OK;
+		break;
+	case CMD_AUTH_RESET:
+		auth_clear();
 		break;
 	}
 }
@@ -295,6 +301,7 @@ const char *cmd_res_str(int res)
 		[CMD_ERR_CART]		= "cassette",
 		[CMD_ERR_UPDATE]	= "STM32 update refused",
 		[CMD_ERR_TIMEOUT]	= "timeout",
+		[CMD_ERR_SOURCE]	= "not allowed from this source",
 	};
 
 	return res >= 0 && res < (int)(sizeof(names) / sizeof(names[0])) ? names[res] : "?";
@@ -314,6 +321,7 @@ const char *cmd_type_str(int type)
 		[CMD_LED]		= "led",
 		[CMD_STM32_UPDATE]	= "stm32_update",
 		[CMD_REBOOT]		= "reboot",
+		[CMD_AUTH_RESET]	= "auth_reset",
 	};
 
 	return type >= 0 && type < (int)(sizeof(names) / sizeof(names[0])) ? names[type] : "?";

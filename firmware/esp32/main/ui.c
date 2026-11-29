@@ -228,6 +228,12 @@ static void cmd_result(void)
 		else if (done.type == CMD_CART_REFILL)
 			lay_msg("%s", str(S_CART_RESET));
 		break;
+	case CMD_AUTH_RESET:
+		if (done.res == CMD_OK)
+			lay_msg("%s", str(S_PASSWORD_RESET_DONE));
+		else
+			refused(&done);
+		break;
 	case CMD_STM32_UPDATE:
 		if (done.res == CMD_ERR_UPDATE)
 			lay_msg(str(S_UPDATE_REFUSED), stm32_update_err_str(done.upd_err));

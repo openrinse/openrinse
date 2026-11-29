@@ -10,7 +10,7 @@
 #include "screen.h"
 #include "settings.h"
 
-enum { ITEM_NETWORK = SET_COUNT, ITEM_BACK, ITEMS_MAX };
+enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEM_BACK, ITEMS_MAX };
 
 // Device texts per value instead of settings_format(), and per value details; S_NONE: none
 struct device_text {
@@ -30,6 +30,7 @@ static const struct device_text texts[SET_COUNT] = {
 
 static uint8_t items[ITEMS_MAX];
 static uint8_t count, sel, cycle_sel;
+static bool reset_confirm;
 
 static bool editable(const struct setting_def *d)
 {
@@ -43,8 +44,10 @@ static void enter(void)
 		if (settings_def(id)->access & SETTING_DEVICE)
 			items[count++] = id;
 	items[count++] = ITEM_NETWORK;
+	items[count++] = ITEM_PASSWORD;
 	items[count++] = ITEM_BACK;
 	sel = 0;
+	reset_confirm = false;
 }
 
 static void change(enum setting_id id)
@@ -56,11 +59,26 @@ static void change(enum setting_id id)
 		lay_msg("%s", str(S_SETTING_NOT_STORED));
 }
 
+static void password_key(uint8_t key, const struct app_state *s)
+{
+	if (reset_confirm) {
+		reset_confirm = false;
+		if (key == KEY_OK)
+			ui_cmd_type(CMD_AUTH_RESET);
+	} else if (s->password_set) {
+		reset_confirm = true;
+	} else {
+		lay_msg("%s", str(S_NO_PASSWORD));
+	}
+}
+
 static void key(uint8_t key, const struct app_state *s)
 {
 	uint8_t item = items[sel];
 
-	if (key != KEY_OK)
+	if (item == ITEM_PASSWORD && (key == KEY_OK || reset_confirm))
+		password_key(key, s);
+	else if (key != KEY_OK)
 		sel = step_sel(sel, key, count);
 	else if (item == ITEM_BACK)
 		nav_pop();
@@ -97,7 +115,20 @@ static void render_network(const struct app_state *s)
 		snprintf(ip, sizeof(ip), IPSTR, IP2STR(&a));
 	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(S_NETWORK), str(s->wifi_up ? S_CONNECTED : S_NOT_CONNECTED));
 	lay_text(LINE_DETAIL, str(S_NETWORK_DETAIL), CONFIG_OPENRINSE_HOSTNAME, ip);
+	lay_str(LINE_EXTRA, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
 	lay_str(LINE_HINT, S_HINT_SELECT);
+}
+
+static void render_password(const struct app_state *s)
+{
+	lay_str(LINE_SUB, S_PASSWORD_RESET_ITEM);
+	if (reset_confirm) {
+		lay_str(LINE_DETAIL, S_PASSWORD_RESET_CONFIRM);
+		lay_str(LINE_HINT, S_HINT_CANCEL_CONFIRM);
+	} else {
+		lay_str(LINE_DETAIL, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
+		lay_str(LINE_HINT, S_HINT_SELECT_CONFIRM);
+	}
 }
 
 static void render(const struct app_state *s)
@@ -110,6 +141,8 @@ static void render(const struct app_state *s)
 		lay_str(LINE_HINT, S_HINT_SELECT_BACK);
 	} else if (item == ITEM_NETWORK) {
 		render_network(s);
+	} else if (item == ITEM_PASSWORD) {
+		render_password(s);
 	} else if (item == SET_HIDDEN_CYCLES) {
 		lay_str(LINE_SUB, settings_def(item)->label);
 		lay_text(LINE_DETAIL, str(S_CYCLES_SHOWN), visible_count(), (unsigned)CYC_COUNT);

@@ -74,6 +74,11 @@ static const char *const table[S_COUNT] = {
 	[S_CONNECTED]				= "connected",
 	[S_NOT_CONNECTED]			= "not connected",
 	[S_NETWORK_DETAIL]			= "%s   IP %s",
+	[S_PASSWORD_SET]			= "Password set",
+	[S_NO_PASSWORD]				= "No password",
+	[S_PASSWORD_RESET_ITEM]			= "Reset password",
+	[S_PASSWORD_RESET_CONFIRM]		= "Delete password? OK to confirm",
+	[S_PASSWORD_RESET_DONE]			= "Password deleted",
 
 	[S_CART_READING]			= "Reading",
 	[S_CART_NOT_READ]			= "Not read",
