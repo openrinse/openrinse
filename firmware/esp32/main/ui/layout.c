@@ -23,8 +23,8 @@
 #define TANK_W			14
 #define TANK_H			20
 #define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
-#define DROP_W			8
-#define DROP_H			12
+#define DROP_W			6
+#define DROP_H			8
 #define CASS_W			32
 #define CASS_H			22
 #define CASS_X			(TANK_X + TANK_W + 8)
@@ -62,7 +62,7 @@ static void drop_draw(lv_event_t *e)
 {
 	lv_obj_t *o = lv_event_get_target(e);
 	lv_layer_t *layer = lv_event_get_layer(e);
-	lv_color_t col = lv_color_hex((uintptr_t)lv_obj_get_user_data(o));
+	lv_color_t col = lv_color_hex(COL_TEXT);
 	lv_area_t a;
 	lv_draw_rect_dsc_t rd;
 	lv_draw_triangle_dsc_t td;
@@ -97,15 +97,8 @@ static void status_bar(const struct app_state *s)
 		snprintf(clock, sizeof(clock), "%02d:%02d", tm.tm_hour, tm.tm_min);
 	set_text(lbl_clock, clock);
 	lv_obj_set_style_text_opa(lbl_wifi, s->wifi_up ? LV_OPA_COVER : LV_OPA_40, 0);
-	bool full = s->link.st.inputs & LINK_IN_TANK_FULL;
-	uint32_t drop_col = full ? 0xffffff : COL_TEXT;
-
 	visible(tank, s->link.status_valid && settings_get(SET_FILL) == LINK_FILL_NV);
-	visible(tank_fill, full);
-	if (drop_col != (uintptr_t)lv_obj_get_user_data(drop)) {
-		lv_obj_set_user_data(drop, (void *)(uintptr_t)drop_col);
-		lv_obj_invalidate(drop);
-	}
+	visible(tank_fill, s->link.st.inputs & LINK_IN_TANK_FULL);
 	visible(cass, cassette);
 	visible(cass_notch, cassette);
 	if (cassette) {
@@ -218,7 +211,6 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_remove_style_all(drop);
 	lv_obj_set_size(drop, DROP_W, DROP_H);
 	lv_obj_align(drop, LV_ALIGN_CENTER, 0, 0);
-	lv_obj_set_user_data(drop, (void *)(uintptr_t)COL_TEXT);
 	lv_obj_add_event_cb(drop, drop_draw, LV_EVENT_DRAW_MAIN, NULL);
 
 	cass = lv_obj_create(scr);
