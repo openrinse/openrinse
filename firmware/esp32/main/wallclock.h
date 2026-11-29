@@ -4,10 +4,13 @@
 #include <stdbool.h>
 #include <time.h>
 
-#define WALLCLOCK_TZ_MAX	63
-
-// After esp_netif_init()
-void wallclock_start(void);
+// After esp_netif_init(), before the station connects. NTP server from setting CONFIG_NTP, or from DHCP
+// (option 42) if the setting is empty; no fallback server. Settings take effect at the next boot.
+void wallclock_init(void);
+// Station got an IP address
+void wallclock_net_up(void);
+// Host name or address characters, empty allowed
+bool wallclock_server_valid(const char *s);
 bool wallclock_valid(void);
 // Local time of t; false while the time is not valid
 bool wallclock_local(time_t t, struct tm *tm);

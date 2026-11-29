@@ -298,7 +298,7 @@ static void cmd_stm32(const char *arg)
 }
 
 #define CONFIG_USAGE	"remote_start|dose_without_cassette on|off | fill nv|yv | standby_s 0..86400 | " \
-			"hidden_cycles <mask> | cycle <name> on|off | tz <POSIX TZ>"
+			"hidden_cycles <mask> | cycle <name> on|off | tz <POSIX TZ> | ntp dhcp|<server>"
 
 static void print_config(void)
 {
@@ -308,7 +308,8 @@ static void print_config(void)
 		else
 			out("%s=%u\n", config_name(k), config_get(k));
 	}
-	out("tz=%s\n", config_tz());
+	for (int k = 0; k < CONFIG_STR_COUNT; k++)
+		out("%s=%s\n", config_str_name(k), config_str(k));
 	out("visible_cycles=");
 	for (int i = 0, n = 0; i < CYC_COUNT; i++)
 		if (config_cycle_visible(i))
@@ -355,12 +356,24 @@ static void cmd_config(int argc, char **argv)
 	if (!strcmp(key, "tz")) {
 		if (!val || !wallclock_tz_valid(val))
 			goto usage;
-		if (config_set_tz(val) != ESP_OK) {
+		if (config_set_str(CONFIG_TZ, val) != ESP_OK) {
 			out("ERR not stored\n");
 			return;
 		}
 		wallclock_tz_apply(val);
 		out("OK tz=%s\n", val);
+		return;
+	}
+	if (!strcmp(key, "ntp")) {
+		const char *server = val && strcmp(val, "dhcp") ? val : "";
+
+		if (!val || !wallclock_server_valid(server))
+			goto usage;
+		if (config_set_str(CONFIG_NTP, server) != ESP_OK) {
+			out("ERR not stored\n");
+			return;
+		}
+		out("OK ntp=%s, applied after reboot\n", server[0] ? server : "dhcp");
 		return;
 	}
 	for (k = 0; k < CONFIG_COUNT && strcmp(key, config_name(k)); k++)
@@ -616,6 +629,7 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 		ip_addr = e->ip_info.ip.addr;
 		ESP_LOGI(TAG, "ip " IPSTR, IP2STR(&e->ip_info.ip));
+		wallclock_net_up();
 	}
 }
 
@@ -637,8 +651,8 @@ static void wifi_start(void)
 	ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
 	ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
 	ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+	wallclock_init();
 	ESP_ERROR_CHECK(esp_wifi_start());
-	wallclock_start();
 }
 
 void net_start(void)

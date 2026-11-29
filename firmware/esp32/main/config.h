@@ -32,10 +32,18 @@ const char *config_name(enum config_key key);
 // Control port name of a two-value setting's value ("off"/"on", "nv"/"yv"); NULL for numeric settings
 const char *config_value_name(enum config_key key, unsigned value);
 
-// POSIX time zone, default "UTC0"
-const char *config_tz(void);
-// Stores tz; the caller validates it (wallclock_tz_valid). Not synchronised: control port task only
-esp_err_t config_set_tz(const char *tz);
+enum config_str {
+	CONFIG_TZ,			// POSIX time zone; default "UTC0"
+	CONFIG_NTP,			// NTP server; empty (default): server from DHCP, no fallback
+	CONFIG_STR_COUNT,
+};
+
+#define CONFIG_STR_MAX		63
+
+const char *config_str(enum config_str key);
+const char *config_str_name(enum config_str key);
+// The caller validates the value. Not synchronised: control port task only
+esp_err_t config_set_str(enum config_str key, const char *v);
 
 bool config_cycle_visible(uint8_t id);
 // Most recently started cycle; the first visible cycle if it is hidden

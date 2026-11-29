@@ -31,13 +31,21 @@ static const struct setting settings[CONFIG_COUNT] = {
 };
 
 #define RECENT_KEY		"recent_cycle"
-#define TZ_KEY			"tz"
-#define TZ_DEFAULT		"UTC0"
-#define TZ_SIZE			64
+#define STR_SIZE		64
+
+struct str_setting {
+	const char *name;	// control port and NVS key
+	const char *def;
+	char value[STR_SIZE];
+};
+
+static struct str_setting str_settings[CONFIG_STR_COUNT] = {
+	[CONFIG_TZ]	= { "tz", "UTC0" },
+	[CONFIG_NTP]	= { "ntp", "" },
+};
 
 static volatile unsigned value[CONFIG_COUNT];
 static volatile uint32_t recent;
-static char tz[TZ_SIZE] = TZ_DEFAULT;
 
 static uint32_t recent_pack(const struct cycle_sel *s)
 {
@@ -78,12 +86,15 @@ void config_init(void)
 	struct cycle_sel def = { CYC_DAILY, CUSTOM_DEFAULT_MIN, CUSTOM_DEFAULT_TEMP };
 	uint32_t r = recent_pack(&def);
 
-	if (open) {
-		size_t n = sizeof(tz);
+	for (int k = 0; k < CONFIG_STR_COUNT; k++) {
+		struct str_setting *s = &str_settings[k];
+		size_t n = sizeof(s->value);
 
+		if (!open || nvs_get_str(h, s->name, s->value, &n) != ESP_OK)
+			strcpy(s->value, s->def);
+	}
+	if (open) {
 		nvs_get_u32(h, RECENT_KEY, &r);
-		if (nvs_get_str(h, TZ_KEY, tz, &n) != ESP_OK)
-			strcpy(tz, TZ_DEFAULT);
 		nvs_close(h);
 	}
 	def = recent_unpack(r);
@@ -114,30 +125,37 @@ const char *config_value_name(enum config_key key, unsigned v)
 	return settings[key].names[0] ? settings[key].names[v & 1] : on_off[v & 1];
 }
 
-const char *config_tz(void)
+const char *config_str(enum config_str key)
 {
-	return tz;
+	return key < CONFIG_STR_COUNT ? str_settings[key].value : "";
 }
 
-esp_err_t config_set_tz(const char *v)
+const char *config_str_name(enum config_str key)
 {
+	return key < CONFIG_STR_COUNT ? str_settings[key].name : "?";
+}
+
+esp_err_t config_set_str(enum config_str key, const char *v)
+{
+	struct str_setting *s;
 	nvs_handle_t h;
 	esp_err_t err;
 
-	if (strlen(v) >= sizeof(tz))
+	if (key >= CONFIG_STR_COUNT || strlen(v) >= STR_SIZE)
 		return ESP_ERR_INVALID_ARG;
+	s = &str_settings[key];
 	err = nvs_open(NVS_NS, NVS_READWRITE, &h);
 	if (err == ESP_OK) {
-		err = nvs_set_str(h, TZ_KEY, v);
+		err = nvs_set_str(h, s->name, v);
 		if (err == ESP_OK)
 			err = nvs_commit(h);
 		nvs_close(h);
 	}
 	if (err != ESP_OK) {
-		ESP_LOGE(TAG, "tz not stored: %s", esp_err_to_name(err));
+		ESP_LOGE(TAG, "%s not stored: %s", s->name, esp_err_to_name(err));
 		return err;
 	}
-	strcpy(tz, v);
+	strcpy(s->value, v);
 	return ESP_OK;
 }
 
