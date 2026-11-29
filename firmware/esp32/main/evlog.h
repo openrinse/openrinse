@@ -45,6 +45,8 @@ enum evlog_esp {
 	EV_CONFIG_STORE_FAIL,	// setting not written to NVS; a: enum evlog_setting, b: esp_err_t
 	EV_AUTH_FAIL,		// wrong password; a: enum cmd_src, b: peer IPv4 (network byte order), 0 unknown
 	EV_AUTH_CHANGE,		// a: 1 password set, 0 cleared
+	EV_WIFI_PORTAL,		// setup access point; a: enum wifi_portal_reason (0: stopped), b: station failures
+	EV_WIFI_CREDENTIALS,	// new station credentials stored; a: SSID length, b: enum wifi_cred_src
 };
 
 enum evlog_setting {
@@ -56,6 +58,8 @@ enum evlog_setting {
 	EVLOG_SET_TZ,
 	EVLOG_SET_NTP,
 	EVLOG_SET_RECENT_CYCLE,
+	EVLOG_SET_WIFI_SSID,
+	EVLOG_SET_WIFI_PASS,
 };
 
 struct evlog_rec {

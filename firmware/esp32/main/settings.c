@@ -13,11 +13,12 @@
 #include "evlog.h"
 #include "settings.h"
 #include "wallclock.h"
+#include "wifi.h"
 
 static const char *TAG = "settings";
 
 #define NVS_NS			"openrinse"
-#define STR_SLOTS		2
+#define STR_SLOTS		4
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
 
@@ -69,6 +70,16 @@ static const struct setting_def defs[SET_COUNT] = {
 		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_RECENT_CYCLE,
 		.def = RECENT_DEFAULT, .max = 0xffffff,
 	},
+	[SET_WIFI_SSID] = {
+		.name = "wifi_ssid", .nvs_key = "wifi_ssid", .type = SETTING_STRING,
+		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_WIFI_SSID,
+		.min = 0, .max = WIFI_SSID_MAX, .def_str = "",
+	},
+	[SET_WIFI_PASS] = {
+		.name = "wifi_pass", .nvs_key = "wifi_pass", .type = SETTING_STRING,
+		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_WIFI_PASS,
+		.min = 0, .max = WIFI_PASS_MAX, .def_str = "",
+	},
 };
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
@@ -108,6 +119,8 @@ static bool str_valid(enum setting_id id, const char *s)
 		return wallclock_tz_valid(s);
 	case SET_NTP:
 		return wallclock_server_valid(s);
+	case SET_WIFI_PASS:
+		return wifi_pass_valid(s);
 	default:
 		return true;
 	}

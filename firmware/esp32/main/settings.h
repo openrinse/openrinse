@@ -22,6 +22,8 @@ enum setting_id {
 	SET_TZ,				// POSIX time zone; default "UTC0"
 	SET_NTP,			// NTP server; empty (default): server from DHCP, no fallback
 	SET_RECENT_CYCLE,		// internal: last started cycle, packed struct cycle_sel
+	SET_WIFI_SSID,			// internal: station SSID; empty: not provisioned
+	SET_WIFI_PASS,			// internal: WPA passphrase, empty or 8..63
 	SET_COUNT
 };
 
