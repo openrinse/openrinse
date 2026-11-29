@@ -1,0 +1,76 @@
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
+#include "freertos/task.h"
+
+#include "app.h"
+#include "net.h"
+#include "settings.h"
+#include "wallclock.h"
+
+#define CHANGED_BIT		(1u << 0)
+#define WAIT_SLICE_MS		50	// bounds a change missed between the seq check and the wait
+
+static EventGroupHandle_t events;
+static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t seq;
+
+static uint32_t get_seq(void)
+{
+	uint32_t v;
+
+	taskENTER_CRITICAL(&lock);
+	v = seq;
+	taskEXIT_CRITICAL(&lock);
+	return v;
+}
+
+void app_init(void)
+{
+	events = xEventGroupCreate();
+}
+
+void app_get(struct app_state *s)
+{
+	s->seq = get_seq();
+	linkm_get(&s->link);
+	stm32_update_progress(&s->upd);
+	cmd_last(&s->last_cmd);
+	s->cart_valid = cart_last(&s->cart);
+	s->settings_seq = settings_seq();
+	s->ip = net_ip_addr();
+	s->wifi_up = s->ip != 0;
+	s->time_valid = wallclock_valid();
+}
+
+bool app_wait(uint32_t *last_seq, int timeout_ms)
+{
+	TickType_t t0 = xTaskGetTickCount(), limit = pdMS_TO_TICKS(timeout_ms);
+
+	for (;;) {
+		uint32_t now = get_seq();
+		TickType_t used = xTaskGetTickCount() - t0, slice;
+
+		if (now != *last_seq) {
+			*last_seq = now;
+			return true;
+		}
+		if (used >= limit)
+			return false;
+		slice = limit - used;
+		if (slice > pdMS_TO_TICKS(WAIT_SLICE_MS))
+			slice = pdMS_TO_TICKS(WAIT_SLICE_MS);
+		xEventGroupWaitBits(events, CHANGED_BIT, pdFALSE, pdFALSE, slice);
+	}
+}
+
+// Setting and clearing the bit wakes all tasks waiting at that moment
+void app_changed(void)
+{
+	taskENTER_CRITICAL(&lock);
+	seq++;
+	taskEXIT_CRITICAL(&lock);
+	if (!events)
+		return;
+	xEventGroupSetBits(events, CHANGED_BIT);
+	xEventGroupClearBits(events, CHANGED_BIT);
+}

@@ -1,0 +1,455 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs.h"
+
+#include "app.h"
+#include "board.h"
+#include "evlog.h"
+#include "settings.h"
+#include "wallclock.h"
+
+static const char *TAG = "settings";
+
+#define NVS_NS			"openrinse"
+#define STR_SLOTS		2
+#define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
+#define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
+
+static const struct setting_def defs[SET_COUNT] = {
+	[SET_FILL] = {
+		.name = "fill", .nvs_key = "fill", .type = SETTING_ENUM,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_FILL,
+		.def = LINK_FILL_NV, .max = LINK_FILL_YV, .names = { "nv", "yv" },
+		.label = S_SET_FILL, .hint = S_SET_FILL_HINT,
+	},
+	[SET_REMOTE_START] = {
+		.name = "remote_start", .nvs_key = "remote_start", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_REMOTE_START,
+		.def = 0, .max = 1,
+		.label = S_SET_REMOTE_START, .hint = S_SET_REMOTE_START_HINT,
+	},
+	[SET_DOSE_WITHOUT_CASSETTE] = {
+		.name = "dose_without_cassette", .nvs_key = "dose_no_cart", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_DOSE_WITHOUT_CASSETTE,
+		.def = 1, .max = 1,
+		.label = S_SET_DOSE_WITHOUT_CASSETTE, .hint = S_SET_DOSE_WITHOUT_CASSETTE_HINT,
+	},
+	[SET_STANDBY_S] = {
+		.name = "standby_s", .nvs_key = "standby_s", .type = SETTING_UINT,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_STANDBY_S,
+		.def = 60, .max = 86400,
+		.label = S_SET_STANDBY, .hint = S_SET_STANDBY_HINT,
+	},
+	[SET_HIDDEN_CYCLES] = {
+		.name = "hidden_cycles", .nvs_key = "hidden_cycles", .type = SETTING_MASK,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_HIDDEN_CYCLES,
+		.def = 0, .max = HIDDEN_MAX,
+		.label = S_SET_HIDDEN_CYCLES, .hint = S_NONE,
+	},
+	[SET_TZ] = {
+		.name = "tz", .nvs_key = "tz", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_TZ,
+		.min = 1, .max = SETTING_STR_MAX, .def_str = "UTC0",
+		.label = S_SET_TZ, .hint = S_SET_TZ_HINT,
+	},
+	[SET_NTP] = {
+		.name = "ntp", .nvs_key = "ntp", .type = SETTING_STRING,
+		.access = SETTING_REMOTE | SETTING_BOOT, .log_id = EVLOG_SET_NTP,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_NTP, .hint = S_SET_NTP_HINT,
+	},
+	[SET_RECENT_CYCLE] = {
+		.name = "recent_cycle", .nvs_key = "recent_cycle", .type = SETTING_UINT,
+		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_RECENT_CYCLE,
+		.def = RECENT_DEFAULT, .max = 0xffffff,
+	},
+};
+
+static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t num[SET_COUNT];
+static char strs[STR_SLOTS][SETTING_STR_MAX + 1];
+static int8_t slot[SET_COUNT];
+static uint32_t dirty;
+static uint32_t seq;
+static uint32_t store_errors;
+static TaskHandle_t task;
+
+#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
+
+static bool valid_id(enum setting_id id)
+{
+	return (unsigned)id < SET_COUNT;
+}
+
+static bool is_str(enum setting_id id)
+{
+	return defs[id].type == SETTING_STRING;
+}
+
+static bool num_valid(const struct setting_def *d, uint32_t v)
+{
+	return v >= d->min && v <= d->max;
+}
+
+static bool str_valid(enum setting_id id, const char *s)
+{
+	size_t n = strlen(s);
+
+	if (n < defs[id].min || n > defs[id].max)
+		return false;
+	switch (id) {
+	case SET_TZ:
+		return wallclock_tz_valid(s);
+	case SET_NTP:
+		return wallclock_server_valid(s);
+	default:
+		return true;
+	}
+}
+
+static bool access_ok(const struct setting_def *d, enum setting_src src)
+{
+	switch (src) {
+	case SETTING_SRC_DEVICE:
+		return d->access & SETTING_DEVICE;
+	case SETTING_SRC_NETWORK:
+		return d->access & SETTING_REMOTE;
+	default:
+		return true;
+	}
+}
+
+static uint32_t recent_pack(const struct cycle_sel *s)
+{
+	return s->id | (uint32_t)s->minutes << 8 | (uint32_t)s->temp_c << 16;
+}
+
+static struct cycle_sel recent_unpack(uint32_t v)
+{
+	struct cycle_sel s = { v & 0xff, v >> 8 & 0xff, v >> 16 & 0xff };
+
+	if (s.id >= CYC_COUNT)
+		s.id = CYC_DAILY;
+	if (!custom_valid(s.minutes, s.temp_c)) {
+		s.minutes = CUSTOM_DEFAULT_MIN;
+		s.temp_c = CUSTOM_DEFAULT_TEMP;
+	}
+	return s;
+}
+
+static esp_err_t write(nvs_handle_t h, enum setting_id id)
+{
+	const struct setting_def *d = &defs[id];
+	char s[SETTING_STR_MAX + 1];
+
+	switch (d->type) {
+	case SETTING_STRING:
+		settings_get_str(id, s, sizeof(s));
+		return nvs_set_str(h, d->nvs_key, s);
+	case SETTING_BOOL:
+	case SETTING_ENUM:
+		return nvs_set_u8(h, d->nvs_key, settings_get(id));
+	default:
+		return nvs_set_u32(h, d->nvs_key, settings_get(id));
+	}
+}
+
+static void store_failed(enum setting_id id, esp_err_t err)
+{
+	LOCKED(store_errors++);
+	ESP_LOGE(TAG, "%s not stored: %s", defs[id].name, esp_err_to_name(err));
+	evlog_esp(EV_CONFIG_STORE_FAIL, defs[id].log_id, (uint32_t)err);
+	app_changed();
+}
+
+static void store(uint32_t ids)
+{
+	esp_err_t res[SET_COUNT] = { 0 };
+	nvs_handle_t h;
+	esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+
+	for (int id = 0; id < SET_COUNT && err == ESP_OK; id++)
+		if (ids >> id & 1)
+			res[id] = write(h, id);
+	if (err == ESP_OK) {
+		err = nvs_commit(h);
+		nvs_close(h);
+	}
+	for (int id = 0; id < SET_COUNT; id++)
+		if (ids >> id & 1 && (err != ESP_OK || res[id] != ESP_OK))
+			store_failed(id, err != ESP_OK ? err : res[id]);
+}
+
+// Repeated changes of a setting before its write are coalesced into one write
+static void settings_task(void *arg)
+{
+	for (;;) {
+		uint32_t ids;
+
+		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+		LOCKED(ids = dirty; dirty = 0);
+		if (ids)
+			store(ids);
+	}
+}
+
+static void changed(enum setting_id id, uint32_t log_value, enum setting_src src)
+{
+	const struct setting_def *d = &defs[id];
+
+	LOCKED(seq++; dirty |= 1u << id);
+	xTaskNotifyGive(task);
+	if (!(d->access & SETTING_INTERNAL))
+		evlog_esp(EV_CONFIG, (uint32_t)d->log_id << 24 | (log_value & 0xffffff), src);
+	app_changed();
+}
+
+static void load(nvs_handle_t h, bool open, enum setting_id id)
+{
+	const struct setting_def *d = &defs[id];
+	uint32_t v32;
+	uint8_t v8;
+
+	num[id] = d->def;
+	if (is_str(id)) {
+		char *s = strs[slot[id]];
+		size_t n = SETTING_STR_MAX + 1;
+
+		if (!open || nvs_get_str(h, d->nvs_key, s, &n) != ESP_OK || !str_valid(id, s))
+			strcpy(s, d->def_str);
+		return;
+	}
+	if (!open)
+		return;
+	if (d->type == SETTING_BOOL || d->type == SETTING_ENUM) {
+		if (nvs_get_u8(h, d->nvs_key, &v8) != ESP_OK)
+			return;
+		v32 = v8;
+	} else if (nvs_get_u32(h, d->nvs_key, &v32) != ESP_OK) {
+		return;
+	}
+	if (num_valid(d, v32))
+		num[id] = v32;
+}
+
+void settings_init(void)
+{
+	nvs_handle_t h;
+	bool open = nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK;
+	struct cycle_sel r;
+	int n = 0;
+
+	for (int id = 0; id < SET_COUNT; id++) {
+		slot[id] = is_str(id) ? n++ : -1;
+		assert(n <= STR_SLOTS);
+		load(h, open, id);
+	}
+	if (open)
+		nvs_close(h);
+	r = recent_unpack(num[SET_RECENT_CYCLE]);
+	num[SET_RECENT_CYCLE] = recent_pack(&r);
+	xTaskCreatePinnedToCore(settings_task, "settings", 3072, NULL, PRIO_SETTINGS, &task, CORE_NET);
+}
+
+const struct setting_def *settings_def(enum setting_id id)
+{
+	return valid_id(id) ? &defs[id] : NULL;
+}
+
+int settings_find(const char *name)
+{
+	for (int id = 0; id < SET_COUNT; id++)
+		if (!(defs[id].access & SETTING_INTERNAL) && !strcmp(defs[id].name, name))
+			return id;
+	return -1;
+}
+
+uint32_t settings_get(enum setting_id id)
+{
+	uint32_t v = 0;
+
+	if (valid_id(id) && !is_str(id))
+		LOCKED(v = num[id]);
+	return v;
+}
+
+int settings_set(enum setting_id id, uint32_t value, enum setting_src src)
+{
+	bool same;
+
+	if (!valid_id(id) || is_str(id))
+		return SETTINGS_ERR_ID;
+	if (!access_ok(&defs[id], src))
+		return SETTINGS_ERR_ACCESS;
+	if (!num_valid(&defs[id], value))
+		return SETTINGS_ERR_VALUE;
+	LOCKED(same = num[id] == value; num[id] = value);
+	if (!same)
+		changed(id, value, src);
+	return SETTINGS_OK;
+}
+
+void settings_get_str(enum setting_id id, char *buf, size_t len)
+{
+	if (!len)
+		return;
+	buf[0] = 0;
+	if (valid_id(id) && is_str(id))
+		LOCKED(strlcpy(buf, strs[slot[id]], len));
+}
+
+int settings_set_str(enum setting_id id, const char *value, enum setting_src src)
+{
+	bool same;
+	char *s;
+
+	if (!valid_id(id) || !is_str(id))
+		return SETTINGS_ERR_ID;
+	if (!access_ok(&defs[id], src))
+		return SETTINGS_ERR_ACCESS;
+	if (!str_valid(id, value))
+		return SETTINGS_ERR_VALUE;
+	s = strs[slot[id]];
+	LOCKED(same = !strcmp(s, value); strcpy(s, value));
+	if (!same)
+		changed(id, strlen(value), src);
+	return SETTINGS_OK;
+}
+
+static int parse_num(const char *text, uint32_t *v)
+{
+	char *end;
+
+	if (!text[0] || text[0] == '-')
+		return SETTINGS_ERR_VALUE;
+	*v = strtoul(text, &end, 0);
+	return *end ? SETTINGS_ERR_VALUE : SETTINGS_OK;
+}
+
+int settings_parse(enum setting_id id, const char *text, enum setting_src src)
+{
+	const struct setting_def *d = settings_def(id);
+	uint32_t v = 0;
+
+	if (!d)
+		return SETTINGS_ERR_ID;
+	if (!access_ok(d, src))
+		return SETTINGS_ERR_ACCESS;
+	switch (d->type) {
+	case SETTING_STRING:
+		return settings_set_str(id, text, src);
+	case SETTING_BOOL:
+		if (!strcmp(text, "on"))
+			v = 1;
+		else if (strcmp(text, "off"))
+			return SETTINGS_ERR_VALUE;
+		break;
+	case SETTING_ENUM:
+		for (v = 0; v <= d->max && v < SETTING_ENUM_MAX; v++)
+			if (d->names[v] && !strcmp(text, d->names[v]))
+				break;
+		if (v > d->max || v == SETTING_ENUM_MAX)
+			return SETTINGS_ERR_VALUE;
+		break;
+	default:
+		if (parse_num(text, &v))
+			return SETTINGS_ERR_VALUE;
+		break;
+	}
+	return settings_set(id, v, src);
+}
+
+void settings_format(enum setting_id id, char *buf, size_t len)
+{
+	const struct setting_def *d = settings_def(id);
+	uint32_t v = settings_get(id);
+
+	if (!len)
+		return;
+	if (!d) {
+		buf[0] = 0;
+		return;
+	}
+	switch (d->type) {
+	case SETTING_STRING:
+		settings_get_str(id, buf, len);
+		break;
+	case SETTING_BOOL:
+		snprintf(buf, len, "%s", v ? "on" : "off");
+		break;
+	case SETTING_ENUM:
+		snprintf(buf, len, "%s", v < SETTING_ENUM_MAX && d->names[v] ? d->names[v] : "?");
+		break;
+	case SETTING_MASK:
+		snprintf(buf, len, "0x%03lx", (unsigned long)v);
+		break;
+	default:
+		snprintf(buf, len, "%lu", (unsigned long)v);
+		break;
+	}
+}
+
+uint32_t settings_seq(void)
+{
+	uint32_t v;
+
+	LOCKED(v = seq);
+	return v;
+}
+
+uint32_t settings_store_errors(void)
+{
+	uint32_t v;
+
+	LOCKED(v = store_errors);
+	return v;
+}
+
+bool settings_cycle_visible(uint8_t cycle_id)
+{
+	return cycle_id < CYC_COUNT && !(settings_get(SET_HIDDEN_CYCLES) >> cycle_id & 1);
+}
+
+void settings_recent_cycle(struct cycle_sel *sel)
+{
+	*sel = recent_unpack(settings_get(SET_RECENT_CYCLE));
+	if (settings_cycle_visible(sel->id))
+		return;
+	for (sel->id = 0; sel->id < CYC_COUNT - 1 && !settings_cycle_visible(sel->id); sel->id++)
+		;
+}
+
+void settings_set_recent_cycle(const struct cycle_sel *sel)
+{
+	struct cycle_sel r = recent_unpack(settings_get(SET_RECENT_CYCLE));
+
+	r.id = sel->id;
+	if (sel->id == CYC_CUSTOM) {
+		r.minutes = sel->minutes;
+		r.temp_c = sel->temp_c;
+	}
+	settings_set(SET_RECENT_CYCLE, recent_pack(&r), SETTING_SRC_INTERNAL);
+}
+
+const char *settings_err_str(int err)
+{
+	switch (err) {
+	case SETTINGS_OK:
+		return "OK";
+	case SETTINGS_ERR_ID:
+		return "unknown setting";
+	case SETTINGS_ERR_ACCESS:
+		return "not changeable from this source";
+	case SETTINGS_ERR_VALUE:
+		return "invalid value";
+	case SETTINGS_ERR_CONFIRM:
+		return "waits for confirmation on the device";
+	}
+	return "?";
+}

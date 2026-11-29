@@ -4,7 +4,8 @@
 //
 // Rules:
 // - CMD_START from a network source only with SET_REMOTE_START on.
-// - All commands except CMD_CART_READ refused while the STM32 is incompatible or being updated.
+// - All commands except CMD_CART_READ refused while the STM32 is being updated.
+// - All commands except CMD_CART_READ, CMD_STM32_UPDATE and CMD_REBOOT refused while the STM32 is incompatible.
 // - CMD_STM32_UPDATE and CMD_REBOOT refused while a cycle runs; CMD_REBOOT also during an STM32 update.
 // - Pause, resume, cancel, door release, drain and LED are allowed from every source.
 // - Updates from network sources will require device confirmation (M4).
@@ -90,6 +91,8 @@ int cmd_run(const struct cmd_req *rq, enum cmd_src src, int timeout_ms, struct c
 
 // Last completed command of any source; ticket 0 before the first
 void cmd_last(struct cmd_done *d);
+// Last completed command of one source: not replaced by commands of other sources
+void cmd_last_src(enum cmd_src src, struct cmd_done *d);
 // A command is queued or executing
 bool cmd_busy(void);
 

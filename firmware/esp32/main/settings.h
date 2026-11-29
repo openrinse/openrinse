@@ -50,10 +50,11 @@ enum setting_src {
 };
 
 struct setting_def {
-	const char *name;		// control port, web UI, MQTT; also the NVS key (<= 15 characters)
+	const char *name;		// control port, web UI, MQTT
+	const char *nvs_key;		// <= 15 characters; kept when a name changes
 	enum setting_type type;
 	uint8_t access;
-	uint8_t log_id;			// enum evlog_setting, 0: not logged
+	uint8_t log_id;			// enum evlog_setting; changes of internal settings are not logged
 	uint32_t def;			// numeric default
 	uint32_t min, max;		// numeric range; SETTING_STRING: length range
 	const char *def_str;		// SETTING_STRING default
