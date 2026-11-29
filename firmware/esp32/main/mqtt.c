@@ -19,7 +19,7 @@
 #include "mqtt_ha.h"
 #include "settings.h"
 #include "status.h"
-#include "update_hook.h"
+#include "update.h"
 #include "wifi.h"
 
 static const char *TAG = "mqtt";
@@ -81,11 +81,6 @@ static bool state_due;
 static TickType_t state_tick;
 static char topic[MQTT_TOPIC_MAX];
 static char payload[MQTT_PAYLOAD_MAX];
-
-__attribute__((weak)) bool update_check_request(void)
-{
-	return false;
-}
 
 // ---- esp-mqtt task ----
 

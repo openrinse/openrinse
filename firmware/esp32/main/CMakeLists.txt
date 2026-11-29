@@ -21,7 +21,9 @@ list(TRANSFORM web_gz PREPEND ${WEB_GZ_DIR}/)
 idf_component_register(SRCS ${srcs}
 		       PRIV_REQUIRES openrinse_link esp_driver_uart esp_driver_gpio esp_driver_spi esp_driver_ledc
 				     esp_driver_touch_sens esp_lcd esp_wifi esp_netif esp_event esp_http_server
-set(srcs "api_page.html"
+				     esp_partition app_update bootloader_support esp_http_client nvs_flash esp_timer espcoredump
+				     lwip spi_flash mbedtls
+		       EMBED_FILES ${STM32_IMAGE_COPY} ${web_gz})
 
 if(CMAKE_BUILD_EARLY_EXPANSION)
 	return()

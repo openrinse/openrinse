@@ -503,21 +503,6 @@ static esp_err_t page_get(httpd_req_t *req)
 	return api_send_page(req, page_start, page_end - page_start);
 }
 
-esp_err_t api_send_json(httpd_req_t *req, cJSON *j, const char *status)
-{
-	return send_json(req, j, status);
-}
-
-esp_err_t api_send_error(httpd_req_t *req, const char *status, const char *msg)
-{
-	return send_error(req, status, msg);
-}
-
-bool api_json_type(httpd_req_t *req)
-{
-	return json_type(req);
-}
-
 void api_register(void)
 {
 	web_register("/", HTTP_GET, page_get, true);

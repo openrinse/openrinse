@@ -28,6 +28,7 @@
 #include "stm32_update.h"
 #include "strings.h"
 #include "sys.h"
+#include "mqtt.h"
 #include "update.h"
 #include "wallclock.h"
 #include "web.h"
@@ -577,6 +578,7 @@ static void download_job(void)
 	const char *err;
 
 	LOCKED(r = st.release; st.b.downloading = true);
+	mqtt_pause(true);
 	app_changed();
 	vTaskDelay(pdMS_TO_TICKS(MQTT_RELEASE_MS));
 	image_url(url, sizeof(url), &r);
@@ -586,6 +588,7 @@ static void download_job(void)
 	else
 		err = download(url, &r);
 	LOCKED(st.b.downloading = false);
+	mqtt_pause(false);
 	if (err) {
 		write_failed(err);
 		return;
@@ -942,4 +945,9 @@ const char *update_state_str(int state)
 	};
 
 	return (unsigned)state < sizeof(names) / sizeof(names[0]) ? names[state] : "?";
+}
+
+bool update_check_request(void)
+{
+	return update_check() == UPDATE_OK;
 }

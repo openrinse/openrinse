@@ -86,6 +86,8 @@ void update_register(void);
 void update_get(struct update_status *s);
 void update_brief(struct update_brief *b);
 int update_check(void);
+// MQTT button: starts a check; false if refused
+bool update_check_request(void);
 // Downloads the checked release; installs after confirmation
 int update_install(void);
 // Raw image body; json: reply as /api/update/upload, else as text (POST /ota)
