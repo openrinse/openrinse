@@ -417,7 +417,7 @@ static esp_err_t refill_post(httpd_req_t *req)
 
 static void add_flags(cJSON *o, uint8_t access)
 {
-	static const char *const names[] = { "device", "remote", "confirm", "boot" };
+	static const char *const names[] = { "device", "remote", "confirm", "boot", "internal", "secret" };
 	cJSON *f = cJSON_AddArrayToObject(o, "flags");
 
 	for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)

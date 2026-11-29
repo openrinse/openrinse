@@ -392,6 +392,8 @@ void settings_format(enum setting_id id, char *buf, size_t len)
 	switch (d->type) {
 	case SETTING_STRING:
 		settings_get_str(id, buf, len);
+		if ((d->access & SETTING_SECRET) && buf[0])
+			snprintf(buf, len, "%s", SETTING_SECRET_SHOWN);
 		break;
 	case SETTING_BOOL:
 		snprintf(buf, len, "%s", v ? "on" : "off");
