@@ -12,8 +12,8 @@
 #define GAP		6
 #define STOP		4
 #define TRANSITION_MS	500
-// Flat near both ends (Compose: progress <= 10 % or >= 95 %)
-#define WAVY_MIN	10
+// Flat at the end (Compose: progress >= 95 %). Compose is also flat up to 10 %, which is 20 min or more of a
+// cycle here; instead the amplitude grows with the active length up to one wavelength.
 #define WAVY_MAX	95
 // Cap windows: round caps and the stroke next to them, rendered per frame
 #define WIN_MAX		(4 * STROKE)
@@ -51,9 +51,16 @@ static float ease(float t)
 	return t < 0.5f ? 4 * t * t * t : 1 - powf(-2 * t + 2, 3) / 2;
 }
 
+static float head(const struct wave *w)
+{
+	return STROKE / 2.0f + (w->width - STROKE) * w->percent / 100.0f;
+}
+
 static float amplitude(const struct wave *w)
 {
-	return AMPLITUDE * ease(w->blend);
+	float len = head(w) - STROKE / 2.0f;
+
+	return AMPLITUDE * ease(w->blend) * (len < WAVELENGTH ? len / WAVELENGTH : 1);
 }
 
 static void mask_image(struct mask *m, int32_t w)
@@ -130,11 +137,6 @@ static void blit(lv_layer_t *layer, struct mask *m, uint32_t colour, int32_t x, 
 	layer->_clip_area = saved;
 }
 
-static float head(const struct wave *w)
-{
-	return STROKE / 2.0f + (w->width - STROKE) * w->percent / 100.0f;
-}
-
 static void draw_active(struct wave *w, lv_layer_t *layer, const lv_area_t *a)
 {
 	float r = STROKE / 2.0f, xs = r, xe = head(w), amp = amplitude(w);
@@ -205,7 +207,7 @@ static void frame(lv_timer_t *t)
 	lv_obj_t *o = lv_timer_get_user_data(t);
 	struct wave *w = data(o);
 	uint32_t now = lv_tick_get(), dt = now - w->tick_ms;
-	float target = w->wavy && w->percent > WAVY_MIN && w->percent < WAVY_MAX ? 1 : 0;
+	float target = w->wavy && w->percent < WAVY_MAX ? 1 : 0;
 	int32_t phase = (int32_t)((uint64_t)now * SPEED / 1000 % WAVELENGTH);
 	bool changed = false;
 
