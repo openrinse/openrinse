@@ -27,6 +27,7 @@
 static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
 static lv_display_t *lcd_disp;
+static volatile uint32_t refr_last_us, refr_max_us, refr_count;
 static bool asleep;		// LVGL lock
 static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
@@ -106,11 +107,36 @@ static bool flush_done_cb(esp_lcd_panel_io_handle_t io, esp_lcd_panel_io_event_d
 	return false;
 }
 
+static void refr_cb(lv_event_t *e)
+{
+	static int64_t start;
+	int64_t now = esp_timer_get_time();
+
+	if (lv_event_get_code(e) == LV_EVENT_REFR_START) {
+		start = now;
+		return;
+	}
+	refr_last_us = (uint32_t)(now - start);
+	if (refr_last_us > refr_max_us)
+		refr_max_us = refr_last_us;
+	refr_count++;
+}
+
+void display_refr_stats(uint32_t *last_us, uint32_t *max_us, uint32_t *count)
+{
+	*last_us = refr_last_us;
+	*max_us = refr_max_us;
+	*count = refr_count;
+	refr_max_us = 0;
+}
+
 static void flush_hooks_init(void)
 {
 	const esp_lcd_panel_io_callbacks_t cbs = { .on_color_trans_done = flush_done_cb };
 
 	lv_display_add_event_cb(lcd_disp, flush_started_cb, LV_EVENT_FLUSH_START, NULL);
+	lv_display_add_event_cb(lcd_disp, refr_cb, LV_EVENT_REFR_START, NULL);
+	lv_display_add_event_cb(lcd_disp, refr_cb, LV_EVENT_REFR_READY, NULL);
 	ESP_ERROR_CHECK(esp_lcd_panel_io_register_event_callbacks(lcd_io, &cbs, lcd_disp));
 }
 

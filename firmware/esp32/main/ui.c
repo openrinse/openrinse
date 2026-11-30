@@ -384,14 +384,17 @@ void ui_status(char *buf, size_t len)
 {
 	char in[160];
 	lv_mem_monitor_t mon = { 0 };
+	uint32_t last, max, count;
 
 	input_status(in, sizeof(in));
 	if (lvgl_port_lock(100)) {
 		lv_mem_monitor(&mon);
 		lvgl_port_unlock();
 	}
-	snprintf(buf, len, "ui alive=%d standby=%s lv_mem=%u free=%u max_used=%u %s\n", alive, ui_standby_state(),
-		 (unsigned)mon.total_size, (unsigned)mon.free_size, (unsigned)mon.max_used, in);
+	display_refr_stats(&last, &max, &count);
+	snprintf(buf, len, "ui alive=%d standby=%s lv_mem=%u free=%u max_used=%u refr_us=%lu max=%lu count=%lu %s\n",
+		 alive, ui_standby_state(), (unsigned)mon.total_size, (unsigned)mon.free_size, (unsigned)mon.max_used,
+		 (unsigned long)last, (unsigned long)max, (unsigned long)count, in);
 }
 
 bool ui_standby(void)

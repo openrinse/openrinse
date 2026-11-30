@@ -22,3 +22,5 @@ void display_wake(void);
 // LCD_H_RES x LCD_V_RES. False in standby or while a grab runs. Any task except LVGL.
 bool display_grab(StreamBufferHandle_t sb);
 void display_grab_cancel(void);
+// Duration of the last refresh (render and flush start), maximum since the previous call, refresh count
+void display_refr_stats(uint32_t *last_us, uint32_t *max_us, uint32_t *count);
