@@ -81,6 +81,7 @@ struct setting_def {
 	enum str_id labels[SETTING_ENUM_MAX];	// SETTING_ENUM web UI value labels; S_NONE: name
 	enum str_id label;		// device and web UI label
 	enum str_id hint;		// web UI hint, S_NONE: none
+	enum str_id group;		// web UI group heading
 };
 
 enum settings_err {

@@ -7,6 +7,11 @@
 static const char *const table[S_COUNT] = {
 	[S_NONE]				= "",
 
+	[S_GRP_MACHINE]				= "Machine",
+	[S_GRP_DISPLAY]				= "Display and sound",
+	[S_GRP_TIME]				= "Time",
+	[S_GRP_UPDATE]				= "Updates",
+	[S_GRP_MQTT]				= "Home Assistant (MQTT)",
 	[S_SET_FILL]				= "Fill",
 	[S_SET_FILL_HINT]			= "Manual: tank filled by hand. Fixed supply: inlet valve",
 	[S_SET_REMOTE_START]			= "Remote start",

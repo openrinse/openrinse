@@ -10,7 +10,9 @@ h1{font-size:1.3em;margin:0}h2{font-size:1.05em;margin:1.2em 0 .4em}
 nav{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:.3em;border-bottom:1px solid #ccc;padding-bottom:.4em}
 nav a{padding:.3em .7em;border-radius:4px;color:#245;text-decoration:none;background:#e4e1db}
 nav a.on{background:#2a5d9f;color:#fff}nav a.dbg{margin-left:auto;background:none;color:#666}
-#f{display:grid;grid-template-columns:repeat(auto-fill,minmax(22em,1fr));gap:0 1.5em}
+.grp{background:#f3f1ed;border-radius:6px;padding:.1em .8em .8em;margin:0 0 .7em}
+.grp h3{font-size:.95em;margin:.6em 0 0;color:#555}
+.gf{display:grid;grid-template-columns:repeat(auto-fill,minmax(22em,1fr));gap:0 1.5em}
 .sbar{position:sticky;bottom:0;background:#fff;padding:.4em 0;margin-top:.6em;border-top:1px solid #e6e3de}
 section{display:none;padding-top:.4em}section.on{display:block}
 .card{background:#fff;border-radius:6px;padding:.6em .8em;margin:.5em 0}
@@ -174,12 +176,13 @@ const EXTRA={tz:['From browser',e=>e.value=tzPosix()]};
 ['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
  e=>e.value=='off'?msg('No melody'):api('sound',{melody:e.value||m}).then(r=>msg(r._s==200?'':err(r)))]);
 function load(){api('settings').then(l=>{
- S=l;const f=$('f');f.textContent='';
+ S=l;const f=$('f'),G={};f.textContent='';
+ const grp=n=>G[n]||(f.append(el('div',{className:'grp'},el('h3',{},n||'Other'),G[n]=el('div',{className:'gf'}))),G[n]);
  l.forEach(s=>{const e=field(s),x=EXTRA[s.name],lb=el('label',{},s.label,!x?e:
    el('span',{className:'row'},e,el('button',{type:'button',textContent:x[0],disabled:e.disabled,onclick:()=>x[1](e)})));
   const h=[s.hint,s.flags.includes('boot')&&'Applied after reboot.'].filter(x=>x).join(' ');
   if(h)lb.append(el('small',{},h));
-  f.append(lb);
+  grp(s.group).append(lb);
   if(s.name=='hidden_cycles')cycles(s)});
 })}
 $('save').onclick=()=>{

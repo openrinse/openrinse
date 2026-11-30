@@ -406,6 +406,7 @@ static cJSON *setting_json(enum setting_id id)
 	cJSON_AddStringToObject(o, "value", v);
 	cJSON_AddStringToObject(o, "label", str(d->label));
 	cJSON_AddStringToObject(o, "hint", d->hint != S_NONE ? str(d->hint) : "");
+	cJSON_AddStringToObject(o, "group", str(d->group));
 	if (d->type == SETTING_ENUM) {
 		add_enum_names(o, d);
 	} else if (d->type != SETTING_BOOL) {

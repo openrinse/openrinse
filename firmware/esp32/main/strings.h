@@ -7,7 +7,12 @@
 enum str_id {
 	S_NONE,
 
-	// setting labels and hints
+	// setting groups, labels and hints
+	S_GRP_MACHINE,
+	S_GRP_DISPLAY,
+	S_GRP_TIME,
+	S_GRP_UPDATE,
+	S_GRP_MQTT,
 	S_SET_FILL,
 	S_SET_FILL_HINT,
 	S_SET_REMOTE_START,
