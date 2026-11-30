@@ -21,17 +21,23 @@ static void link_render(const struct app_state *s)
 	const struct linkm_snapshot *l = &s->link;
 
 	if (l->incompatible) {
-		lay_colour(COL_WARN);
-		lay_str(LINE_MAIN, S_PB_UPDATE);
-		lay_text(LINE_SUB, str(S_PB_PROTO), l->info.proto, LINK_PROTO);
-		lay_str(LINE_DETAIL, stm32_image_present() ? S_PB_IMAGE : S_PB_NO_IMAGE);
+		lay_role(ROLE_WARN);
+		lay_icon(ICON_DOWNLOAD);
+		lay_str(SL_TITLE, S_PB_UPDATE);
+		lay_text(SL_BODY, str(S_PB_PROTO), l->info.proto, LINK_PROTO);
+		lay_str(SL_DETAIL, stm32_image_present() ? S_PB_IMAGE : S_PB_NO_IMAGE);
 		if (stm32_image_present())
-			lay_str(LINE_HINT, S_HINT_UPDATE);
+			lay_ok(S_ACT_UPDATE);
 		return;
 	}
-	lay_colour(l->ever_up ? COL_FAULT : COL_TEXT);
-	lay_str(LINE_MAIN, l->ever_up ? S_LINK_FAULT : S_CONNECTING);
-	lay_text(LINE_SUB, str(S_LINK_NO_REPLY), (unsigned long)(l->down_ms / 1000));
+	if (l->ever_up) {
+		lay_role(ROLE_ERROR);
+		lay_icon(ICON_ERROR);
+	} else {
+		lay_icon(ICON_PLUG);
+	}
+	lay_str(SL_TITLE, l->ever_up ? S_LINK_FAULT : S_CONNECTING);
+	lay_text(SL_BODY, str(S_LINK_NO_REPLY), (unsigned long)(l->down_ms / 1000));
 }
 
 const struct screen scr_link = {
@@ -65,16 +71,18 @@ static void upd_render(const struct app_state *s)
 {
 	const struct stm32_upd_progress *u = &s->upd;
 
-	lay_str(LINE_MAIN, S_PB_UPDATE);
+	lay_str(SL_TITLE, S_PB_UPDATE);
 	if (u->state == UPD_FAILED) {
-		lay_colour(COL_FAULT);
-		lay_text(LINE_SUB, str(S_UPD_FAILED), stm32_update_step_str(u->err_step),
+		lay_role(ROLE_ERROR);
+		lay_icon(ICON_ERROR);
+		lay_text(SL_BODY, str(S_UPD_FAILED), stm32_update_step_str(u->err_step),
 			 stm32_update_err_str(u->err));
-		lay_str(LINE_HINT, S_HINT_DISMISS);
+		lay_ok(S_ACT_OK);
 	} else {
-		lay_text(LINE_SUB, str(S_UPD_PROGRESS), stm32_update_step_str(u->step), u->percent);
-		lay_str(LINE_HINT, S_HINT_NO_SWITCH_OFF);
-		lay_bar(u->percent);
+		lay_icon(ICON_DOWNLOAD);
+		lay_text(SL_BODY, str(S_UPD_PROGRESS), stm32_update_step_str(u->step), u->percent);
+		lay_str(SL_DETAIL, S_HINT_NO_SWITCH_OFF);
+		lay_progress(u->percent, true);
 	}
 }
 

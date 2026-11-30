@@ -10,7 +10,7 @@
 #include "settings.h"
 #include "wifi.h"
 
-enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEM_BACK, ITEMS_MAX };
+enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEMS_MAX };
 
 // Device texts per value instead of settings_format(), and per value details; S_NONE: none
 struct device_text {
@@ -29,7 +29,7 @@ static const struct device_text texts[SET_COUNT] = {
 };
 
 static uint8_t items[ITEMS_MAX];
-static uint8_t count, sel, cycle_sel;
+static uint8_t count, sel, cycle_sel, option;
 static bool reset_confirm;
 
 static bool editable(const struct setting_def *d)
@@ -45,7 +45,6 @@ static void enter(void)
 			items[count++] = id;
 	items[count++] = ITEM_NETWORK;
 	items[count++] = ITEM_PASSWORD;
-	items[count++] = ITEM_BACK;
 	sel = 0;
 	reset_confirm = false;
 }
@@ -61,12 +60,17 @@ static void change(enum setting_id id)
 
 static void password_key(uint8_t key, const struct app_state *s)
 {
+	int o;
+
 	if (reset_confirm) {
-		reset_confirm = false;
-		if (key == KEY_OK)
+		o = option_key(&option, key);
+		if (o >= 0)
+			reset_confirm = false;
+		if (o == 0)
 			ui_cmd_type(CMD_AUTH_RESET);
 	} else if (s->password_set) {
 		reset_confirm = true;
+		option = 0;
 	} else {
 		lay_msg("%s", str(S_NO_PASSWORD));
 	}
@@ -78,10 +82,8 @@ static void key(uint8_t key, const struct app_state *s)
 
 	if (item == ITEM_PASSWORD && (key == KEY_OK || reset_confirm))
 		password_key(key, s);
-	else if (key != KEY_OK)
-		sel = step_sel(sel, key, count);
-	else if (item == ITEM_BACK)
-		nav_pop();
+	else if (list_step(&sel, key, count) || key != KEY_OK)
+		return;
 	else if (item == SET_HIDDEN_CYCLES)
 		nav_push(&scr_visible);
 	else if (item == ITEM_NETWORK)
@@ -90,22 +92,40 @@ static void key(uint8_t key, const struct app_state *s)
 		change(item);
 }
 
+static const char *value_text(enum setting_id id, uint32_t v)
+{
+	const struct setting_def *d = settings_def(id);
+
+	if (v < SETTING_ENUM_MAX && texts[id].value[v])
+		return str(texts[id].value[v]);
+	if (d->type == SETTING_BOOL)
+		return str(v ? S_ON : S_OFF);
+	if (v < SETTING_ENUM_MAX && d->labels[v])
+		return str(d->labels[v]);
+	return v < SETTING_ENUM_MAX && d->names[v] ? d->names[v] : "";
+}
+
+// Values as a button group (at most LAY_SEGS values), other settings as text
 static void render_setting(enum setting_id id)
 {
 	const struct setting_def *d = settings_def(id);
-	const struct device_text *t = &texts[id];
 	uint32_t v = settings_get(id);
-	bool per_value = editable(d) && v < SETTING_ENUM_MAX;
 	char value[SETTING_STR_MAX + 1];
+	const char *labels[LAY_SEGS];
+	unsigned n = 0;
 
-	if (per_value && t->value[v])
-		snprintf(value, sizeof(value), "%s", str(t->value[v]));
-	else
+	lay_str(SL_TITLE, d->label);
+	if (editable(d) && d->max - d->min < LAY_SEGS) {
+		for (uint32_t i = d->min; i <= d->max; i++)
+			labels[n++] = value_text(id, i);
+		lay_segments(v - d->min, n, labels);
+		lay_ok(S_ACT_CHANGE);
+	} else {
 		settings_format(id, value, sizeof(value));
-	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(d->label), value);
-	if (per_value && t->detail[v])
-		lay_str(LINE_DETAIL, t->detail[v]);
-	lay_str(LINE_HINT, editable(d) ? S_HINT_SELECT_CHANGE : S_HINT_SELECT);
+		lay_text(SL_BODY, "%s", value);
+	}
+	if (v < SETTING_ENUM_MAX && texts[id].detail[v])
+		lay_str(SL_DETAIL, texts[id].detail[v]);
 }
 
 static enum str_id wifi_state_str(const struct app_state *s)
@@ -120,7 +140,7 @@ static enum str_id wifi_state_str(const struct app_state *s)
 	}
 }
 
-static void render_host_ip(enum line l, const struct app_state *s)
+static void render_host_ip(enum slot l, const struct app_state *s)
 {
 	esp_ip4_addr_t a = { .addr = s->ip };
 	char ip[16] = "-";
@@ -132,20 +152,22 @@ static void render_host_ip(enum line l, const struct app_state *s)
 
 static void render_network(const struct app_state *s)
 {
-	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(S_NETWORK), str(s->portal ? S_SETUP_MODE : wifi_state_str(s)));
-	render_host_ip(LINE_DETAIL, s);
-	lay_str(LINE_HINT, S_HINT_SELECT_OPEN);
+	lay_str(SL_TITLE, S_NETWORK);
+	lay_str(SL_BODY, s->portal ? S_SETUP_MODE : wifi_state_str(s));
+	render_host_ip(SL_DETAIL, s);
+	lay_ok(S_ACT_OPEN);
 }
 
 static void render_password(const struct app_state *s)
 {
-	lay_str(LINE_SUB, S_PASSWORD_RESET_ITEM);
+	lay_str(SL_TITLE, S_PASSWORD_RESET_ITEM);
+	lay_str(SL_BODY, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
 	if (reset_confirm) {
-		lay_str(LINE_DETAIL, S_PASSWORD_RESET_CONFIRM);
-		lay_str(LINE_HINT, S_HINT_CANCEL_CONFIRM);
-	} else {
-		lay_str(LINE_DETAIL, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
-		lay_str(LINE_HINT, S_HINT_SELECT_CONFIRM);
+		lay_role(ROLE_WARN);
+		lay_str(SL_DETAIL, S_PASSWORD_RESET_CONFIRM);
+		lay_options(option, S_ACT_DELETE, S_ACT_CANCEL);
+	} else if (s->password_set) {
+		lay_ok(S_ACT_DELETE);
 	}
 }
 
@@ -153,18 +175,16 @@ static void render(const struct app_state *s)
 {
 	uint8_t item = items[sel];
 
-	lay_str(LINE_MAIN, S_SETTINGS);
-	if (item == ITEM_BACK) {
-		lay_str(LINE_SUB, S_BACK);
-		lay_str(LINE_HINT, S_HINT_SELECT_BACK);
-	} else if (item == ITEM_NETWORK) {
+	lay_str(SL_OVER, S_SETTINGS);
+	lay_list(sel, count, true);
+	if (item == ITEM_NETWORK) {
 		render_network(s);
 	} else if (item == ITEM_PASSWORD) {
 		render_password(s);
 	} else if (item == SET_HIDDEN_CYCLES) {
-		lay_str(LINE_SUB, settings_def(item)->label);
-		lay_text(LINE_DETAIL, str(S_CYCLES_SHOWN), visible_count(), (unsigned)CYC_COUNT);
-		lay_str(LINE_HINT, S_HINT_SELECT_OPEN);
+		lay_str(SL_TITLE, settings_def(item)->label);
+		lay_text(SL_BODY, str(S_CYCLES_SHOWN), visible_count(), (unsigned)CYC_COUNT);
+		lay_ok(S_ACT_OPEN);
 	} else {
 		render_setting(item);
 	}
@@ -178,7 +198,7 @@ const struct screen scr_settings = {
 	.door_release = true,
 };
 
-// ---- cycles: shown or hidden in choose cycle ----
+// ---- cycles: shown or hidden in the main menu ----
 
 static void cycles_enter(void)
 {
@@ -189,11 +209,9 @@ static void cycles_key(uint8_t key, const struct app_state *s)
 {
 	uint32_t hidden = settings_get(SET_HIDDEN_CYCLES);
 
-	if (key != KEY_OK)
-		cycle_sel = step_sel(cycle_sel, key, LIST_BACK + 1);
-	else if (cycle_sel == LIST_BACK)
-		nav_pop();
-	else if (settings_cycle_visible(cycle_sel) && visible_count() == 1)
+	if (list_step(&cycle_sel, key, CYC_COUNT) || key != KEY_OK)
+		return;
+	if (settings_cycle_visible(cycle_sel) && visible_count() == 1)
 		lay_msg("%s", str(S_ONE_CYCLE_VISIBLE));
 	else if (settings_set(SET_HIDDEN_CYCLES, hidden ^ 1u << cycle_sel, SETTING_SRC_DEVICE))
 		lay_msg("%s", str(S_SETTING_NOT_STORED));
@@ -201,15 +219,11 @@ static void cycles_key(uint8_t key, const struct app_state *s)
 
 static void cycles_render(const struct app_state *s)
 {
-	lay_str(LINE_MAIN, settings_def(SET_HIDDEN_CYCLES)->label);
-	if (cycle_sel == LIST_BACK) {
-		lay_str(LINE_SUB, S_BACK);
-		lay_str(LINE_HINT, S_HINT_SELECT_BACK);
-		return;
-	}
-	lay_text(LINE_SUB, str(S_LABEL_VALUE), cycle_get(cycle_sel)->name,
-		 str(settings_cycle_visible(cycle_sel) ? S_CYCLE_SHOWN : S_CYCLE_HIDDEN));
-	lay_str(LINE_HINT, S_HINT_SELECT_CHANGE);
+	lay_str(SL_OVER, settings_def(SET_HIDDEN_CYCLES)->label);
+	lay_list(cycle_sel, CYC_COUNT, true);
+	lay_text(SL_TITLE, "%s", cycle_get(cycle_sel)->name);
+	lay_str(SL_BODY, settings_cycle_visible(cycle_sel) ? S_CYCLE_SHOWN : S_CYCLE_HIDDEN);
+	lay_ok(S_ACT_CHANGE);
 }
 
 const struct screen scr_visible = {
@@ -222,7 +236,7 @@ const struct screen scr_visible = {
 
 // ---- network: state, Wi-Fi setup with confirmation ----
 
-enum net_item { NET_STATE, NET_SETUP, NET_BACK, NET_ITEMS };
+enum net_item { NET_STATE, NET_SETUP, NET_ITEMS };
 
 static uint8_t net_sel;
 static bool net_confirm;
@@ -235,62 +249,63 @@ static void net_enter(void)
 
 static void net_key(uint8_t key, const struct app_state *s)
 {
+	int o;
+
 	if (net_confirm) {
-		net_confirm = false;
-		if (key == KEY_OK)
+		o = option_key(&option, key);
+		if (o >= 0)
+			net_confirm = false;
+		if (o == 0)
 			wifi_portal_request();
 		return;
 	}
-	if (key != KEY_OK)
-		net_sel = step_sel(net_sel, key, NET_ITEMS);
-	else if (net_sel == NET_BACK)
-		nav_pop();
-	else if (net_sel == NET_SETUP && s->portal)
+	if (list_step(&net_sel, key, NET_ITEMS) || key != KEY_OK || net_sel != NET_SETUP)
+		return;
+	if (s->portal) {
 		lay_msg("%s", str(S_WIFI_SETUP_ACTIVE));
-	else if (net_sel == NET_SETUP)
+	} else {
 		net_confirm = true;
+		option = 0;
+	}
 }
 
 static void net_render_state(const struct app_state *s)
 {
-	lay_text(LINE_SUB, str(S_LABEL_VALUE), str(S_WIFI), str(wifi_state_str(s)));
+	lay_str(SL_TITLE, S_WIFI);
 	if (s->portal) {
-		lay_text(LINE_DETAIL, str(S_WIFI_SETUP_JOIN), s->host);
-		lay_text(LINE_EXTRA, str(S_WIFI_SETUP_OPEN), WIFI_SETUP_URL);
+		lay_text(SL_DETAIL, str(S_WIFI_SETUP_JOIN), s->host);
+		lay_text(SL_BODY, str(S_WIFI_SETUP_OPEN), WIFI_SETUP_URL);
 	} else {
-		render_host_ip(LINE_DETAIL, s);
-		lay_str(LINE_EXTRA, s->password_set ? S_PASSWORD_SET : S_NO_PASSWORD);
+		lay_str(SL_BODY, wifi_state_str(s));
+		render_host_ip(SL_DETAIL, s);
 	}
-	lay_str(LINE_HINT, S_HINT_SELECT);
 }
 
 static void net_render_setup(const struct app_state *s)
 {
-	lay_str(LINE_SUB, S_WIFI_SETUP);
+	lay_str(SL_TITLE, S_WIFI_SETUP);
 	if (net_confirm) {
-		lay_str(LINE_DETAIL, S_WIFI_SETUP_CONFIRM);
-		lay_str(LINE_HINT, S_HINT_CANCEL_CONFIRM);
+		lay_role(ROLE_WARN);
+		lay_text(SL_BODY, str(S_WIFI_SETUP_START), s->host);
+		lay_str(SL_DETAIL, S_WIFI_SETUP_CONFIRM);
+		lay_options(option, S_ACT_START, S_ACT_CANCEL);
 	} else if (s->portal) {
-		lay_str(LINE_DETAIL, S_WIFI_SETUP_ACTIVE);
-		lay_text(LINE_EXTRA, str(S_WIFI_SETUP_OPEN), WIFI_SETUP_URL);
-		lay_str(LINE_HINT, S_HINT_SELECT);
+		lay_str(SL_BODY, S_WIFI_SETUP_ACTIVE);
+		lay_text(SL_DETAIL, str(S_WIFI_SETUP_OPEN), WIFI_SETUP_URL);
 	} else {
-		lay_text(LINE_DETAIL, str(S_WIFI_SETUP_START), s->host);
-		lay_str(LINE_HINT, S_HINT_SELECT_START);
+		lay_text(SL_BODY, str(S_WIFI_SETUP_START), s->host);
+		lay_ok(S_ACT_START);
 	}
 }
 
 static void net_render(const struct app_state *s)
 {
-	lay_str(LINE_MAIN, S_NETWORK);
-	if (net_sel == NET_STATE) {
+	lay_str(SL_OVER, S_NETWORK);
+	lay_list(net_sel, NET_ITEMS, true);
+	if (net_sel == NET_STATE)
 		net_render_state(s);
-	} else if (net_sel == NET_SETUP) {
+	else
 		net_render_setup(s);
-	} else {
-		lay_str(LINE_SUB, S_BACK);
-		lay_str(LINE_HINT, S_HINT_SELECT_BACK);
-	}
 }
 
 const struct screen scr_network = {

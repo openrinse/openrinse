@@ -37,12 +37,13 @@ static void render(const struct app_state *s)
 {
 	uint8_t code = s->link.st.fault;
 
-	lay_colour(COL_FAULT);
-	lay_text(LINE_MAIN, str(S_FAULT_CODE), code);
-	lay_str(LINE_SUB, str_fault(code));
+	lay_role(ROLE_ERROR);
+	lay_icon(ICON_ERROR);
+	lay_text(SL_OVER, str(S_FAULT_CODE), code);
+	lay_str(SL_TITLE, str_fault(code));
 	if (str_fault_action(code) != S_NONE)
-		lay_str(LINE_DETAIL, str_fault_action(code));
-	lay_str(LINE_HINT, code == LINK_FAULT_INTERRUPTED ? S_HINT_DRAIN : S_HINT_ACK);
+		lay_str(SL_BODY, str_fault_action(code));
+	lay_ok(code == LINK_FAULT_INTERRUPTED ? S_ACT_DRAIN : S_ACT_OK);
 }
 
 const struct screen scr_fault = {

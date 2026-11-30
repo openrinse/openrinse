@@ -68,17 +68,28 @@ void nav_home(void)
 	scr_idle.enter();
 }
 
-uint8_t step_sel(uint8_t sel, uint8_t key, uint8_t count)
+bool list_step(uint8_t *sel, uint8_t key, uint8_t n)
 {
-	return key == KEY_PREV ? (sel + count - 1) % count : (sel + 1) % count;
+	if (key == KEY_PREV) {
+		if (*sel)
+			(*sel)--;
+		else
+			nav_pop();
+		return true;
+	}
+	if (key == KEY_NEXT) {
+		if (*sel + 1 < n)
+			(*sel)++;
+		return true;
+	}
+	return false;
 }
 
-uint8_t step_visible(uint8_t sel, uint8_t key)
+int option_key(uint8_t *sel, uint8_t key)
 {
-	do
-		sel = step_sel(sel, key, LIST_BACK + 1);
-	while (sel != LIST_BACK && !settings_cycle_visible(sel));
-	return sel;
+	if (key == KEY_PREV || key == KEY_NEXT)
+		*sel = key == KEY_NEXT;
+	return key == KEY_OK ? *sel : -1;
 }
 
 unsigned visible_count(void)
@@ -248,10 +259,14 @@ static void cmd_result(void)
 
 static void key(const struct screen *scr, uint8_t k, const struct app_state *s)
 {
-	if (k != KEY_TOUCH)
+	if (k == KEY_BACK) {
+		if (!scr->active)
+			nav_pop();
+	} else if (k != KEY_TOUCH) {
 		scr->key(k, s);
-	else if (scr->door_release)
+	} else if (scr->door_release) {
 		ui_cmd_type(CMD_DOOR_RELEASE);
+	}
 }
 
 // ---- standby ----

@@ -5,7 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum key { KEY_PREV, KEY_NEXT, KEY_OK, KEY_TOUCH };
+// KEY_BACK: < held for HOLD_BACK_MS, after its KEY_PREV
+enum key { KEY_PREV, KEY_NEXT, KEY_OK, KEY_TOUCH, KEY_BACK };
 
 #define KEY_REMOTE		0x80	// flag: injected over the network
 

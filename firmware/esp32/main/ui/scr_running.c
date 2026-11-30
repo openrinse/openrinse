@@ -1,4 +1,4 @@
-// Cycle running: phase, cycle, remaining time, temperature, finish time, progress
+// Cycle running: cycle, phase, remaining time, temperature, finish time, progress
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
@@ -33,6 +33,28 @@ static void track(const struct app_state *s)
 		total_s = st->remaining_s;
 }
 
+static bool circulating(const struct link_status *st)
+{
+	return st->state == LINK_ST_RUNNING &&
+	       (st->phase_type == LINK_PH_BATH || st->phase_type == LINK_PH_BATH_PULSED);
+}
+
+void run_frame(const struct app_state *s)
+{
+	const struct link_status *st = &s->link.st;
+	char t[16];
+
+	lay_text(SL_OVER, "%s", cycle_recipe_name(st->recipe));
+	if (st->temp_dc != LINK_TEMP_INVALID)
+		lay_meta(NULL, str(S_RUN_WATER), (st->temp_dc + (st->temp_dc < 0 ? -5 : 5)) / 10);
+	fmt_time(t, sizeof(t), st->remaining_s);
+	lay_big(t, "");
+	if (st->state != LINK_ST_CANCELLING && fmt_ready(t, sizeof(t), st->remaining_s))
+		lay_aside("%s", t);
+	if (total_s)
+		lay_progress(100 * (total_s - st->remaining_s) / total_s, circulating(st));
+}
+
 static bool active(const struct app_state *s)
 {
 	return s->link.st.state != LINK_ST_IDLE;
@@ -47,28 +69,17 @@ static void key(uint8_t key, const struct app_state *s)
 static void render(const struct app_state *s)
 {
 	const struct link_status *st = &s->link.st;
-	const char *no_dose = st->flags & LINK_FL_NO_DOSE ? str(S_RUN_NO_DOSING) : "";
-	char t1[24], t2[24];
 
-	if (st->state == LINK_ST_PREFILL)
-		lay_str(LINE_MAIN, S_PREFILL);
-	else if (st->state == LINK_ST_CANCELLING)
-		lay_str(LINE_MAIN, S_CANCELLING);
-	else
-		lay_str(LINE_MAIN, phase_name(st->phase_type));
-	fmt_time(t1, sizeof(t1), st->remaining_s);
-	lay_text(LINE_SUB, str(S_RUN_LEFT), cycle_recipe_name(st->recipe), t1);
-	fmt_temp(t2, sizeof(t2), st->temp_dc);
-	if (st->setpoint_c)
-		lay_text(LINE_DETAIL, str(S_RUN_WATER_SETPOINT), t2, st->setpoint_c, no_dose);
-	else
-		lay_text(LINE_DETAIL, str(S_RUN_WATER), t2, no_dose);
-	if (st->state != LINK_ST_CANCELLING && fmt_ready(t1, sizeof(t1), st->remaining_s))
-		lay_text(LINE_EXTRA, "%s", t1);
-	if (total_s)
-		lay_bar(100 * (total_s - st->remaining_s) / total_s);
-	if (st->state != LINK_ST_CANCELLING)
-		lay_str(LINE_HINT, S_HINT_PAUSE);
+	run_frame(s);
+	if (st->state == LINK_ST_PREFILL) {
+		lay_str(SL_TITLE, S_PREFILL);
+	} else if (st->state == LINK_ST_CANCELLING) {
+		lay_str(SL_TITLE, S_CANCELLING);
+		return;
+	} else {
+		lay_str(SL_TITLE, phase_name(st->phase_type));
+	}
+	lay_ok(S_ACT_PAUSE);
 }
 
 const struct screen scr_running = {

@@ -8,6 +8,7 @@
 #include "app.h"
 #include "commands.h"
 #include "cycles.h"
+#include "layout.h"
 
 struct screen {
 	// Menu screens: on push. State screens: when they become shown
@@ -23,7 +24,7 @@ struct screen {
 	bool local_ok;			// OK only from the device keys, not from key injection
 };
 
-extern const struct screen scr_idle, scr_cycles, scr_custom, scr_settings, scr_visible, scr_network, scr_cassette;
+extern const struct screen scr_idle, scr_custom, scr_settings, scr_visible, scr_network, scr_cassette;
 extern const struct screen scr_empty;
 extern const struct screen scr_update, scr_link, scr_end, scr_fault, scr_paused, scr_running, scr_confirm;
 
@@ -41,12 +42,13 @@ void start_cycle(const struct cycle_sel *sel, const struct app_state *s);
 void start_cycle_now(const struct cycle_sel *sel);
 void scr_empty_set(const struct cycle_sel *sel);
 
-// Next or previous entry of a wrapping list
-uint8_t step_sel(uint8_t sel, uint8_t key, uint8_t count);
+// Running and paused screens: cycle, temperature, remaining and finish time, progress
+void run_frame(const struct app_state *s);
+// Cassette type and count, or read state
+void cart_summary(enum slot sl, const struct app_state *s);
 
-// Cycle lists: one entry per enum cycle_id, then back
-#define LIST_BACK		CYC_COUNT
-
-// Skips hidden cycles
-uint8_t step_visible(uint8_t sel, uint8_t key);
+// Menu lists: < > step without wrap, < on the first entry pops the screen; false for other keys
+bool list_step(uint8_t *sel, uint8_t key, uint8_t n);
+// Two options (lay_options): < selects the first, > the second; OK returns the selected one, otherwise -1
+int option_key(uint8_t *sel, uint8_t key);
 unsigned visible_count(void);

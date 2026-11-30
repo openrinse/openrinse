@@ -309,16 +309,18 @@ bool devtools_cmd(int argc, char **argv, void (*out)(const char *fmt, ...))
 		return true;
 	}
 	if (argc >= 2 && !strcmp(argv[0], "key")) {
-		static const char *const names[] = { [KEY_PREV] = "prev", [KEY_NEXT] = "next", [KEY_OK] = "ok" };
+		static const char *const names[] = {
+			[KEY_PREV] = "prev", [KEY_NEXT] = "next", [KEY_OK] = "ok", [KEY_BACK] = "back",
+		};
 
 		for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
-			if (!strcmp(argv[1], names[k])) {
+			if (names[k] && !strcmp(argv[1], names[k])) {
 				input_inject(k);
 				out("OK key %s\n", names[k]);
 				return true;
 			}
 		}
-		out("ERR usage: key prev|next|ok\n");
+		out("ERR usage: key prev|next|ok|back\n");
 		return true;
 	}
 	if (argc >= 2 && !strcmp(argv[0], "service")) {

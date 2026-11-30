@@ -22,6 +22,7 @@ static const char *TAG = "ui";
 #define INPUT_PERIOD_MS		LIGHTS_STEP_MS
 #define TOUCH_DEBOUNCE_SAMPLES	5	// 50 ms; isolated low samples were seen without a touch
 #define TOUCH_COOLDOWN_MS	2000	// opening the door touches the handle electrode repeatedly
+#define HOLD_BACK_MS		700
 
 static const int btn_pin[BTN_COUNT] = { PIN_BTN_PREV, PIN_BTN_NEXT, PIN_BTN_OK };
 static int btn_idle[BTN_COUNT];
@@ -113,7 +114,7 @@ static bool touch_accept(void)
 static void input_task(void *arg)
 {
 	bool was_touched = false;
-	unsigned touch_run = 0;
+	unsigned touch_run = 0, prev_held = 0;
 
 	ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 	for (;;) {
@@ -132,6 +133,9 @@ static void input_task(void *arg)
 			}
 			btn_down[i] = down;
 		}
+		prev_held = btn_down[KEY_PREV] ? prev_held + 1 : 0;
+		if (prev_held == HOLD_BACK_MS / INPUT_PERIOD_MS)
+			key_event(KEY_BACK);
 		touch_channel_read_data(touch_ch, TOUCH_CHAN_DATA_TYPE_SMOOTH, &smooth);
 		touch_smooth = smooth;
 		touch_run = touch_active(smooth) ? touch_run + 1 : 0;

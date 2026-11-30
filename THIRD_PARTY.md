@@ -8,8 +8,11 @@
 | cJSON (`espressif/cjson`) | 1.7.19~2 | `firmware/esp32` | MIT | IDF component manager, pinned in `dependencies.lock` |
 | CMSIS Core (Arm, CMSIS_6) | 6.4.0 | `firmware/stm32` | Apache-2.0 | Header subset copied to `firmware/stm32/third_party/cmsis_core` |
 | CMSIS device headers STM32F0 (ST, `cmsis-device-f0`) | 2.3.8 | `firmware/stm32` | Apache-2.0 | Header subset copied to `firmware/stm32/third_party/cmsis_device_f0` |
+| Roboto (googlefonts/roboto-classic, variable) | 3.011 | `firmware/esp32` | OFL-1.1 | Glyph bitmaps generated into `firmware/esp32/main/ui/fonts` (`tools/fonts.sh`) |
+| Font Awesome Free 5 (from LVGL `scripts/built_in_font`) | 5 | `firmware/esp32` | OFL-1.1 (font), CC BY 4.0 (icons) | Icon bitmaps generated into `firmware/esp32/main/ui/fonts` |
+| DejaVu Sans (from LVGL `scripts/built_in_font`) | 2.x | `firmware/esp32` | Bitstream Vera licence | Arrow glyph U+2192 generated into `firmware/esp32/main/ui/fonts` |
 
-Host tools use the Python standard library only.
+Host tools use the Python standard library only, except `firmware/esp32/tools/fontgen.py` (Pillow with FreeType and raqm).
 
 Not part of this repository: stock firmware images, data extracted from them, and vendor documents (datasheets,
 reference manuals).

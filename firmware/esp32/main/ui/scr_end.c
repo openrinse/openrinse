@@ -65,19 +65,25 @@ static void render(const struct app_state *s)
 {
 	char t[24];
 
+	lay_ok(S_ACT_CONTINUE);
 	if (s->link.end_reason == LINK_END_START_FAILED) {
-		lay_colour(COL_WARN);
-		lay_str(LINE_MAIN, S_END_START_FAILED);
-		lay_str(LINE_SUB, S_END_CHECK_SUPPLY);
-		lay_str(LINE_HINT, S_HINT_CONTINUE);
+		lay_role(ROLE_WARN);
+		lay_icon(ICON_WARN);
+		lay_str(SL_TITLE, S_END_START_FAILED);
+		lay_str(SL_BODY, S_END_CHECK_SUPPLY);
 		return;
 	}
 	if (esp_timer_get_time() >= until)
 		dismiss(s);
-	lay_str(LINE_MAIN, end_text(s->link.end_reason));
+	if (s->link.end_reason == LINK_END_ABORTED) {
+		lay_role(ROLE_ERROR);
+		lay_icon(ICON_ERROR);
+	} else {
+		lay_icon(s->link.end_reason == LINK_END_DONE ? ICON_DONE : ICON_STOP);
+	}
+	lay_str(SL_TITLE, end_text(s->link.end_reason));
 	fmt_time(t, sizeof(t), s->link.end_active_s);
-	lay_text(LINE_SUB, str(S_END_DURATION), t);
-	lay_str(LINE_HINT, S_HINT_CONTINUE);
+	lay_text(SL_BODY, str(S_END_DURATION), t);
 }
 
 const struct screen scr_end = {

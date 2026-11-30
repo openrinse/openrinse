@@ -322,7 +322,7 @@ static int written(uint8_t src)
 	ESP_LOGI(TAG, "version %s written, %lu B", w.version, (unsigned long)w.written);
 	if (!settings_get(SET_UPDATE_CONFIRM))
 		return UPDATE_OK;
-	snprintf(detail, sizeof(detail), str(S_UPDATE_VERSION), w.version);
+	snprintf(detail, sizeof(detail), str(S_UPDATE_VERSION), esp_app_get_description()->version, w.version);
 	err = confirm_request(CONFIRM_UPDATE, detail, install_confirmed, (void *)(uintptr_t)src);
 	if (err) {
 		set_state(UPDATE_ERROR, confirm_err_str(err));

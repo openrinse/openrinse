@@ -1,0 +1,271 @@
+#include <math.h>
+#include <stdlib.h>
+
+#include "wave.h"
+
+// Geometry in px; Material 3 wavy indicator proportions scaled to the panel
+#define STROKE		6
+#define AMPLITUDE	3.0f
+#define WAVELENGTH	40
+#define SPEED		30		// px/s; crests travel towards 0 % as in Compose
+#define FRAME_MS	33		// about 1 px per frame at SPEED
+#define GAP		6
+#define STOP		4
+#define TRANSITION_MS	500
+// Flat near both ends (Compose: progress <= 10 % or >= 95 %)
+#define WAVY_MIN	10
+#define WAVY_MAX	95
+// Cap windows: round caps and the stroke next to them, rendered per frame
+#define WIN_MAX		(4 * STROKE)
+
+// The stroke is an A8 coverage mask. The wave is periodic, so one strip of width + one wavelength is rendered
+// per amplitude and drawn shifted by the phase; only the two cap windows are rendered every frame. Moving the
+// wave costs a blit of the active part instead of evaluating the curve for every pixel.
+struct mask {
+	uint8_t *px;
+	int32_t w;
+	lv_image_dsc_t img;
+};
+
+struct wave {
+	uint8_t percent;
+	bool wavy, strip_dirty;
+	uint32_t active, track;
+	float blend;			// 0 flat .. 1 full amplitude
+	float strip_amp;
+	int32_t phase;			// px, 0..WAVELENGTH-1
+	uint32_t tick_ms;
+	int32_t width;
+	struct mask strip, win[2];
+	uint8_t win_px[2][WIN_MAX * WAVE_HEIGHT];
+	lv_timer_t *timer;
+};
+
+static struct wave *data(lv_obj_t *o)
+{
+	return lv_obj_get_user_data(o);
+}
+
+static float ease(float t)
+{
+	return t < 0.5f ? 4 * t * t * t : 1 - powf(-2 * t + 2, 3) / 2;
+}
+
+static float amplitude(const struct wave *w)
+{
+	return AMPLITUDE * ease(w->blend);
+}
+
+static void mask_image(struct mask *m, int32_t w)
+{
+	m->w = w;
+	m->img.header.magic = LV_IMAGE_HEADER_MAGIC;
+	m->img.header.cf = LV_COLOR_FORMAT_A8;
+	m->img.header.w = w;
+	m->img.header.h = WAVE_HEIGHT;
+	m->img.header.stride = w;
+	m->img.data_size = (uint32_t)w * WAVE_HEIGHT;
+	m->img.data = m->px;
+}
+
+// Coverage of columns [c0, c1) of the stroke of width STROKE along y = mid + amp * sin(k (x + phase)) from xs to
+// xe with round caps (xs > xe: infinite stroke), x relative to the left edge of the object, column c0 at mask
+// column 0. Distance to the curve: vertical distance times cos(slope angle), adequate for the small slopes here.
+static void render(struct mask *m, int32_t c0, int32_t c1, float xs, float xe, float amp, int32_t phase)
+{
+	const float k = 2 * (float)M_PI / WAVELENGTH, r = STROKE / 2.0f, mid = WAVE_HEIGHT / 2.0f;
+	bool capped = xs <= xe;
+
+	lv_memzero(m->px, (size_t)m->w * WAVE_HEIGHT);
+	for (int32_t c = c0; c < c1; c++) {
+		float px = c + 0.5f, cx = !capped ? px : px < xs ? xs : px > xe ? xe : px;
+		float a = k * (cx + phase);
+		float yc = mid + amp * sinf(a), s = amp * k * cosf(a);
+		float norm = 1 / sqrtf(1 + s * s);
+		bool cap = cx != px;
+
+		for (int32_t row = 0; row < WAVE_HEIGHT; row++) {
+			float dy = row + 0.5f - yc;
+			float d = cap ? sqrtf((px - cx) * (px - cx) + dy * dy) : fabsf(dy) * norm;
+			float cov = r + 0.5f - d;
+
+			if (cov > 0)
+				m->px[row * m->w + c - c0] = cov >= 1 ? 255 : (uint8_t)(cov * 255);
+		}
+	}
+}
+
+static void rect(lv_layer_t *layer, uint32_t colour, int32_t x1, int32_t y1, int32_t x2, int32_t y2)
+{
+	lv_draw_rect_dsc_t d;
+	lv_area_t a = { x1, y1, x2, y2 };
+
+	if (x2 < x1)
+		return;
+	lv_draw_rect_dsc_init(&d);
+	d.bg_color = lv_color_hex(colour);
+	d.radius = LV_RADIUS_CIRCLE;
+	lv_draw_rect(layer, &d, &a);
+}
+
+// Draws mask m with its column 0 at x, limited to columns [cx1, cx2]
+static void blit(lv_layer_t *layer, struct mask *m, uint32_t colour, int32_t x, int32_t y, int32_t cx1, int32_t cx2)
+{
+	lv_area_t clip = { cx1, y, cx2, y + WAVE_HEIGHT - 1 }, saved = layer->_clip_area;
+	lv_area_t area = { x, y, x + m->w - 1, y + WAVE_HEIGHT - 1 };
+	lv_draw_image_dsc_t d;
+
+	clip.x1 = LV_MAX(clip.x1, saved.x1);
+	clip.y1 = LV_MAX(clip.y1, saved.y1);
+	clip.x2 = LV_MIN(clip.x2, saved.x2);
+	clip.y2 = LV_MIN(clip.y2, saved.y2);
+	if (clip.x2 < clip.x1 || clip.y2 < clip.y1)
+		return;
+	layer->_clip_area = clip;
+	lv_draw_image_dsc_init(&d);
+	d.src = &m->img;
+	d.recolor = lv_color_hex(colour);
+	d.recolor_opa = LV_OPA_COVER;
+	lv_draw_image(layer, &d, &area);
+	layer->_clip_area = saved;
+}
+
+static float head(const struct wave *w)
+{
+	return STROKE / 2.0f + (w->width - STROKE) * w->percent / 100.0f;
+}
+
+static void draw_active(struct wave *w, lv_layer_t *layer, const lv_area_t *a)
+{
+	float r = STROKE / 2.0f, xs = r, xe = head(w), amp = amplitude(w);
+	int32_t ws = (int32_t)ceilf(xs + r + 1), we = (int32_t)floorf(xe - r - 1);
+	int32_t end = (int32_t)ceilf(xe + r + 1);
+
+	if (end > w->width)
+		end = w->width;
+	if (we - ws < 1)
+		ws = we = end;
+	if (ws > WIN_MAX || end - we > WIN_MAX)
+		return;
+	if (w->strip.px && (w->strip_dirty || w->strip_amp != amp)) {
+		render(&w->strip, 0, w->strip.w, 1, 0, amp, 0);
+		w->strip_amp = amp;
+		w->strip_dirty = false;
+	}
+	render(&w->win[0], 0, ws, xs, xe, amp, w->phase);
+	blit(layer, &w->win[0], w->active, a->x1, a->y1, a->x1, a->x1 + ws - 1);
+	if (we > ws) {
+		render(&w->win[1], we, end, xs, xe, amp, w->phase);
+		blit(layer, &w->win[1], w->active, a->x1 + we, a->y1, a->x1 + we, a->x1 + end - 1);
+		if (w->strip.px)
+			blit(layer, &w->strip, w->active, a->x1 - w->phase, a->y1, a->x1 + ws, a->x1 + we - 1);
+	}
+}
+
+static void draw(lv_event_t *e)
+{
+	lv_obj_t *o = lv_event_get_target(e);
+	lv_layer_t *layer = lv_event_get_layer(e);
+	struct wave *w = data(o);
+	lv_area_t a;
+	int32_t y;
+
+	lv_obj_get_coords(o, &a);
+	if (lv_area_get_width(&a) != w->width) {
+		w->width = lv_area_get_width(&a);
+		free(w->strip.px);
+		w->strip.px = malloc((size_t)(w->width + WAVELENGTH) * WAVE_HEIGHT);
+		mask_image(&w->strip, w->strip.px ? w->width + WAVELENGTH : 0);
+		w->strip_dirty = true;
+	}
+	y = a.y1 + (WAVE_HEIGHT - STROKE) / 2;
+	if (w->percent < 100) {
+		int32_t ts = w->percent ? (int32_t)(head(w) + STROKE / 2.0f + GAP) : 0;
+
+		rect(layer, w->track, a.x1 + ts, y, a.x2, y + STROKE - 1);
+		rect(layer, w->active, a.x2 - (STROKE + STOP) / 2 + 1, y + (STROKE - STOP) / 2,
+		     a.x2 - (STROKE - STOP) / 2, y + (STROKE + STOP) / 2 - 1);
+	}
+	if (w->percent)
+		draw_active(w, layer, &a);
+}
+
+// Only the active part changes while the wave moves
+static void invalidate_active(lv_obj_t *o, struct wave *w)
+{
+	lv_area_t a;
+
+	lv_obj_get_coords(o, &a);
+	a.x2 = a.x1 + (int32_t)ceilf(head(w) + STROKE / 2.0f + 1);
+	lv_obj_invalidate_area(o, &a);
+}
+
+static void frame(lv_timer_t *t)
+{
+	lv_obj_t *o = lv_timer_get_user_data(t);
+	struct wave *w = data(o);
+	uint32_t now = lv_tick_get(), dt = now - w->tick_ms;
+	float target = w->wavy && w->percent > WAVY_MIN && w->percent < WAVY_MAX ? 1 : 0;
+	int32_t phase = (int32_t)((uint64_t)now * SPEED / 1000 % WAVELENGTH);
+	bool changed = false;
+
+	w->tick_ms = now;
+	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) || !w->percent)
+		return;
+	if (dt > 500)
+		dt = 0;
+	if (w->blend != target) {
+		float step = (float)dt / TRANSITION_MS;
+
+		w->blend = target > w->blend ? fminf(target, w->blend + step) : fmaxf(target, w->blend - step);
+		changed = true;
+	}
+	if (w->blend > 0 && phase != w->phase) {
+		w->phase = phase;
+		changed = true;
+	}
+	if (changed)
+		invalidate_active(o, w);
+}
+
+static void deleted(lv_event_t *e)
+{
+	struct wave *w = data(lv_event_get_target(e));
+
+	lv_timer_delete(w->timer);
+	free(w->strip.px);
+	lv_free(w);
+}
+
+lv_obj_t *wave_create(lv_obj_t *parent)
+{
+	lv_obj_t *o = lv_obj_create(parent);
+	struct wave *w = lv_malloc_zeroed(sizeof(*w));
+
+	lv_obj_remove_style_all(o);
+	lv_obj_set_height(o, WAVE_HEIGHT);
+	lv_obj_set_user_data(o, w);
+	lv_obj_add_event_cb(o, draw, LV_EVENT_DRAW_MAIN, NULL);
+	lv_obj_add_event_cb(o, deleted, LV_EVENT_DELETE, NULL);
+	for (int i = 0; i < 2; i++) {
+		w->win[i].px = w->win_px[i];
+		mask_image(&w->win[i], WIN_MAX);
+	}
+	w->timer = lv_timer_create(frame, FRAME_MS, o);
+	return o;
+}
+
+void wave_set(lv_obj_t *o, unsigned percent, uint32_t active, uint32_t track, bool wavy)
+{
+	struct wave *w = data(o);
+
+	if (percent > 100)
+		percent = 100;
+	if (w->percent == percent && w->active == active && w->track == track && w->wavy == wavy)
+		return;
+	w->percent = percent;
+	w->active = active;
+	w->track = track;
+	w->wavy = wavy;
+	lv_obj_invalidate(o);
+}
