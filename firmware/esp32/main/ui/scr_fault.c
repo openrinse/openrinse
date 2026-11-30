@@ -11,7 +11,7 @@ static void track(const struct app_state *s)
 	if (!s->link.status_valid)
 		return;
 	if (s->link.st.fault && s->link.st.fault != seen)
-		sound_alert();
+		sound_melody(MELODY_FAULT);
 	seen = s->link.st.fault;
 	if (!s->link.st.fault)
 		app_fault_ack(0);

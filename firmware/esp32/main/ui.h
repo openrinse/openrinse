@@ -6,7 +6,8 @@
 
 void ui_start(void);
 bool ui_running(void);
-void ui_beep(int hz, int ms);
+// Built-in melody name (start, finish, fault, attention) or RTTTL text; false if neither or UI not running
+bool ui_sound(const char *text);
 void ui_status(char *buf, size_t len);
 // Control port requests, applied by the next UI tick; false: UI not running or standby not allowed on this screen
 bool ui_standby(void);

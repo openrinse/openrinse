@@ -40,7 +40,7 @@ static const char *TAG = "ctrl";
 #define CMD_WAIT_MS		10000
 #define LOG_DEFAULT		20
 #define LOG_MAX			2000
-#define CTRL_LINE_MAX		96
+#define CTRL_LINE_MAX		224	// config attention_melody <SETTING_STR_MAX>
 #define CTRL_ARGS_MAX		6
 #define AUTH_FAILS_MAX		3
 #define CTRL_STACK		5120	// PBKDF2 contexts in auth_check()
@@ -462,40 +462,34 @@ static void cmd_update(const char *arg)
 // Value forms from the schema; ntp also accepts "dhcp" for empty
 static void config_usage(const char *prefix, const char *suffix)
 {
-	char buf[200];
-	size_t n = snprintf(buf, sizeof(buf), "%sconfig [", prefix);
-
-	for (int id = 0; id < SET_COUNT && n < sizeof(buf); id++) {
+	out("%sconfig [", prefix);
+	for (int id = 0; id < SET_COUNT; id++) {
 		const struct setting_def *d = settings_def(id);
 
 		if (d->access & SETTING_INTERNAL)
 			continue;
-		n += snprintf(buf + n, sizeof(buf) - n, "%s ", d->name);
-		if (n >= sizeof(buf))
-			break;
+		out("%s ", d->name);
 		switch (d->type) {
 		case SETTING_BOOL:
-			n += snprintf(buf + n, sizeof(buf) - n, "on|off");
+			out("on|off");
 			break;
 		case SETTING_ENUM:
-			for (unsigned v = 0; v <= d->max && v < SETTING_ENUM_MAX && n < sizeof(buf); v++)
-				n += snprintf(buf + n, sizeof(buf) - n, "%s%s", v ? "|" : "", d->names[v]);
+			for (unsigned v = 0; v <= d->max && v < SETTING_ENUM_MAX; v++)
+				out("%s%s", v ? "|" : "", d->names[v]);
 			break;
 		case SETTING_UINT:
-			n += snprintf(buf + n, sizeof(buf) - n, "%lu..%lu", (unsigned long)d->min,
-				      (unsigned long)d->max);
+			out("%lu..%lu", (unsigned long)d->min, (unsigned long)d->max);
 			break;
 		case SETTING_MASK:
-			n += snprintf(buf + n, sizeof(buf) - n, "<mask>");
+			out("<mask>");
 			break;
 		case SETTING_STRING:
-			n += snprintf(buf + n, sizeof(buf) - n, "%s", id == SET_NTP ? "dhcp|<server>" : "<text>");
+			out("%s", id == SET_NTP ? "dhcp|<server>" : d->hint == S_SET_MELODY_HINT ? "<rtttl>|off" : "<text>");
 			break;
 		}
-		if (n < sizeof(buf))
-			n += snprintf(buf + n, sizeof(buf) - n, " | ");
+		out(" | ");
 	}
-	out("%scycle <name> on|off]%s", buf, suffix);
+	out("cycle <name> on|off]%s", suffix);
 }
 
 static void print_config(void)
@@ -605,7 +599,8 @@ static void print_help(void)
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart rewind | ");
 	out("stm32 info | stm32 update | update [check|install] | confirm | wifi [setup] | mqtt | ");
 	config_usage("", "");
-	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | reboot\n");
+	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | ");
+	out("sound start|finish|fault|attention|<rtttl> | reboot\n");
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 	out("devtools: " DEVTOOLS_HELP "\n");
 #endif
@@ -673,6 +668,8 @@ static void cmd(char *line)
 		bool on = !argv[1] || strcmp(argv[1], "off");
 
 		out("%s\n", ui_pattern(on) ? (on ? "OK pattern on" : "OK pattern off") : "ERR UI not running");
+	} else if (!strcmp(argv[0], "sound") && argc >= 2) {
+		out("%s\n", ui_sound(argv[1]) ? "OK sound" : "ERR usage: sound start|finish|fault|attention|<rtttl>");
 	} else if (!strcmp(argv[0], "wake")) {
 		out("%s\n", ui_wake() ? "OK wake" : "ERR UI not running");
 	} else if (!strcmp(argv[0], "reboot")) {

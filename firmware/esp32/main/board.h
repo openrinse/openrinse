@@ -3,7 +3,7 @@
 
 #include "driver/uart.h"
 
-#define PIN_AMP			2	// audio amplifier enable on older revisions; piezo disc on rev 2.4
+#define PIN_AMP			2	// audio amplifier enable on older revisions
 #define PIN_LCD_BL		4
 #define PIN_LCD_CS		13
 #define PIN_KEY_LED		14

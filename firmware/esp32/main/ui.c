@@ -368,9 +368,9 @@ static void tick(lv_timer_t *t)
 	alive = true;
 }
 
-void ui_beep(int hz, int ms)
+bool ui_sound(const char *text)
 {
-	sound_beep(hz, ms);
+	return alive && sound_preview(text);
 }
 
 void ui_start(void)

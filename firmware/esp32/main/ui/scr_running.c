@@ -2,6 +2,7 @@
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
+#include "sound.h"
 
 static uint16_t total_s;
 
@@ -24,9 +25,19 @@ static enum str_id phase_name(uint8_t type)
 static void track(const struct app_state *s)
 {
 	const struct link_status *st = &s->link.st;
+	static uint32_t starts;
+	static bool start_sound;
 
+	start_sound |= s->link.starts != starts;
+	starts = s->link.starts;
 	if (!s->link.status_valid)
 		return;
+	// First STATUS of the new cycle; a start into the water pause gets the attention melody only
+	if (start_sound && st->state != LINK_ST_IDLE) {
+		if (st->state != LINK_ST_PAUSED || st->pause_reason != LINK_PAUSE_WATER)
+			sound_melody(MELODY_START);
+		start_sound = false;
+	}
 	if (st->state == LINK_ST_IDLE)
 		total_s = 0;
 	else if (st->remaining_s > total_s)

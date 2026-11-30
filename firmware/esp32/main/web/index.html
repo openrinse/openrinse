@@ -170,10 +170,13 @@ function cur(e,s){
  let m=0;e.querySelectorAll('input').forEach(c=>{if(!c.checked)m|=1<<c.dataset.b});
  return m==parseInt(s.value)?undefined:'0x'+m.toString(16).padStart(3,'0');
 }
+const EXTRA={tz:['From browser',e=>e.value=tzPosix()]};
+['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
+ e=>e.value=='off'?msg('No melody'):api('sound',{melody:e.value||m}).then(r=>msg(r._s==200?'':err(r)))]);
 function load(){api('settings').then(l=>{
  S=l;const f=$('f');f.textContent='';
- l.forEach(s=>{const e=field(s),lb=el('label',{},s.label,s.name!='tz'?e:
-   el('span',{className:'row'},e,el('button',{type:'button',textContent:'From browser',disabled:e.disabled,onclick:()=>e.value=tzPosix()})));
+ l.forEach(s=>{const e=field(s),x=EXTRA[s.name],lb=el('label',{},s.label,!x?e:
+   el('span',{className:'row'},e,el('button',{type:'button',textContent:x[0],disabled:e.disabled,onclick:()=>x[1](e)})));
   const h=[s.hint,s.flags.includes('boot')&&'Applied after reboot.'].filter(x=>x).join(' ');
   if(h)lb.append(el('small',{},h));
   f.append(lb);

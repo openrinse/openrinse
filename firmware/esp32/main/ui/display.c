@@ -17,7 +17,7 @@
 #include "stm32.h"
 #include "display.h"
 
-#define LVGL_STACK		5120	// high-water mark 3.7 KB used of 7 KB (port default)
+#define LVGL_STACK		6144	// high-water mark 4.2 KB (M5 UI, 2026-11-30)
 #define DRAW_LINES		10	// two DMA buffers of 6.4 KB; 20 lines cost 12.8 KB more heap
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command

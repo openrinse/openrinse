@@ -1,3 +1,5 @@
+#include <string.h>
+
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "freertos/FreeRTOS.h"
@@ -5,22 +7,48 @@
 #include "freertos/task.h"
 
 #include "board.h"
+#include "rtttl.h"
+#include "settings.h"
 #include "sound.h"
 
 #define TONE_DUTY		200
 #define KEY_HZ			4200
 #define KEY_MS			14
-#define ALERT_HZ		2700
-#define ALERT_MS		120
-#define ALERT_GAP_MS		90
-#define ALERT_BEEPS		3
+#define GAP_DIV			8	// articulation gap: 1/8 of the note, so repeated notes stay separate
+#define GAP_MAX_MS		30
+#define PREVIEW			MELODY_COUNT	// above all melodies
 
 struct tone {
-	int hz;
-	int ms;
+	int16_t hz;			// 0: pause
+	uint16_t ms;
+	int8_t melody;			// enum melody or PREVIEW, -1: tone
+};
+
+static const char *const names[MELODY_COUNT] = {
+	[MELODY_START] = "start",
+	[MELODY_FINISH] = "finish",
+	[MELODY_FAULT] = "fault",
+	[MELODY_ATTENTION] = "attention",
+};
+
+static const char *const builtin[MELODY_COUNT] = {
+	[MELODY_START] = "start:d=16,o=7,b=150:16g6,16c7,16d7,8g7",
+	[MELODY_FINISH] = "finish:d=8,o=6,b=250:f#,a#,c#7,f7,4f#7.",
+	[MELODY_FAULT] = "fault:d=8,o=6,b=200:16d7,16c#7,16c7,8p,16d7,16c#7,16c7",
+	[MELODY_ATTENTION] = "attention:d=8,o=6,b=250:8c#7,8g#7",
+};
+
+static const enum setting_id setting[MELODY_COUNT] = {
+	[MELODY_START] = SET_START_MELODY,
+	[MELODY_FINISH] = SET_FINISH_MELODY,
+	[MELODY_FAULT] = SET_FAULT_MELODY,
+	[MELODY_ATTENTION] = SET_ATTENTION_MELODY,
 };
 
 static QueueHandle_t tone_q;
+static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+static char preview[SETTING_STR_MAX + 1];
+static char text[SETTING_STR_MAX + 1];		// tone task
 
 static void tone_init(void)
 {
@@ -43,25 +71,92 @@ static void tone_init(void)
 	ESP_ERROR_CHECK(ledc_channel_config(&c));
 }
 
+static void tone_on(int hz)
+{
+	gpio_set_level(PIN_AMP, 1);
+	ledc_set_freq(LEDC_HIGH_SPEED_MODE, LEDC_TIMER_0, hz);
+	ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, TONE_DUTY);
+	ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
+}
+
+static void tone_off(void)
+{
+	ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, 0);
+	ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
+}
+
+// True if a tone or a melody of priority m or higher is queued: melody m stops. Lower melodies are dropped.
+static bool wait(uint32_t ms, int m)
+{
+	TickType_t end = xTaskGetTickCount() + pdMS_TO_TICKS(ms);
+	struct tone t;
+
+	for (TickType_t now = xTaskGetTickCount(); (int32_t)(end - now) > 0; now = xTaskGetTickCount()) {
+		if (xQueuePeek(tone_q, &t, end - now) != pdTRUE)
+			return false;
+		if (t.melody < 0 || t.melody >= m)
+			return true;
+		xQueueReceive(tone_q, &t, 0);
+	}
+	return false;
+}
+
+
+// Text of melody m in text[]; false: none
+static bool load(int m)
+{
+	if (m == PREVIEW) {
+		taskENTER_CRITICAL(&lock);
+		strcpy(text, preview);
+		taskEXIT_CRITICAL(&lock);
+	} else {
+		settings_get_str(setting[m], text, sizeof(text));
+		if (!strcmp(text, MELODY_OFF))
+			return false;
+		if (!text[0])
+			strcpy(text, builtin[m]);
+	}
+	return true;
+}
+
+static void play(int m)
+{
+	struct rtttl r;
+	struct rtttl_note n;
+
+	if (!load(m) || !rtttl_check(text))
+		return;
+	rtttl_begin(&r, text);
+	while (rtttl_next(&r, &n) > 0) {
+		uint16_t gap = n.ms / GAP_DIV < GAP_MAX_MS ? n.ms / GAP_DIV : GAP_MAX_MS;
+
+		if (n.hz)
+			tone_on(n.hz);
+		if (wait(n.ms - gap, m)) {
+			tone_off();
+			return;
+		}
+		tone_off();
+		if (wait(gap, m))
+			return;
+	}
+}
+
 static void tone_task(void *arg)
 {
 	struct tone t;
 
 	for (;;) {
 		xQueueReceive(tone_q, &t, portMAX_DELAY);
-		if (!t.hz) {
+		if (t.melody >= 0) {
+			play(t.melody);
+		} else if (t.hz) {
+			tone_on(t.hz);
 			vTaskDelay(pdMS_TO_TICKS(t.ms));
-			if (!uxQueueMessagesWaiting(tone_q))
-				gpio_set_level(PIN_AMP, 0);
-			continue;
+			tone_off();
+		} else {
+			vTaskDelay(pdMS_TO_TICKS(t.ms));
 		}
-		gpio_set_level(PIN_AMP, 1);
-		ledc_set_freq(LEDC_HIGH_SPEED_MODE, LEDC_TIMER_0, t.hz);
-		ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, TONE_DUTY);
-		ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
-		vTaskDelay(pdMS_TO_TICKS(t.ms));
-		ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, 0);
-		ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
 		if (!uxQueueMessagesWaiting(tone_q))
 			gpio_set_level(PIN_AMP, 0);
 	}
@@ -74,23 +169,40 @@ void sound_init(void)
 	xTaskCreatePinnedToCore(tone_task, "tone", 2048, NULL, PRIO_TONE, NULL, CORE_APP);
 }
 
-void sound_beep(int hz, int ms)
+static void send(int hz, int ms, int melody)
 {
-	struct tone t = { hz, ms };
+	struct tone t = { hz, ms, melody };
 
 	if (tone_q)
 		xQueueSend(tone_q, &t, 0);
 }
 
-void sound_key_click(void)
+void sound_beep(int hz, int ms)
 {
-	sound_beep(KEY_HZ, KEY_MS);
+	send(hz, ms, -1);
 }
 
-void sound_alert(void)
+void sound_key_click(void)
 {
-	for (int i = 0; i < ALERT_BEEPS; i++) {
-		sound_beep(ALERT_HZ, ALERT_MS);
-		sound_beep(0, ALERT_GAP_MS);
-	}
+	send(KEY_HZ, KEY_MS, -1);
+}
+
+void sound_melody(enum melody m)
+{
+	if (m < MELODY_COUNT)
+		send(0, 0, m);
+}
+
+bool sound_preview(const char *s)
+{
+	for (int m = 0; m < MELODY_COUNT; m++)
+		if (!strcmp(s, names[m]))
+			s = builtin[m];
+	if (strlen(s) > SETTING_STR_MAX || !rtttl_check(s))
+		return false;
+	taskENTER_CRITICAL(&lock);
+	strcpy(preview, s);
+	taskEXIT_CRITICAL(&lock);
+	send(0, 0, PREVIEW);
+	return true;
 }

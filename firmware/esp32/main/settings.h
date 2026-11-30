@@ -19,6 +19,10 @@ enum setting_id {
 	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
 	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0
+	SET_START_MELODY,		// melodies: RTTTL, MELODY_OFF, or empty (default): built-in
+	SET_FINISH_MELODY,
+	SET_FAULT_MELODY,
+	SET_ATTENTION_MELODY,
 	SET_TZ,				// POSIX time zone; default "UTC0"
 	SET_NTP,			// NTP server; empty (default): server from DHCP, no fallback
 	SET_UPDATE_CONFIRM,		// installs and STM32 images need a button press; default on
@@ -53,7 +57,9 @@ enum setting_type {
 
 #define SETTING_SECRET_SHOWN	"********"
 
-#define SETTING_STR_MAX		63
+#define SETTING_TEXT_MAX	63	// names, addresses
+#define SETTING_STR_MAX		191	// longest string setting
+#define MELODY_OFF		"off"
 #define SETTING_ENUM_MAX	4
 
 enum setting_src {

@@ -26,7 +26,7 @@ static void track(const struct app_state *s)
 		return;
 	w = s->link.st.state == LINK_ST_PAUSED && s->link.st.pause_reason == LINK_PAUSE_WATER;
 	if (w && !water_seen)
-		sound_alert();
+		sound_melody(MELODY_ATTENTION);
 	water_seen = w;
 	if (s->link.st.state != LINK_ST_PAUSED)
 		sel = 0;

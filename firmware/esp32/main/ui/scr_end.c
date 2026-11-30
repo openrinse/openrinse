@@ -36,8 +36,12 @@ static void track(const struct app_state *s)
 {
 	static uint32_t ends;
 
-	if (s->link.cycle_ends != ends && s->link.end_reason == LINK_END_START_FAILED && saw_cycle)
-		sound_alert();
+	if (s->link.cycle_ends != ends && saw_cycle) {
+		if (s->link.end_reason == LINK_END_DONE)
+			sound_melody(MELODY_FINISH);
+		else if (s->link.end_reason == LINK_END_START_FAILED)
+			sound_melody(MELODY_ATTENTION);
+	}
 	ends = s->link.cycle_ends;
 	if (!s->link.status_valid || s->link.st.state == LINK_ST_IDLE)
 		return;

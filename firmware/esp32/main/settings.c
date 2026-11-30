@@ -12,6 +12,7 @@
 #include "board.h"
 #include "confirm.h"
 #include "evlog.h"
+#include "rtttl.h"
 #include "mqtt_ha.h"
 #include "settings.h"
 #include "update.h"
@@ -21,7 +22,7 @@
 static const char *TAG = "settings";
 
 #define NVS_NS			"openrinse"
-#define STR_SLOTS		10
+#define STR_POOL		1400	// sum of string max + 1
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
 
@@ -57,16 +58,40 @@ static const struct setting_def defs[SET_COUNT] = {
 		.def = 0, .max = HIDDEN_MAX,
 		.label = S_SET_HIDDEN_CYCLES, .hint = S_NONE,
 	},
+	[SET_START_MELODY] = {
+		.name = "start_melody", .nvs_key = "start_melody", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_START_MELODY,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_START_MELODY, .hint = S_SET_MELODY_HINT,
+	},
+	[SET_FINISH_MELODY] = {
+		.name = "finish_melody", .nvs_key = "finish_melody", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_FINISH_MELODY,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_FINISH_MELODY, .hint = S_SET_MELODY_HINT,
+	},
+	[SET_FAULT_MELODY] = {
+		.name = "fault_melody", .nvs_key = "fault_melody", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_FAULT_MELODY,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_FAULT_MELODY, .hint = S_SET_MELODY_HINT,
+	},
+	[SET_ATTENTION_MELODY] = {
+		.name = "attention_melody", .nvs_key = "attn_melody", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_ATTENTION_MELODY,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_ATTENTION_MELODY, .hint = S_SET_MELODY_HINT,
+	},
 	[SET_TZ] = {
 		.name = "tz", .nvs_key = "tz", .type = SETTING_STRING,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_TZ,
-		.min = 1, .max = SETTING_STR_MAX, .def_str = "UTC0",
+		.min = 1, .max = SETTING_TEXT_MAX, .def_str = "UTC0",
 		.label = S_SET_TZ, .hint = S_SET_TZ_HINT,
 	},
 	[SET_NTP] = {
 		.name = "ntp", .nvs_key = "ntp", .type = SETTING_STRING,
 		.access = SETTING_REMOTE | SETTING_BOOT, .log_id = EVLOG_SET_NTP,
-		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_NTP, .hint = S_SET_NTP_HINT,
 	},
 	[SET_UPDATE_CONFIRM] = {
@@ -84,13 +109,13 @@ static const struct setting_def defs[SET_COUNT] = {
 	[SET_UPDATE_REPO] = {
 		.name = "update_repo", .nvs_key = "upd_repo", .type = SETTING_STRING,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_REPO,
-		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_UPDATE_REPO, .hint = S_SET_UPDATE_REPO_HINT,
 	},
 	[SET_UPDATE_URL] = {
 		.name = "update_url", .nvs_key = "upd_url", .type = SETTING_STRING,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_URL,
-		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_UPDATE_URL, .hint = S_SET_UPDATE_URL_HINT,
 	},
 	[SET_RECENT_CYCLE] = {
@@ -111,19 +136,19 @@ static const struct setting_def defs[SET_COUNT] = {
 	[SET_MQTT_URI] = {
 		.name = "mqtt_uri", .nvs_key = "mqtt_uri", .type = SETTING_STRING,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_MQTT_URI,
-		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_MQTT_URI, .hint = S_SET_MQTT_URI_HINT,
 	},
 	[SET_MQTT_USER] = {
 		.name = "mqtt_user", .nvs_key = "mqtt_user", .type = SETTING_STRING,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_MQTT_USER,
-		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_MQTT_USER, .hint = S_NONE,
 	},
 	[SET_MQTT_PASS] = {
 		.name = "mqtt_pass", .nvs_key = "mqtt_pass", .type = SETTING_STRING,
 		.access = SETTING_REMOTE | SETTING_SECRET, .log_id = EVLOG_SET_MQTT_PASS,
-		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_MQTT_PASS, .hint = S_NONE,
 	},
 	[SET_MQTT_PREFIX] = {
@@ -136,8 +161,8 @@ static const struct setting_def defs[SET_COUNT] = {
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t num[SET_COUNT];
-static char strs[STR_SLOTS][SETTING_STR_MAX + 1];
-static int8_t slot[SET_COUNT];
+static char pool[STR_POOL];
+static char *strs[SET_COUNT];
 static uint32_t dirty;
 static uint32_t seq;
 static uint32_t store_errors;
@@ -181,6 +206,11 @@ static bool str_valid(enum setting_id id, const char *s)
 		return update_repo_valid(s);
 	case SET_UPDATE_URL:
 		return update_url_valid(s);
+	case SET_START_MELODY:
+	case SET_FINISH_MELODY:
+	case SET_FAULT_MELODY:
+	case SET_ATTENTION_MELODY:
+		return !n || !strcmp(s, MELODY_OFF) || rtttl_check(s);
 	default:
 		return true;
 	}
@@ -291,8 +321,8 @@ static void load(nvs_handle_t h, bool open, enum setting_id id)
 
 	num[id] = d->def;
 	if (is_str(id)) {
-		char *s = strs[slot[id]];
-		size_t n = SETTING_STR_MAX + 1;
+		char *s = strs[id];
+		size_t n = d->max + 1;
 
 		if (!open || nvs_get_str(h, d->nvs_key, s, &n) != ESP_OK || !str_valid(id, s))
 			strcpy(s, d->def_str);
@@ -316,11 +346,14 @@ void settings_init(void)
 	nvs_handle_t h;
 	bool open = nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK;
 	struct cycle_sel r;
-	int n = 0;
+	size_t used = 0;
 
 	for (int id = 0; id < SET_COUNT; id++) {
-		slot[id] = is_str(id) ? n++ : -1;
-		assert(n <= STR_SLOTS);
+		if (is_str(id)) {
+			assert(defs[id].max <= SETTING_STR_MAX && used + defs[id].max + 1 <= STR_POOL);
+			strs[id] = pool + used;
+			used += defs[id].max + 1;
+		}
 		load(h, open, id);
 	}
 	if (open)
@@ -387,7 +420,7 @@ void settings_get_str(enum setting_id id, char *buf, size_t len)
 		return;
 	buf[0] = 0;
 	if (valid_id(id) && is_str(id))
-		LOCKED(strlcpy(buf, strs[slot[id]], len));
+		LOCKED(strlcpy(buf, strs[id], len));
 }
 
 static int set_str(enum setting_id id, const char *value, enum setting_src src)
@@ -401,7 +434,7 @@ static int set_str(enum setting_id id, const char *value, enum setting_src src)
 		return SETTINGS_ERR_ACCESS;
 	if (!str_valid(id, value))
 		return SETTINGS_ERR_VALUE;
-	s = strs[slot[id]];
+	s = strs[id];
 	LOCKED(same = !strcmp(s, value); strcpy(s, value));
 	if (!same)
 		changed(id, strlen(value), src);

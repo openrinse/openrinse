@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "status.h"
 #include "strings.h"
+#include "ui.h"
 #include "update.h"
 #include "web.h"
 
@@ -338,6 +339,27 @@ static esp_err_t rewind_post(httpd_req_t *req)
 	return send_result(req, res, &d, j);
 }
 
+// ---- sound ----
+
+// {"melody": "<name>"|"<rtttl>"} plays it once, e.g. an unsaved finish melody
+static esp_err_t sound_post(httpd_req_t *req)
+{
+	cJSON *b, *m, *j;
+	bool ok;
+
+	if (!json_type(req))
+		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
+	b = recv_json(req);
+	m = cJSON_GetObjectItem(b, "melody");
+	ok = cJSON_IsString(m) && ui_sound(m->valuestring);
+	cJSON_Delete(b);
+	if (!ok)
+		return send_error(req, "400 Bad Request", "body {\"melody\": start|finish|fault|attention|<rtttl>}");
+	j = cJSON_CreateObject();
+	cJSON_AddStringToObject(j, "result", "OK");
+	return send_json(req, j, NULL);
+}
+
 // ---- settings ----
 
 static void add_flags(cJSON *o, uint8_t access)
@@ -530,5 +552,6 @@ void api_register(void)
 	web_register("/api/password", HTTP_POST, password_post, true);
 	web_register("/api/cassette", HTTP_GET, cassette_get, true);
 	web_register("/api/cassette/rewind", HTTP_POST, rewind_post, true);
+	web_register("/api/sound", HTTP_POST, sound_post, true);
 	debug_register();
 }
