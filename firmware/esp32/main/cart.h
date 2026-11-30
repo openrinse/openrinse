@@ -47,10 +47,17 @@ enum cart_use {
 	CART_USE_NONE,		// cycle without doses, cassette not read
 };
 
+// Dose settings; pct only for cycles with dose_scaled
+struct cart_dose {
+	bool absent;		// dosing without cassette
+	uint16_t pct[2];	// detergent, rinse aid
+};
+
 struct cart_start {
 	enum cart_use use;
 	bool dosing;
 	uint8_t flags;		// START flags sent
+	uint16_t dose_pct[2];	// sent with START, 100 if not scaled
 	int link_res;		// RECIPE or START result
 	struct cart_info ci;
 };
@@ -60,8 +67,9 @@ enum cart_res cart_read(struct cart_info *ci);
 // src: logged with EV_CART_REWIND (enum cmd_src)
 enum cart_res cart_rewind(struct cart_info *ci, uint8_t src);
 // Uploads a custom recipe, reads and decrements the counter of a dosing cycle, then sends START with the dosing,
-// prime and purge flags. dose_absent: dosing without cassette. CART_OK: START sent, result in out->link_res
-enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_absent, struct cart_start *out);
+// prime and purge flags and the dose scale. CART_OK: START sent, result in out->link_res
+enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,
+			 struct cart_start *out);
 #ifdef CONFIG_OPENRINSE_DEVTOOLS
 // Adds LINK_START_PRIME/PURGE to the next start of a dosing cycle (machine tests)
 void cart_force_flags(uint8_t flags);

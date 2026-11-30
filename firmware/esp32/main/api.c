@@ -298,6 +298,8 @@ static esp_err_t start_post(httpd_req_t *req)
 		cJSON_AddNumberToObject(j, "duration", cycle_duration_s(&rq.start.sel));
 		cJSON_AddStringToObject(j, "cassette_use", cart_use_str(d.start.use));
 		cJSON_AddBoolToObject(j, "dosing", d.start.dosing);
+		cJSON_AddNumberToObject(j, "detergent_percent", d.start.dose_pct[0]);
+		cJSON_AddNumberToObject(j, "rinse_aid_percent", d.start.dose_pct[1]);
 	}
 	return send_result(req, res, &d, j);
 }

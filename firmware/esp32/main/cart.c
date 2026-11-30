@@ -350,13 +350,14 @@ void cart_init(void)
 	pend_load();
 }
 
-enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_absent, struct cart_start *out)
+enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,
+			 struct cart_start *out)
 {
 	const struct cycle_def *def = cycle_get(sel->id);
 	struct link_start ls = { .fill = fill };
 	struct link_phase ph[CUSTOM_PHASES_MAX];
 	struct cart_info *ci = &out->ci;
-	uint8_t p[6];
+	uint8_t p[LINK_PAYLOAD_MAX];
 	enum cart_res res;
 
 	memset(out, 0, sizeof(*out));
@@ -384,7 +385,7 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_ab
 			return res;
 		if (!ci->present) {
 			out->use = CART_USE_ABSENT;
-			out->dosing = dose_absent;
+			out->dosing = dose->absent;
 		} else if (ci->count == 0) {
 			out->use = CART_USE_EMPTY;
 			out->dosing = ci->dose_empty;
@@ -410,6 +411,9 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, bool dose_ab
 #endif
 	}
 	ls.flags = out->flags;
+	ls.dose_scaled = def->dose_scaled && (dose->pct[0] != 100 || dose->pct[1] != 100);
+	for (int i = 0; i < 2; i++)
+		out->dose_pct[i] = ls.dose_pct[i] = ls.dose_scaled ? dose->pct[i] : 100;
 	out->link_res = linkm_command(LINK_START, p, link_enc_start(&ls, p), START_TIMEOUT_MS);
 	if (out->use == CART_USE_COUNTED && deferred()) {
 		if (out->link_res == LINK_RES_OK) {

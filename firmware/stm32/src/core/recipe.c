@@ -236,6 +236,21 @@ uint32_t recipe_phase_ms(const struct phase *p, bool drain_dose)
 	return ms;
 }
 
+uint32_t recipe_dose_ms(const struct phase *p, bool rinse, uint16_t pct)
+{
+	uint32_t ms = (rinse ? p->rinse : p->detergent) * 100u;
+	uint32_t avail = p->time_s * 1000u;
+
+	if (p->flags & DRAIN_DOSE_FLAGS)
+		return ms;
+	ms = ms * pct / 100u;
+	if (rinse && (p->flags & LINK_PHF_RINSE_LATE))
+		avail -= RINSE_LATE_MS;
+	if (ms > DOSE_MAX * 100u)
+		ms = DOSE_MAX * 100u;
+	return ms < avail ? ms : avail;
+}
+
 uint32_t recipe_total_s(const struct phase *ph, uint8_t n)
 {
 	uint32_t ms = 0;

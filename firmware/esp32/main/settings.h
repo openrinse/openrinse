@@ -17,6 +17,8 @@ enum setting_id {
 	SET_FILL,			// LINK_FILL_NV (manual) or LINK_FILL_YV (supply); default NV
 	SET_REMOTE_START,		// network sources may start a cycle; default off
 	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
+	SET_DOSE_DETERGENT_PCT,		// % of the bath doses in dose_scaled cycles, 0..LINK_DOSE_PCT_MAX; default 100
+	SET_DOSE_RINSE_PCT,
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
 	SET_KEY_SOUND,			// click on key press; default on
 	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0

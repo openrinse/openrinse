@@ -39,6 +39,9 @@ uint8_t recipe_validate(const struct phase *ph, uint8_t n, uint8_t *bad);
 
 // drain_dose: the phase runs its prime or purge doses, which may extend it
 uint32_t recipe_phase_ms(const struct phase *p, bool drain_dose);
+// Dose of one pump in phase p [ms]. Bath doses scaled by pct (START), at most 150 s and the phase time after the
+// dose start; prime and purge doses unscaled
+uint32_t recipe_dose_ms(const struct phase *p, bool rinse, uint16_t pct);
 // Worst case: all prime and purge doses run
 uint32_t recipe_total_s(const struct phase *ph, uint8_t n);
 // A BATH, BATH_PULSED or DRY phase needs a full tank at start; FILL without one may run dry (flush).

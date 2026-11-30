@@ -329,8 +329,9 @@ static void cmd_start(int argc, char **argv)
 	cs = &d.start;
 	out("cycle %s duration=%u s max_temp=%u fill=%s\n", cycle_get(sel->id)->name, cycle_duration_s(sel),
 	    cycle_max_temp(sel), fill_name(rq.start.fill));
-	out("cart use=%s count=%u dosing=%s prime=%d purge=%d\n", cart_use_str(cs->use), cs->ci.count,
-	    cs->dosing ? "on" : "off", !!(cs->flags & LINK_START_PRIME), !!(cs->flags & LINK_START_PURGE));
+	out("cart use=%s count=%u dosing=%s prime=%d purge=%d dose=%u/%u %%\n", cart_use_str(cs->use), cs->ci.count,
+	    cs->dosing ? "on" : "off", !!(cs->flags & LINK_START_PRIME), !!(cs->flags & LINK_START_PURGE),
+	    cs->dose_pct[0], cs->dose_pct[1]);
 	print_result(res, &d);
 }
 

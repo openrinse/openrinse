@@ -26,6 +26,7 @@ static struct {
 	uint8_t recipe_id;
 	uint8_t fill;
 	uint8_t start_flags;
+	uint16_t dose_pct[2];
 	const struct phase *ph;
 	uint8_t nph;
 	uint8_t phase;
@@ -186,8 +187,8 @@ static uint16_t dosing(const struct phase *p, uint32_t dt, bool run)
 	if (c.rinse_on)
 		c.rinse_ms += dt;
 	run = run && !(c.start_flags & LINK_START_NO_DOSE);
-	c.det_on = run && c.det_ms < p->detergent * 100u;
-	c.rinse_on = run && rinse_due && c.rinse_ms < p->rinse * 100u;
+	c.det_on = run && c.det_ms < recipe_dose_ms(p, false, c.dose_pct[0]);
+	c.rinse_on = run && rinse_due && c.rinse_ms < recipe_dose_ms(p, true, c.dose_pct[1]);
 	return (c.det_on ? OUT(DOSE_DETERGENT) : 0) | (c.rinse_on ? OUT(DOSE_RINSE) : 0);
 }
 
@@ -393,6 +394,8 @@ uint8_t cycle_start(const struct link_start *s)
 		return LINK_RES_BAD_PARAM;
 	if ((s->flags & LINK_START_NO_DOSE) && (s->flags & (LINK_START_PRIME | LINK_START_PURGE)))
 		return LINK_RES_BAD_PARAM;
+	if (s->dose_pct[0] > LINK_DOSE_PCT_MAX || s->dose_pct[1] > LINK_DOSE_PCT_MAX)
+		return LINK_RES_BAD_PARAM;
 	if (s->recipe == LINK_RCP_UPLOADED) {
 		n = s->phases;
 		ph = recipe_uploaded(n, s->crc);
@@ -415,6 +418,8 @@ uint8_t cycle_start(const struct link_start *s)
 	c.recipe_id = s->recipe;
 	c.fill = s->fill;
 	c.start_flags = s->flags;
+	c.dose_pct[0] = s->dose_pct[0];
+	c.dose_pct[1] = s->dose_pct[1];
 	c.active_ms = 0;
 	c.service_left = 0;
 	c.door_release_left = 0;

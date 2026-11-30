@@ -93,9 +93,13 @@ static void link_cmd(struct cmd_done *d, uint8_t type, const uint8_t *p, uint8_t
 static void start(struct cmd_done *d, const struct cmd_req *rq)
 {
 	uint8_t fill = rq->start.fill == CMD_FILL_SETTING ? settings_get(SET_FILL) : rq->start.fill;
+	struct cart_dose dose = {
+		.absent = settings_get(SET_DOSE_WITHOUT_CASSETTE),
+		.pct = { settings_get(SET_DOSE_DETERGENT_PCT), settings_get(SET_DOSE_RINSE_PCT) },
+	};
 	enum cart_res cres;
 
-	cres = cart_start(&rq->start.sel, fill, settings_get(SET_DOSE_WITHOUT_CASSETTE), &d->start);
+	cres = cart_start(&rq->start.sel, fill, &dose, &d->start);
 	d->cart_res = cres;
 	d->ci = d->start.ci;
 	if (cres != CART_OK) {

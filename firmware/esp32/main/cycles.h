@@ -29,6 +29,7 @@ struct cycle_def {
 	uint16_t duration_s;	// fixed cycles: nominal, without prime or purge
 	uint8_t max_temp_c;
 	bool dosing;		// cassette is read and counted at start
+	bool dose_scaled;	// dose settings apply: Classique cassette cycles, not Maintenance
 };
 
 struct cycle_sel {

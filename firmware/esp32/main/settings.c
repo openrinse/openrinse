@@ -47,7 +47,21 @@ static const struct setting_def defs[SET_COUNT] = {
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_DOSE_WITHOUT_CASSETTE,
 		.def = 1, .max = 1,
 		.label = S_SET_DOSE_WITHOUT_CASSETTE, .hint = S_SET_DOSE_WITHOUT_CASSETTE_HINT,
-		.group = S_GRP_MACHINE,
+		.group = S_GRP_DOSING,
+	},
+	[SET_DOSE_DETERGENT_PCT] = {
+		.name = "detergent_percent", .nvs_key = "det_pct", .type = SETTING_UINT,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_DOSE_DETERGENT_PCT,
+		.def = 100, .max = LINK_DOSE_PCT_MAX,
+		.label = S_SET_DOSE_DETERGENT, .hint = S_SET_DOSE_PCT_HINT,
+		.group = S_GRP_DOSING,
+	},
+	[SET_DOSE_RINSE_PCT] = {
+		.name = "rinse_aid_percent", .nvs_key = "rinse_pct", .type = SETTING_UINT,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_DOSE_RINSE_PCT,
+		.def = 100, .max = LINK_DOSE_PCT_MAX,
+		.label = S_SET_DOSE_RINSE, .hint = S_SET_DOSE_PCT_HINT,
+		.group = S_GRP_DOSING,
 	},
 	[SET_STANDBY_S] = {
 		.name = "standby_s", .nvs_key = "standby_s", .type = SETTING_UINT,

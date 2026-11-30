@@ -9,6 +9,7 @@
 #define LOG_ENTRY_LEN		13
 #define CART_HDR_LEN		3
 #define START_LEN		6
+#define START_SCALED_LEN	10
 #define RECIPE_HDR_LEN		2
 
 void link_enc_phase(const struct link_phase *ph, uint8_t *p)
@@ -256,18 +257,25 @@ uint8_t link_enc_start(const struct link_start *s, uint8_t *p)
 	p[2] = s->flags;
 	p[3] = s->phases;
 	link_put_u16(&p[4], s->crc);
-	return START_LEN;
+	if (!s->dose_scaled)
+		return START_LEN;
+	link_put_u16(&p[6], s->dose_pct[0]);
+	link_put_u16(&p[8], s->dose_pct[1]);
+	return START_SCALED_LEN;
 }
 
 bool link_dec_start(const uint8_t *p, uint8_t len, struct link_start *s)
 {
-	if (len != START_LEN)
+	if (len != START_LEN && len != START_SCALED_LEN)
 		return false;
 	s->recipe = p[0];
 	s->fill = p[1];
 	s->flags = p[2];
 	s->phases = p[3];
 	s->crc = link_get_u16(&p[4]);
+	s->dose_scaled = len == START_SCALED_LEN;
+	s->dose_pct[0] = s->dose_scaled ? link_get_u16(&p[6]) : 100;
+	s->dose_pct[1] = s->dose_scaled ? link_get_u16(&p[8]) : 100;
 	return true;
 }
 

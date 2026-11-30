@@ -175,6 +175,8 @@ function cur(e,s){
 const EXTRA={tz:['From browser',e=>e.value=tzPosix()]};
 ['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
  e=>e.value=='off'?msg('No melody'):api('sound',{melody:e.value||m}).then(r=>msg(r._s==200?'':err(r)))]);
+const OVER='Above 100 %: the cassette can run empty before its counter reaches 0.',
+ WARN={detergent_percent:v=>+v>100&&OVER,rinse_aid_percent:v=>+v>100&&OVER};
 function load(){api('settings').then(l=>{
  S=l;const f=$('f'),G={};f.textContent='';
  const grp=n=>G[n]||(f.append(el('div',{className:'grp'},el('h3',{},n||'Other'),G[n]=el('div',{className:'gf'}))),G[n]);
@@ -182,6 +184,8 @@ function load(){api('settings').then(l=>{
    el('span',{className:'row'},e,el('button',{type:'button',textContent:x[0],disabled:e.disabled,onclick:()=>x[1](e)})));
   const h=[s.hint,s.flags.includes('boot')&&'Applied after reboot.'].filter(x=>x).join(' ');
   if(h)lb.append(el('small',{},h));
+  const w=WARN[s.name];
+  if(w){const n=el('small',{className:'note'}),u=()=>n.textContent=w(e.value)||'';e.addEventListener('input',u);u();lb.append(n)}
   grp(s.group).append(lb);
   if(s.name=='hidden_cycles')cycles(s)});
 })}

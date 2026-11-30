@@ -283,7 +283,11 @@ struct link_start {
 	uint8_t flags;
 	uint8_t phases;		// uploaded recipe only
 	uint16_t crc;		// uploaded recipe only: CRC-16 over the encoded phases
+	bool dose_scaled;	// long form; short form: 100 %
+	uint16_t dose_pct[2];	// detergent, rinse aid: % of the bath doses, 0..LINK_DOSE_PCT_MAX
 };
+
+#define LINK_DOSE_PCT_MAX	500
 
 #define LINK_PHASE_LEN		8
 #define LINK_RECIPE_CHUNK	5
