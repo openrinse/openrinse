@@ -56,6 +56,13 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_STANDBY, .hint = S_SET_STANDBY_HINT,
 		.group = S_GRP_DISPLAY,
 	},
+	[SET_KEY_SOUND] = {
+		.name = "key_sound", .nvs_key = "key_sound", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_KEY_SOUND,
+		.def = 1, .max = 1,
+		.label = S_SET_KEY_SOUND, .hint = S_SET_KEY_SOUND_HINT,
+		.group = S_GRP_DISPLAY,
+	},
 	[SET_HIDDEN_CYCLES] = {
 		.name = "hidden_cycles", .nvs_key = "hidden_cycles", .type = SETTING_MASK,
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_HIDDEN_CYCLES,

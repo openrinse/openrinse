@@ -18,6 +18,7 @@ enum setting_id {
 	SET_REMOTE_START,		// network sources may start a cycle; default off
 	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
+	SET_KEY_SOUND,			// click on key press; default on
 	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0
 	SET_START_MELODY,		// melodies: RTTTL, MELODY_OFF, or empty (default): built-in
 	SET_FINISH_MELODY,

@@ -184,7 +184,8 @@ void sound_beep(int hz, int ms)
 
 void sound_key_click(void)
 {
-	send(KEY_HZ, KEY_MS, -1);
+	if (settings_get(SET_KEY_SOUND))
+		send(KEY_HZ, KEY_MS, -1);
 }
 
 void sound_melody(enum melody m)

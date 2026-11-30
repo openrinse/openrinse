@@ -21,6 +21,8 @@ static const char *const table[S_COUNT] = {
 	[S_SET_STANDBY]				= "Display standby",
 	[S_SET_STANDBY_HINT]			= "Seconds without input, 0: never",
 	[S_SET_HIDDEN_CYCLES]			= "Cycles",
+	[S_SET_KEY_SOUND]			= "Key sound",
+	[S_SET_KEY_SOUND_HINT]			= "Click on key press",
 	[S_SET_START_MELODY]			= "Start melody",
 	[S_SET_FINISH_MELODY]			= "Finish melody",
 	[S_SET_FAULT_MELODY]			= "Fault melody",
@@ -134,6 +136,7 @@ static const char *const table[S_COUNT] = {
 	[S_CART_PURGE]				= "Last cassette wash: purging",
 
 	[S_PREFILL]				= "Filling tank",
+	[S_STARTING]				= "Starting",
 	[S_CANCELLING]				= "Cancelling: draining",
 	[S_PH_DRAIN]				= "Draining",
 	[S_PH_FILL]				= "Filling",

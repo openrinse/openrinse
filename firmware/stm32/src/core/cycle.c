@@ -34,6 +34,8 @@ static struct {
 	uint32_t active_ms;
 	uint32_t cancel_ms;
 	uint32_t prefill_ms;
+	uint32_t delay_ms;
+	bool needs_water;
 	uint32_t last;
 
 	uint32_t det_ms;
@@ -249,16 +251,18 @@ static void prefill_poll(struct cycle_req *r, uint32_t dt)
 		return;
 	}
 	r->ctx = CTX_CYCLE;
-	if (sense.tank_full) {
+	if (c.needs_water && !sense.tank_full && c.fill == LINK_FILL_NV) {
+		pause(LINK_PAUSE_WATER);
+	} else if (c.delay_ms < CYCLE_START_DELAY_MS) {
+		c.delay_ms += dt;
+	} else if (!c.needs_water || sense.tank_full) {
 		enter_phase(0);
-	} else if (c.fill == LINK_FILL_YV && c.prefill_ms >= PREFILL_YV_MS) {
+	} else if (c.prefill_ms >= PREFILL_YV_MS) {
 		finish(LINK_END_START_FAILED);
-	} else if (c.fill == LINK_FILL_YV) {
+	} else {
 		c.prefill_ms += dt;
 		r->outputs = OUT(INLET_VALVE);
 		r->ctx |= CTX_VALVE;
-	} else {
-		pause(LINK_PAUSE_WATER);
 	}
 }
 
@@ -419,14 +423,13 @@ uint8_t cycle_start(const struct link_start *s)
 	c.ran = false;
 	c.dosed = false;
 	c.prefill_ms = 0;
+	c.delay_ms = 0;
+	c.needs_water = recipe_needs_water(ph, n);
 	fault_clear();
 	safety_cycle_start();
 	evlog_set_cycle(true, c.recipe_id, 0);
 	evlog_add(LINK_EV_CYCLE_START, s->recipe, (uint16_t)(s->flags << 8 | s->fill));
-	if (recipe_needs_water(ph, n))
-		c.state = LINK_ST_PREFILL;
-	else
-		enter_phase(0);
+	c.state = LINK_ST_PREFILL;
 	return LINK_RES_OK;
 }
 
@@ -569,4 +572,5 @@ void cycle_status(struct link_status *st)
 	st->flags |= c.fill == LINK_FILL_YV ? LINK_FL_FILL_YV : 0;
 	st->flags |= c.start_flags & LINK_START_NO_DOSE ? LINK_FL_NO_DOSE : 0;
 	st->flags |= c.dosed ? LINK_FL_DOSED : 0;
+	st->flags |= c.state == LINK_ST_PREFILL && c.delay_ms < CYCLE_START_DELAY_MS ? LINK_FL_START_DELAY : 0;
 }

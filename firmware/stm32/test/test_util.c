@@ -173,12 +173,24 @@ uint8_t link_cmd(uint8_t type, const uint8_t *p, uint8_t len)
 	return link_reply_result(r.payload, r.len);
 }
 
-uint8_t start_recipe(uint8_t id, uint8_t fill, uint8_t flags)
+uint8_t start_delayed(uint8_t res)
+{
+	if (res == LINK_RES_OK)
+		run_ms(CYCLE_START_DELAY_MS);
+	return res;
+}
+
+uint8_t start_recipe_now(uint8_t id, uint8_t fill, uint8_t flags)
 {
 	struct link_start s = { .recipe = id, .fill = fill, .flags = flags };
 	uint8_t p[LINK_PAYLOAD_MAX];
 
 	return link_cmd(LINK_START, p, link_enc_start(&s, p));
+}
+
+uint8_t start_recipe(uint8_t id, uint8_t fill, uint8_t flags)
+{
+	return start_delayed(start_recipe_now(id, fill, flags));
 }
 
 uint8_t upload_recipe(const struct link_phase *ph, uint8_t n, uint16_t *crc)
@@ -214,7 +226,7 @@ uint8_t upload_and_start(const struct link_phase *ph, uint8_t n, uint8_t fill)
 
 	if (res != LINK_RES_OK)
 		return res;
-	return link_cmd(LINK_START, p, link_enc_start(&s, p));
+	return start_delayed(link_cmd(LINK_START, p, link_enc_start(&s, p)));
 }
 
 int log_count(uint8_t code)

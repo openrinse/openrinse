@@ -4,6 +4,7 @@
 
 #include "core.h"
 #include "../src/core/core_priv.h"
+#include "../src/core/cycle.h"
 #include "../src/core/safety.h"
 
 static bool is_cancelling(void)
@@ -280,7 +281,7 @@ TEST(cycle_timeout)
 	run_ms(1000);
 	core_inject.phase_clock_stall = true;
 	core_inject.ignore_phase_end = true;
-	run_ms(4 * 3600000 - 2000);
+	run_ms(4 * 3600000 - 2000 - CYCLE_START_DELAY_MS);
 	CHECK_EQ(state_now(), LINK_ST_RUNNING);
 	CHECK_EQ(log_count(LINK_FAULT_PHASE_TIME), 1);
 	run_ms(1100);
@@ -470,7 +471,7 @@ TEST(led_fade)
 	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
 	run_ms(410);
 	CHECK(sim.led_level[0] == 100 && sim.led_level[1] == 100 && sim.led_level[2] == 100);
-	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	run_ms(200);
 	CHECK(sim.led_level[0] > 0 && sim.led_level[0] < 100 && sim.led_level[1] == 100);
 	run_ms(210);

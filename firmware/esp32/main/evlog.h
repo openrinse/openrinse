@@ -75,6 +75,7 @@ enum evlog_setting {
 	EVLOG_SET_START_MELODY,
 	EVLOG_SET_FAULT_MELODY,
 	EVLOG_SET_ATTENTION_MELODY,
+	EVLOG_SET_KEY_SOUND,
 };
 
 struct evlog_rec {

@@ -83,7 +83,7 @@ static void render(const struct app_state *s)
 
 	run_frame(s);
 	if (st->state == LINK_ST_PREFILL) {
-		lay_str(SL_TITLE, S_PREFILL);
+		lay_str(SL_TITLE, st->flags & LINK_FL_START_DELAY ? S_STARTING : S_PREFILL);
 	} else if (st->state == LINK_ST_CANCELLING) {
 		lay_str(SL_TITLE, S_CANCELLING);
 		return;

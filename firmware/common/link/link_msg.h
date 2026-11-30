@@ -148,6 +148,7 @@ enum link_output {
 #define LINK_FL_NO_DOSE		0x10
 #define LINK_FL_LINK_LOST	0x20	// link was lost since the previous STATUS
 #define LINK_FL_DOSED		0x40	// a dosing pump ran since the last START
+#define LINK_FL_START_DELAY	0x80	// PREFILL: outputs held off for the first 3 s after START
 
 // Capabilities in INFO: optional features of the power board firmware and hardware
 #define LINK_CAP_LED_LEVEL	0x0001	// LED brightness and fades (LINK_LED_LEN payload)

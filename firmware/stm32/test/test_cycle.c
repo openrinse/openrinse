@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../src/core/cycle.h"
 #include "cycles.h"
 #include "recipe.h"
 #include "stock_recipes.h"
@@ -178,6 +179,47 @@ TEST(prefill_yv_timeout)
 	CHECK_EQ(a, LINK_END_START_FAILED);
 }
 
+// Outputs stay off for CYCLE_START_DELAY_MS after START, flagged in STATUS
+TEST(start_delay)
+{
+	uint32_t drain0;
+
+	power_on();
+	run_ms(1000);
+	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	run_ms(CYCLE_START_DELAY_MS - 100);
+	CHECK_EQ(state_now(), LINK_ST_PREFILL);
+	CHECK(status_now().flags & LINK_FL_START_DELAY);
+	CHECK_EQ(sim.requested, 0);
+	run_ms(200);
+	CHECK_EQ(state_now(), LINK_ST_RUNNING);
+	CHECK(!(status_now().flags & LINK_FL_START_DELAY));
+	CHECK_EQ(sim.requested, OUT(DRAIN_PUMP));
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	CHECK(run_until(is_idle, 30000));
+
+	sim.tank_l = 10.0;
+	sim.float_l = 15.0;
+	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_YV, 0), LINK_RES_OK);
+	run_ms(CYCLE_START_DELAY_MS - 100);
+	CHECK_EQ(sim.requested, 0);
+	run_ms(200);
+	CHECK_EQ(state_now(), LINK_ST_PREFILL);
+	CHECK(!(status_now().flags & LINK_FL_START_DELAY));
+	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	CHECK(run_until(is_idle, 30000));
+
+	sim.tank_l = 18.0;
+	drain0 = sim.on_ms[LINK_OUT_DRAIN_PUMP];
+	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	run_ms(1000);
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	run_ms(100);
+	CHECK(is_idle());
+	CHECK_EQ(sim.on_ms[LINK_OUT_DRAIN_PUMP], drain0);
+}
+
 TEST(nv_water_alert)
 {
 	power_on();
@@ -195,7 +237,7 @@ TEST(nv_water_alert)
 	CHECK_EQ(status_now().pause_reason, LINK_PAUSE_WATER);
 
 	sim.tank_l = 18.0;
-	CHECK(run_until_phase(0, 0, 2000));
+	CHECK(run_until_phase(0, 0, 2000 + CYCLE_START_DELAY_MS));
 	CHECK_EQ(log_count(LINK_EV_RESUME), 2);
 }
 
@@ -438,7 +480,7 @@ TEST(link_loss)
 	uint16_t a;
 
 	power_on();
-	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	for (int i = 0; i < 300; i++) {
 		CHECK(link_request(LINK_STATUS_REQ, NULL, 0, &r));
 		run_ms(100);
@@ -784,7 +826,7 @@ static uint8_t start_uploaded(const struct link_phase *ph, uint8_t n, uint8_t fl
 	uint8_t p[LINK_PAYLOAD_MAX];
 	uint8_t res = upload_recipe(ph, n, &s.crc);
 
-	return res != LINK_RES_OK ? res : link_cmd(LINK_START, p, link_enc_start(&s, p));
+	return res != LINK_RES_OK ? res : start_delayed(link_cmd(LINK_START, p, link_enc_start(&s, p)));
 }
 
 // Every custom preset built by the ESP passes the STM32 limits; the ESP duration matches the STM32

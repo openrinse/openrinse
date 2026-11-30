@@ -47,7 +47,11 @@ bool is_idle(void);
 bool link_request_seq(uint8_t type, uint8_t seq, const uint8_t *p, uint8_t len, struct link_frame *reply);
 bool link_request(uint8_t type, const uint8_t *p, uint8_t len, struct link_frame *reply);
 uint8_t link_cmd(uint8_t type, const uint8_t *p, uint8_t len);
+// Start helpers return after the start delay when START was accepted
+uint8_t start_delayed(uint8_t res);
 uint8_t start_recipe(uint8_t id, uint8_t fill, uint8_t flags);
+// Returns right after START
+uint8_t start_recipe_now(uint8_t id, uint8_t fill, uint8_t flags);
 uint8_t upload_recipe(const struct link_phase *ph, uint8_t n, uint16_t *crc);
 uint8_t upload_and_start(const struct link_phase *ph, uint8_t n, uint8_t fill);
 
