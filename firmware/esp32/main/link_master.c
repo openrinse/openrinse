@@ -377,6 +377,8 @@ static void execute(const struct cmd *c)
 	if (now_ms() >= c->deadline)
 		return;
 	// INFO first after a boot, an STM32 reset or a link loss
+	if (need_info && !incompatible)
+		fetch_info();
 	if (incompatible)
 		res = LINKM_ERR_INCOMPATIBLE;
 	else if (need_info)
