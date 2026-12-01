@@ -461,16 +461,6 @@ int stm32_update_request(bool manual)
 	return request(img_start, img_rec.length, manual ? UPD_SRC_MANUAL : UPD_SRC_AUTO);
 }
 
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-int stm32_update_request_image(const uint8_t *data, uint32_t len)
-{
-	struct link_image_record rec;
-
-	if (!image_valid(data, len, &rec))
-		return UPD_ERR_IMAGE;
-	return request(data, len, UPD_SRC_UPLOAD);
-}
-#endif
 
 void stm32_update_progress(struct stm32_upd_progress *p)
 {
@@ -540,7 +530,6 @@ const char *stm32_update_err_str(int err)
 		[UPD_ERR_NACK]		= "NACK",
 		[UPD_ERR_UNSUPPORTED]	= "bootloader command missing",
 		[UPD_ERR_VERIFY]	= "verify mismatch",
-		[UPD_ERR_IMAGE]		= "image record or CRC invalid",
 	};
 
 	return err >= 0 && err < (int)(sizeof(names) / sizeof(names[0])) ? names[err] : "?";

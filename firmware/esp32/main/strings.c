@@ -218,7 +218,6 @@ static const char *const table[S_COUNT] = {
 
 	[S_CONFIRM_UPDATE]			= "Install update?",
 	[S_CONFIRM_SETTING]			= "Change setting?",
-	[S_CONFIRM_STM32_IMAGE]			= "Power board image?",
 	[S_CONFIRM_TIMEOUT]			= "Rejected in %u:%02u min",
 	[S_CONFIRM_DONE]			= "Confirmed",
 	[S_CONFIRM_REJECTED]			= "Rejected",

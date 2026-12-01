@@ -247,14 +247,6 @@ static uint8_t cassette_flags(const struct cart_info *ci)
 	return f;
 }
 
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-static volatile uint8_t force_flags;
-
-void cart_force_flags(uint8_t flags)
-{
-	force_flags = flags;
-}
-#endif
 
 // STM32 without LINK_CAP_DOSED: decrement at start
 static bool deferred(void)
@@ -404,11 +396,6 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 		}
 		if (!out->dosing)
 			out->flags = LINK_START_NO_DOSE;
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-		if (out->dosing)
-			out->flags |= force_flags;
-		force_flags = 0;
-#endif
 	}
 	ls.flags = out->flags;
 	ls.dose_scaled = def->dose_scaled && (dose->pct[0] != 100 || dose->pct[1] != 100);

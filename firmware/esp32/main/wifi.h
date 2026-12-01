@@ -27,7 +27,6 @@ enum wifi_portal_reason {
 };
 
 enum wifi_cred_src {
-	WIFI_CRED_SEED,
 	WIFI_CRED_AP,
 	WIFI_CRED_STATION,
 };

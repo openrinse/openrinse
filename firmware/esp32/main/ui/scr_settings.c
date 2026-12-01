@@ -8,6 +8,7 @@
 #include "layout.h"
 #include "screen.h"
 #include "settings.h"
+#include "ui.h"
 #include "wifi.h"
 
 enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEMS_MAX };
@@ -49,13 +50,23 @@ static void enter(void)
 	reset_confirm = false;
 }
 
+// Injected keys change settings as a network source: confirmation-gated settings stay on the device keys
+static void set(enum setting_id id, uint32_t v)
+{
+	int err = settings_set(id, v, ui_key_remote() ? SETTING_SRC_NETWORK : SETTING_SRC_DEVICE);
+
+	if (err == SETTINGS_ERR_ACCESS)
+		lay_msg("%s", str(S_CONFIRM_LOCAL));
+	else if (err)
+		lay_msg("%s", str(S_SETTING_NOT_STORED));
+}
+
 static void change(enum setting_id id)
 {
 	const struct setting_def *d = settings_def(id);
 	uint32_t v = settings_get(id);
 
-	if (settings_set(id, v >= d->max ? d->min : v + 1, SETTING_SRC_DEVICE))
-		lay_msg("%s", str(S_SETTING_NOT_STORED));
+	set(id, v >= d->max ? d->min : v + 1);
 }
 
 static void password_key(uint8_t key, const struct app_state *s)
@@ -213,8 +224,8 @@ static void cycles_key(uint8_t key, const struct app_state *s)
 		return;
 	if (settings_cycle_visible(cycle_sel) && visible_count() == 1)
 		lay_msg("%s", str(S_ONE_CYCLE_VISIBLE));
-	else if (settings_set(SET_HIDDEN_CYCLES, hidden ^ 1u << cycle_sel, SETTING_SRC_DEVICE))
-		lay_msg("%s", str(S_SETTING_NOT_STORED));
+	else
+		set(SET_HIDDEN_CYCLES, hidden ^ 1u << cycle_sel);
 }
 
 static void cycles_render(const struct app_state *s)

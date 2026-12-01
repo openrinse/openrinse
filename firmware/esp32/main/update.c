@@ -677,17 +677,10 @@ void update_brief(struct update_brief *b)
 
 // ---- upload ----
 
-static esp_err_t upload_reply(httpd_req_t *req, bool json, const char *status, const char *state, const char *err)
+static esp_err_t upload_reply(httpd_req_t *req, const char *status, const char *state, const char *err)
 {
 	cJSON *j;
 
-	if (!json) {
-		httpd_resp_set_status(req, status);
-		if (err)
-			return httpd_resp_sendstr(req, err);
-		return httpd_resp_sendstr(req, !strcmp(state, "confirm") ? "OK, confirm on the device\n" :
-					  "OK, rebooting\n");
-	}
 	if (err)
 		return api_send_error(req, status, err);
 	j = cJSON_CreateObject();
@@ -723,30 +716,30 @@ static const char *receive(httpd_req_t *req)
 	return writer_end(NULL);
 }
 
-esp_err_t update_upload(httpd_req_t *req, bool json)
+static esp_err_t update_upload(httpd_req_t *req)
 {
 	const char *msg;
 	int err;
 
 	if (req->content_len <= 0)
-		return upload_reply(req, json, "400 Bad Request", NULL, "empty body");
+		return upload_reply(req, "400 Bad Request", NULL, "empty body");
 	err = write_refused();
 	if (!err)
 		err = claim(UPDATE_DOWNLOADING);
 	if (err)
-		return upload_reply(req, json, "409 Conflict", NULL, update_err_str(err));
+		return upload_reply(req, "409 Conflict", NULL, update_err_str(err));
 	msg = receive(req);
 	if (msg) {
 		write_failed(msg);
-		return upload_reply(req, json, w.fail == UPDATE_FAIL_WRITE ? "500 Internal Server Error" :
+		return upload_reply(req, w.fail == UPDATE_FAIL_WRITE ? "500 Internal Server Error" :
 					       "400 Bad Request", NULL, msg);
 	}
 	err = written(UPDATE_SRC_UPLOAD);
 	if (err)
-		return upload_reply(req, json, "409 Conflict", NULL, update_err_str(err));
+		return upload_reply(req, "409 Conflict", NULL, update_err_str(err));
 	if (settings_get(SET_UPDATE_CONFIRM))
-		return upload_reply(req, json, "202 Accepted", "confirm", NULL);
-	upload_reply(req, json, "200 OK", "installing", NULL);
+		return upload_reply(req, "202 Accepted", "confirm", NULL);
+	upload_reply(req, "200 OK", "installing", NULL);
 	install(UPDATE_SRC_UPLOAD);
 	return ESP_OK;
 }
@@ -853,12 +846,7 @@ static esp_err_t upload_post(httpd_req_t *req)
 	if (httpd_req_get_hdr_value_str(req, "Content-Type", t, sizeof(t)) != ESP_OK ||
 	    strncmp(t, "application/octet-stream", 24))
 		return api_send_error(req, "415 Unsupported Media Type", "Content-Type application/octet-stream required");
-	return update_upload(req, true);
-}
-
-static esp_err_t ota_post(httpd_req_t *req)
-{
-	return update_upload(req, false);
+	return update_upload(req);
 }
 
 static esp_err_t confirm_get_handler(httpd_req_t *req)
@@ -882,7 +870,6 @@ static esp_err_t confirm_get_handler(httpd_req_t *req)
 
 void update_register(void)
 {
-	web_register("/ota", HTTP_POST, ota_post, true);
 	web_register("/api/update", HTTP_GET, update_get_handler, true);
 	web_register("/api/update/check", HTTP_POST, check_post, true);
 	web_register("/api/update/install", HTTP_POST, install_post, true);

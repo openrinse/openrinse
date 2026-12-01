@@ -37,13 +37,11 @@ enum stm32_upd_err {
 	UPD_ERR_NACK,
 	UPD_ERR_UNSUPPORTED,	// bootloader lacks a command
 	UPD_ERR_VERIFY,
-	UPD_ERR_IMAGE,		// uploaded image: record or CRC invalid
 };
 
 enum stm32_upd_source {
 	UPD_SRC_AUTO,
 	UPD_SRC_MANUAL,
-	UPD_SRC_UPLOAD,
 };
 
 struct stm32_upd_progress {
@@ -64,10 +62,6 @@ bool stm32_image_matches(const struct link_info *info);
 
 // Starts an update in the updater task; returns UPD_OK or the refusal reason
 int stm32_update_request(bool manual);
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-// Update with an image other than the embedded one; data must stay valid while stm32_update_busy()
-int stm32_update_request_image(const uint8_t *data, uint32_t len);
-#endif
 // ESP image marked valid after an update: embedded STM32 image written on mismatch, also without
 // OPENRINSE_STM32_AUTO_UPDATE
 void stm32_update_after_ota(void);

@@ -165,14 +165,14 @@ static const struct setting_def defs[SET_COUNT] = {
 	},
 	[SET_UPDATE_REPO] = {
 		.name = "update_repo", .nvs_key = "upd_repo", .type = SETTING_STRING,
-		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_REPO,
+		.access = SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_UPDATE_REPO,
 		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_UPDATE_REPO, .hint = S_SET_UPDATE_REPO_HINT,
 		.group = S_GRP_UPDATE,
 	},
 	[SET_UPDATE_URL] = {
 		.name = "update_url", .nvs_key = "upd_url", .type = SETTING_STRING,
-		.access = SETTING_REMOTE, .log_id = EVLOG_SET_UPDATE_URL,
+		.access = SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_UPDATE_URL,
 		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_UPDATE_URL, .hint = S_SET_UPDATE_URL_HINT,
 		.group = S_GRP_UPDATE,
@@ -194,7 +194,7 @@ static const struct setting_def defs[SET_COUNT] = {
 	},
 	[SET_MQTT_URI] = {
 		.name = "mqtt_uri", .nvs_key = "mqtt_uri", .type = SETTING_STRING,
-		.access = SETTING_REMOTE, .log_id = EVLOG_SET_MQTT_URI,
+		.access = SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_MQTT_URI,
 		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
 		.label = S_SET_MQTT_URI, .hint = S_SET_MQTT_URI_HINT,
 		.group = S_GRP_MQTT,

@@ -21,9 +21,6 @@
 #include "wallclock.h"
 #include "wifi.h"
 
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-#include "secrets.h"
-#endif
 
 static const char *TAG = "wifi";
 
@@ -386,17 +383,6 @@ static void wifi_task(void *arg)
 
 // ---- start ----
 
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-static void dev_seed(void)
-{
-	if (ssid_stored() || !WIFI_SSID[0])
-		return;
-	if (wifi_credentials_set(WIFI_SSID, WIFI_PASS, WIFI_CRED_SEED))
-		ESP_LOGW(TAG, "credentials from secrets.h stored");
-	else
-		ESP_LOGE(TAG, "credentials from secrets.h invalid");
-}
-#endif
 
 static void mdns_start(void)
 {
@@ -411,9 +397,6 @@ void wifi_start(void)
 	wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
 
 	wifi_hostname();
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-	dev_seed();
-#endif
 	ESP_ERROR_CHECK(esp_netif_init());
 	ESP_ERROR_CHECK(esp_event_loop_create_default());
 	sta_netif = esp_netif_create_default_wifi_sta();

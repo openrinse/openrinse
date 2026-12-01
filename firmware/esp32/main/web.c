@@ -1,4 +1,4 @@
-// HTTP server: route table, Basic auth; API, update and devtools handlers
+// HTTP server: route table, Basic auth; API and update handlers
 #include <string.h>
 #include <strings.h>
 
@@ -13,7 +13,6 @@
 #include "auth.h"
 #include "board.h"
 #include "commands.h"
-#include "devtools.h"
 #include "update.h"
 #include "web.h"
 
@@ -138,6 +137,9 @@ static esp_err_t dispatch(httpd_req_t *req)
 {
 	const struct route *r = req->user_ctx;
 
+	httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
+	httpd_resp_set_hdr(req, "Content-Security-Policy", "frame-ancestors 'none'");
+	httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
 	if (r->auth && !web_authorised(req)) {
 		httpd_resp_set_status(req, "401 Unauthorized");
 		httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"openrinse\"");
@@ -183,7 +185,4 @@ void web_start(void)
 	ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
 	update_register();
 	api_register();
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-	devtools_http_register();
-#endif
 }

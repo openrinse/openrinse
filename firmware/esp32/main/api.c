@@ -37,7 +37,7 @@ static const char *const type_names[] = {
 	[SETTING_BOOL] = "bool", [SETTING_ENUM] = "enum", [SETTING_UINT] = "uint", [SETTING_MASK] = "mask",
 	[SETTING_STRING] = "string",
 };
-static const char *const src_names[] = { "esp", "stm32", "dose" };
+static const char *const src_names[] = { "esp", "stm32" };
 
 // ---- request and response helpers ----
 

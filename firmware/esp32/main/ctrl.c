@@ -22,7 +22,6 @@
 #include "confirm.h"
 #include "ctrl.h"
 #include "cycles.h"
-#include "devtools.h"
 #include "evlog.h"
 #include "link_master.h"
 #include "mqtt.h"
@@ -602,9 +601,6 @@ static void print_help(void)
 	config_usage("", "");
 	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | ");
 	out("sound start|finish|fault|attention|<rtttl> | reboot\n");
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-	out("devtools: " DEVTOOLS_HELP "\n");
-#endif
 }
 
 static void cmd(char *line)
@@ -622,10 +618,6 @@ static void cmd(char *line)
 	}
 	if (!argc)
 		return;
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-	if (devtools_cmd(argc, argv, out))
-		return;
-#endif
 
 	if (!strcmp(argv[0], "status")) {
 		print_status();

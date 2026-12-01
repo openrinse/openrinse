@@ -70,10 +70,6 @@ enum cart_res cart_rewind(struct cart_info *ci, uint8_t src);
 // prime and purge flags and the dose scale. CART_OK: START sent, result in out->link_res
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,
 			 struct cart_start *out);
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-// Adds LINK_START_PRIME/PURGE to the next start of a dosing cycle (machine tests)
-void cart_force_flags(uint8_t flags);
-#endif
 
 // NVS: a decrement left due by an ESP reset
 void cart_init(void);

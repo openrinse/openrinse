@@ -10,7 +10,6 @@ static uint8_t sel;		// 0: confirm, 1: reject
 static const enum str_id titles[] = {
 	[CONFIRM_UPDATE] = S_CONFIRM_UPDATE,
 	[CONFIRM_SETTING] = S_CONFIRM_SETTING,
-	[CONFIRM_STM32_IMAGE] = S_CONFIRM_STM32_IMAGE,
 };
 
 static bool active(const struct app_state *s)

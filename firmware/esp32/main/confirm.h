@@ -15,7 +15,6 @@ enum confirm_type {
 	CONFIRM_NONE,
 	CONFIRM_UPDATE,			// install a received ESP image
 	CONFIRM_SETTING,		// network change of a SETTING_CONFIRM setting
-	CONFIRM_STM32_IMAGE,		// devtools: uploaded STM32 image
 };
 
 // Stored in the log (EV_CONFIRM): append only

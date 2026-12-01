@@ -13,7 +13,7 @@
 
 static const char *TAG = "confirm";
 
-#define CONFIRM_STACK		3584	// callbacks: settings, boot partition write, STM32 image request
+#define CONFIRM_STACK		3584	// callbacks: settings, boot partition write
 #define POLL_MS			100
 #define DECISION_NONE		-1
 
@@ -110,7 +110,6 @@ const char *confirm_type_str(int type)
 {
 	static const char *const names[] = {
 		[CONFIRM_NONE] = "none", [CONFIRM_UPDATE] = "update", [CONFIRM_SETTING] = "setting",
-		[CONFIRM_STM32_IMAGE] = "stm32_image",
 	};
 
 	return (unsigned)type < sizeof(names) / sizeof(names[0]) ? names[type] : "?";

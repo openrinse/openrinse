@@ -41,6 +41,7 @@ static uint32_t inputs_seen;
 static int64_t fade_end_us;
 
 static volatile bool alive;
+static bool remote_key;
 static volatile enum standby standby;
 static volatile bool standby_req, wake_req, pattern_req;
 static volatile bool standby_allowed;
@@ -355,7 +356,9 @@ static void tick(lv_timer_t *t)
 			lay_msg("%s", str(S_CONFIRM_LOCAL));
 			continue;
 		}
+		remote_key = k & KEY_REMOTE;
 		key(scr, k & ~KEY_REMOTE, &st);
+		remote_key = false;
 	}
 	scr = current(&st);
 	lay_begin(&st);
@@ -366,6 +369,11 @@ static void tick(lv_timer_t *t)
 	lights_interior_update(&st, st.link.up && ui_cmd_pending() == CMD_COUNT);
 	standby_allowed = scr->standby;
 	alive = true;
+}
+
+bool ui_key_remote(void)
+{
+	return remote_key;
 }
 
 bool ui_sound(const char *text)

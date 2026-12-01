@@ -10,7 +10,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "esp_http_server.h"
 
 enum update_state {
 	UPDATE_IDLE,
@@ -90,8 +89,6 @@ int update_check(void);
 bool update_check_request(void);
 // Downloads the checked release; installs after confirmation
 int update_install(void);
-// Raw image body; json: reply as /api/update/upload, else as text (POST /ota)
-esp_err_t update_upload(httpd_req_t *req, bool json);
 
 // Running image
 const char *update_version(void);

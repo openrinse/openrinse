@@ -58,7 +58,7 @@ void sys_reset_history(uint8_t out[SYS_RESET_HIST_LEN])
 	memcpy(out, reset_hist, SYS_RESET_HIST_LEN);
 }
 
-// Read from the partition table: devtools can mark the image valid as well
+// Read from the partition table
 const char *sys_ota_state(void)
 {
 	esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
@@ -79,9 +79,6 @@ void sys_stacks(void (*fn)(const char *name, unsigned free_b, void *arg), void *
 	static const char *const names[] = {
 		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "ctrl", "httpd",
 		"update", "confirm",
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-		"dbg_rx", "dbg_port",
-#endif
 		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer", "mqtt_svc", "mqtt_task",
 	};
 

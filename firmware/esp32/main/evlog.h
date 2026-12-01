@@ -10,7 +10,6 @@
 enum evlog_src {
 	EVLOG_SRC_ESP,
 	EVLOG_SRC_STM32,	// code: enum link_event
-	EVLOG_SRC_DOSE,		// STM32 debug line "dose ...", struct evlog_dose
 };
 
 // Codes of evlog_esp and evlog_setting are stored in the log: append only
@@ -95,37 +94,11 @@ struct evlog_rec {
 	uint8_t code;
 	uint8_t stm_phase;
 	uint8_t stm_boot;
-	uint16_t flags;			// EVLOG_TIME_UNIX; dose records: EVLOG_DOSE_*
+	uint16_t flags;			// EVLOG_TIME_UNIX
 	uint16_t crc;
 };
 
-enum evlog_pump {
-	EVLOG_PUMP_DET,
-	EVLOG_PUMP_RINSE,
-	EVLOG_PUMP_UNKNOWN,
-};
-
-#define EVLOG_DOSE_ON_UNKNOWN	2
-
 #define EVLOG_TIME_UNIX		(1u << 15)	// valid wall time when the record was written
-#define EVLOG_DOSE_CUT		(1u << 0)
-#define EVLOG_DOSE_STORM	(1u << 1)
-#define EVLOG_DOSE_LOST		(1u << 2)
-#define EVLOG_DOSE_DROPPED	(1u << 3)
-#define EVLOG_DOSE_RUN_STORM	(1u << 4)
-
-// Stored as: code pump, stm_phase on, a run_ms, b last_edge_us, stm_ms t_us, stm_idx run_edges,
-// stm_boot edges, reserved flags
-struct evlog_dose {
-	uint8_t pump;		// enum evlog_pump
-	uint8_t on;		// 0, 1, EVLOG_DOSE_ON_UNKNOWN
-	uint8_t edges;		// n
-	uint8_t flags;		// EVLOG_DOSE_*
-	uint16_t run_edges;
-	uint32_t run_ms;
-	uint32_t t_us;		// STM32 command time
-	uint32_t last_edge_us;	// after the command
-};
 
 void evlog_init(void);
 uint16_t evlog_esp_boot(void);
@@ -134,7 +107,6 @@ bool evlog_last_stm32(uint16_t *idx);
 
 void evlog_esp(uint8_t code, uint32_t a, uint32_t b);
 void evlog_stm32(const struct link_log_entry *e, uint16_t idx);
-void evlog_dose(const struct evlog_dose *d);
 
 // Calls fn for the newest n records, oldest first
 void evlog_each_latest(unsigned n, void (*fn)(const struct evlog_rec *r, void *arg), void *arg);

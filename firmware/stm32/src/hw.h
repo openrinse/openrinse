@@ -83,8 +83,7 @@ void hw_buzzer(uint16_t hz);
 size_t hw_link_read(uint8_t *buf, size_t max);
 bool hw_link_write(const uint8_t *buf, size_t len);	// false while a previous frame is still sending
 
-// Diagnostic, called just before a dosing output is switched. The board timestamps dosing pump sense edges (1 us) for 400 ms
-// after the call and prints one line per switch on the debug UART; edges while the pump runs are counted.
+// Called just before a dosing output is switched: a switch-off starts the coast-down window (400 ms)
 void hw_dose_switching(enum hw_output out, bool on);
 
 // Coast-down of a dosing pump after a switch-off that followed at least HW_COAST_RUN_MIN_MS on-time

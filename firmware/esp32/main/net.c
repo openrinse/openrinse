@@ -1,5 +1,4 @@
 #include "ctrl.h"
-#include "devtools.h"
 #include "mqtt.h"
 #include "net.h"
 #include "portal.h"
@@ -15,7 +14,4 @@ void net_start(void)
 	portal_register();
 	ctrl_start();
 	mqtt_start();
-#ifdef CONFIG_OPENRINSE_DEVTOOLS
-	devtools_start();
-#endif
 }

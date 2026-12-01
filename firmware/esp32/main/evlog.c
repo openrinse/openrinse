@@ -214,23 +214,6 @@ void evlog_stm32(const struct link_log_entry *e, uint16_t idx)
 	enqueue(&r);
 }
 
-void evlog_dose(const struct evlog_dose *d)
-{
-	struct evlog_rec r = {
-		.src = EVLOG_SRC_DOSE,
-		.code = d->pump,
-		.stm_phase = d->on,
-		.a = d->run_ms,
-		.b = d->last_edge_us,
-		.stm_ms = d->t_us,
-		.stm_idx = d->run_edges,
-		.stm_boot = d->edges,
-		.flags = d->flags,
-	};
-
-	enqueue(&r);
-}
-
 void evlog_each_latest(unsigned n, void (*fn)(const struct evlog_rec *r, void *arg), void *arg)
 {
 	struct evlog_rec r;
@@ -346,21 +329,10 @@ void evlog_time(const struct evlog_rec *r, char *buf, size_t len)
 size_t evlog_format(const struct evlog_rec *r, char *buf, size_t len)
 {
 	char t[32];
-	static const char *const pumps[] = { "det", "rinse", "?" };
-	static const char *const on[] = { "off", "on", "?" };
 	int n;
 
 	evlog_time(r, t, sizeof(t));
-	if (r->src == EVLOG_SRC_DOSE)
-		n = snprintf(buf, len, "%lu boot=%u %s DOSE %s %s n=%u run_ms=%lu run_edges=%u last_edge_us=%lu "
-			     "stm_t_us=%lu%s%s%s%s%s\n",
-			     (unsigned long)r->seq, r->esp_boot, t, NAME(pumps, r->code), NAME(on, r->stm_phase),
-			     r->stm_boot, (unsigned long)r->a, r->stm_idx, (unsigned long)r->b,
-			     (unsigned long)r->stm_ms, r->flags & EVLOG_DOSE_CUT ? " cut" : "",
-			     r->flags & EVLOG_DOSE_STORM ? " storm" : "", r->flags & EVLOG_DOSE_LOST ? " lost" : "",
-			     r->flags & EVLOG_DOSE_DROPPED ? " dropped" : "",
-			     r->flags & EVLOG_DOSE_RUN_STORM ? " run_storm" : "");
-	else if (r->src == EVLOG_SRC_STM32)
+	if (r->src == EVLOG_SRC_STM32)
 		n = snprintf(buf, len, "%lu boot=%u %s STM32 %s(0x%02x) a=%lu b=%lu idx=%u stm_boot=%u "
 			     "stm_t=%lu.%03lu phase=%u\n",
 			     (unsigned long)r->seq, r->esp_boot, t, NAME(stm_names, r->code), r->code,
