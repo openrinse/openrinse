@@ -88,14 +88,15 @@ static const char *fill_name(uint8_t fill)
 static void print_menu(void)
 {
 	struct cycle_sel r;
+	char hidden[SETTING_STR_MAX + 1];
 
 	settings_recent_cycle(&r);
 	if (r.id == CYC_CUSTOM)
 		out("menu recent=custom %u %u", r.minutes, r.temp_c);
 	else
 		out("menu recent=%s", cycle_get(r.id)->key);
-	out(" fill=%s hidden_cycles=0x%03lx\n", fill_name(settings_get(SET_FILL)),
-	    (unsigned long)settings_get(SET_HIDDEN_CYCLES));
+	settings_format(SET_HIDDEN_CYCLES, hidden, sizeof(hidden));
+	out(" fill=%s hidden_cycles=%s\n", fill_name(settings_get(SET_FILL)), hidden);
 }
 
 static void print_time(void)
