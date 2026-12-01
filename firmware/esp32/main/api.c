@@ -280,7 +280,7 @@ static esp_err_t start_post(httpd_req_t *req)
 	res = cmd_run(&rq, CMD_SRC_WEB, CMD_WAIT_MS, &d);
 	j = cJSON_CreateObject();
 	if (res == CMD_OK || res == CMD_ERR_LINK) {
-		cJSON_AddStringToObject(j, "cycle", cycle_get(rq.start.sel.id)->name);
+		cJSON_AddStringToObject(j, "cycle", cycle_get(rq.start.sel.id)->key);
 		cJSON_AddNumberToObject(j, "duration", cycle_duration_s(&rq.start.sel));
 		cJSON_AddStringToObject(j, "cassette_use", cart_use_str(d.start.use));
 		cJSON_AddBoolToObject(j, "dosing", d.start.dosing);
