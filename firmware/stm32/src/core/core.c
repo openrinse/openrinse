@@ -354,7 +354,8 @@ void core_info(struct link_info *info)
 	info->reset_cause = (uint8_t)core.reset_cause;
 	info->boot_count = evlog_boot();
 	info->uptime_ms = sense.now;
-	info->caps = LINK_CAP_LED_LEVEL | LINK_CAP_DOSE_SENSE | LINK_CAP_UPLOAD | LINK_CAP_DOSED | LINK_CAP_LED_RGB;
+	info->caps = LINK_CAP_LED_LEVEL | LINK_CAP_DOSE_SENSE | LINK_CAP_UPLOAD | LINK_CAP_DOSED | LINK_CAP_LED_RGB |
+		      LINK_CAP_DOSE_COAST;
 	info->mcu_id = hw_mcu_id();
 	info->flash_kb = hw_flash_kb();
 }
@@ -424,6 +425,19 @@ static void clock_check(void)
 	}
 }
 
+static void coast_poll(void)
+{
+	struct hw_coast co;
+
+	for (unsigned p = 0; p < 2; p++) {
+		if (!hw_coast_take(p, &co))
+			continue;
+		evlog_add(LINK_EV_DOSE_COAST,
+			  (uint16_t)(p << 15 | (co.incomplete ? 1u << 14 : 0) | (co.edges < 0x3fff ? co.edges : 0x3fff)),
+			  (uint16_t)(co.last_us / 100u < 0xffff ? co.last_us / 100u : 0xffff));
+	}
+}
+
 void core_poll(void)
 {
 	uint32_t now = hw_millis();
@@ -448,6 +462,7 @@ void core_poll(void)
 	run(MOD_LINK, lsrv_poll);
 	run(MOD_CYCLE, cycle_module);
 	run(MOD_SAFETY, safety_module);
+	coast_poll();
 	led_poll();
 }
 

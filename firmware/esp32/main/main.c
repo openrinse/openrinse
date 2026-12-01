@@ -21,6 +21,7 @@
 #include "evlog.h"
 #include "link_master.h"
 #include "net.h"
+#include "pumps.h"
 #include "settings.h"
 #include "stm32.h"
 #include "stm32_update.h"
@@ -193,6 +194,7 @@ void app_main(void)
 	evlog_init();
 	app_init();
 	settings_init();
+	pumps_init();
 	auth_init();
 	log_boot();
 	rollback_init();

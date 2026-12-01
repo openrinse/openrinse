@@ -55,6 +55,8 @@ struct sim {
 		bool on;
 	} dose_mark[SIM_DOSE_MARKS];	// hw_dose_switching() calls since dose_marks was cleared
 	unsigned dose_marks;
+	struct hw_coast coast[2];	// returned once by hw_coast_take() while coast_ready is set
+	bool coast_ready[2];
 
 	uint16_t buzzer_hz;
 	struct {

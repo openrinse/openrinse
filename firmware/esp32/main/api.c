@@ -15,6 +15,7 @@
 #include "evlog.h"
 #include "settings.h"
 #include "status.h"
+#include "pumps.h"
 #include "strings.h"
 #include "ui.h"
 #include "update.h"
@@ -304,6 +305,35 @@ static esp_err_t start_post(httpd_req_t *req)
 	return send_result(req, res, &d, j);
 }
 
+// ---- dosing pumps ----
+
+static esp_err_t pumps_get_handler(httpd_req_t *req)
+{
+	cJSON *j = cJSON_CreateObject(), *arr = cJSON_AddArrayToObject(j, "pumps");
+
+	cJSON_AddBoolToObject(j, "check", settings_get(SET_PUMP_CHECK));
+	for (unsigned p = 0; p < PUMPS; p++) {
+		struct pump_info pi;
+		cJSON *o = cJSON_CreateObject(), *m = cJSON_AddArrayToObject(o, "doses");
+
+		pumps_get(p, &pi);
+		cJSON_AddStringToObject(o, "name", status_pump_names[p]);
+		cJSON_AddBoolToObject(o, "warning", pi.warning);
+		for (int i = pi.n - 1; i >= 0; i--) {
+			cJSON *d = cJSON_CreateObject();
+
+			if (pi.m[i].unix)
+				cJSON_AddNumberToObject(d, "unix", pi.m[i].unix);
+			cJSON_AddNumberToObject(d, "edges", pi.m[i].edges);
+			cJSON_AddNumberToObject(d, "last_ms", pi.m[i].last_01ms / 10.0);
+			cJSON_AddBoolToObject(d, "incomplete", pi.m[i].incomplete);
+			cJSON_AddItemToArray(m, d);
+		}
+		cJSON_AddItemToArray(arr, o);
+	}
+	return send_json(req, j, NULL);
+}
+
 // ---- cassette ----
 
 static esp_err_t cassette_get(httpd_req_t *req)
@@ -556,5 +586,6 @@ void api_register(void)
 	web_register("/api/cassette", HTTP_GET, cassette_get, true);
 	web_register("/api/cassette/rewind", HTTP_POST, rewind_post, true);
 	web_register("/api/sound", HTTP_POST, sound_post, true);
+	web_register("/api/pumps", HTTP_GET, pumps_get_handler, true);
 	debug_register();
 }

@@ -31,6 +31,8 @@ struct app_state {
 	uint8_t fault_acked;		// STM32 fault code acknowledged on the device, 0 none
 	struct update_brief update;	// ESP update; update.downloading: MQTT stays disconnected
 	struct confirm_info confirm;	// pending device confirmation
+	uint8_t pump_warnings;		// bit per dosing pump without coast-down (pumps.h)
+	uint32_t pump_warning_seq;
 };
 
 void app_init(void);

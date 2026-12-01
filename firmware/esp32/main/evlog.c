@@ -311,6 +311,7 @@ static const char *const stm_names[] = {
 	[LINK_EV_HEATER]		= "HEATER",
 	[LINK_EV_SERVICE]		= "SERVICE",
 	[LINK_EV_CLOCK]			= "CLOCK",
+	[LINK_EV_DOSE_COAST]		= "DOSE_COAST",
 	[LINK_FAULT_NTC_OPEN]		= "NTC_OPEN",
 	[LINK_FAULT_NTC_SHORT]		= "NTC_SHORT",
 	[LINK_FAULT_NTC_RANGE]		= "NTC_RANGE",

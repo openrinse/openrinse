@@ -483,6 +483,27 @@ TEST(led_fade)
 	CHECK(sim.led_level[0] == 255 && sim.led_level[1] == 0 && sim.led_level[2] == 0);
 }
 
+// Coast-down results become log entries: pump, incomplete flag, edges, last edge [0.1 ms]
+TEST(dose_coast_log)
+{
+	uint16_t a, b;
+
+	power_on();
+	sim.coast[1] = (struct hw_coast){ .edges = 17, .last_us = 41315, .incomplete = false };
+	sim.coast_ready[1] = true;
+	run_ms(10);
+	CHECK(log_last(LINK_EV_DOSE_COAST, &a, &b));
+	CHECK_EQ(a, 0x8000 | 17);
+	CHECK_EQ(b, 413);
+	sim.coast[0] = (struct hw_coast){ .edges = 0, .last_us = 0, .incomplete = true };
+	sim.coast_ready[0] = true;
+	run_ms(10);
+	CHECK(log_last(LINK_EV_DOSE_COAST, &a, &b));
+	CHECK_EQ(a, 0x4000);
+	CHECK_EQ(b, 0);
+	CHECK_EQ(log_count(LINK_EV_DOSE_COAST), 2);
+}
+
 TEST(led_rgb)
 {
 	uint8_t p[LINK_LED_RGB_LEN];

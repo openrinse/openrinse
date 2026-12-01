@@ -32,6 +32,7 @@ TEST(server_messages)
 	CHECK_EQ(info.mcu_id, 0x440);
 	CHECK_EQ(info.flash_kb, 64);
 	CHECK(info.caps & LINK_CAP_UPLOAD);
+	CHECK(info.caps & LINK_CAP_DOSE_COAST);
 	CHECK_EQ(info.reset_cause, HW_RESET_POWER_ON);
 	CHECK_EQ(info.uptime_ms, sim.now);
 

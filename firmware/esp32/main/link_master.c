@@ -14,6 +14,7 @@
 #include "evlog.h"
 #include "link.h"
 #include "link_master.h"
+#include "pumps.h"
 #include "stm32.h"
 #include "stm32_update.h"
 
@@ -171,6 +172,7 @@ static bool fetch_info(void)
 static void store_entry(const struct link_log_entry *e, uint16_t idx)
 {
 	evlog_stm32(e, idx);
+	pumps_on_log(e);
 	if (e->code == LINK_EV_BOOT)
 		need_info = true;
 	if (e->code == LINK_EV_CYCLE_END) {

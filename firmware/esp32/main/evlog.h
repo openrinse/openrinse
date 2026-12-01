@@ -80,6 +80,7 @@ enum evlog_setting {
 	EVLOG_SET_DOSE_RINSE_PCT,
 	EVLOG_SET_LED_MODE,
 	EVLOG_SET_LED_COLOUR,
+	EVLOG_SET_PUMP_CHECK,
 };
 
 struct evlog_rec {

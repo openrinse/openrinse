@@ -19,6 +19,7 @@ enum setting_id {
 	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
 	SET_DOSE_DETERGENT_PCT,		// % of the bath doses in dose_scaled cycles, 0..LINK_DOSE_PCT_MAX; default 100
 	SET_DOSE_RINSE_PCT,
+	SET_PUMP_CHECK,			// warning for a dosing pump without coast-down; default on
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
 	SET_KEY_SOUND,			// click on key press; default on
 	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0

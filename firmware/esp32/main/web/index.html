@@ -11,7 +11,7 @@ nav{display:flex;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:.3em;bo
 nav a{padding:.3em .7em;border-radius:4px;color:#245;text-decoration:none;background:#e4e1db}
 nav a.on{background:#2a5d9f;color:#fff}nav a.dbg{margin-left:auto;background:none;color:#666}
 .grp{background:#f3f1ed;border-radius:6px;padding:.1em .8em .8em;margin:0 0 .7em}
-.grp h3{font-size:.95em;margin:.6em 0 0;color:#555}
+.grp h3{font-size:.95em;margin:.6em 0 0;color:#555}#pu h3{font-size:.95em;margin:.6em 0 .2em}
 .gf{display:grid;grid-template-columns:repeat(auto-fill,minmax(22em,1fr));gap:0 1.5em}
 .sbar{position:sticky;bottom:0;background:#fff;padding:.4em 0;margin-top:.6em;border-top:1px solid #e6e3de}
 section{display:none;padding-top:.4em}section.on{display:block}
@@ -57,7 +57,8 @@ pre{white-space:pre-wrap;margin:.3em 0;font:inherit}
 <section id="settings"><div class="card"><form id="f"></form><div class="sbar"><button id="save" class="p">Save</button></div></div></section>
 
 <section id="cassette"><div class="card"><dl id="ca"></dl>
-<button id="cread">Read</button><button id="crewind" class="w">Rewind</button></div></section>
+<button id="cread">Read</button><button id="crewind" class="w">Rewind</button></div>
+<h2>Dosing pumps</h2><div class="card"><div id="pu"></div><small>Lists time the dosing pumps take to spin down after each dose. Experimental feature mostly for observation, let me know if you had a dosing pump problem and these numbers show it.</small></div></section>
 
 <section id="log"><div class="card">
 <select id="lf"><option value="">All</option><option value="esp">ESP</option><option value="stm32">STM32</option></select>
@@ -115,6 +116,7 @@ function status(){
    s.door_open!==undefined&&['Door',s.door_open?'open':'closed'],
    s.tank_full!==undefined&&['Tank',s.tank_full?'full':'empty'],
    ['Cassette',cassTxt(s.cassette)],
+   s.pump_warning&&s.pump_warning.length&&['Dosing pumps',el('span',{className:'note'},s.pump_warning.map(pname).join(', ')+': disconnected or seized')],
    ['Fault',s.fault?el('span',{className:'bad'},'0x'+s.fault.toString(16)):'none'],
    ['Link',s.link?'up':el('span',{className:'bad'},'no link to power board')],
    ['Wi-Fi',s.wifi?'connected, '+s.ip:'not connected'],
@@ -134,7 +136,7 @@ function confirmPoll(){
  api('confirm').then(c=>{
   if(c._s==404){cfOn=false;return}
   $('cf').hidden=!c.type;
-  if(c.type)$('cf').textContent='Confirm on the device ('+c.type+(c.detail?': '+c.detail:'')+'): OK confirms, < or > rejects. '+(c.remaining_s|0)+' s left.';
+  if(c.type)$('cf').textContent='Requires physical confirmation ('+c.type+(c.detail?': '+c.detail:'')+'): OK confirms, < or > rejects. '+(c.remaining_s|0)+' s left.';
  }).catch(()=>{});
 }
 function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?'Done':err(r));status();return r})}
@@ -177,7 +179,7 @@ function cur(e,s){
 const EXTRA={tz:['From browser',e=>e.value=tzPosix()]};
 ['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
  e=>e.value=='off'?msg('No melody'):api('sound',{melody:e.value||m}).then(r=>msg(r._s==200?'':err(r)))]);
-const OVER='Above 100 %: the cassette can run empty before its counter reaches 0.',
+const OVER='Dose above 100%: Cassette may run empty early.',
  WARN={detergent_percent:v=>+v>100&&OVER,rinse_aid_percent:v=>+v>100&&OVER};
 function load(){api('settings').then(l=>{
  S=l;const f=$('f'),G={};f.textContent='';
@@ -216,9 +218,21 @@ function tzPosix(){
 
 /* ---- cassette ---- */
 function cartShow(c){dl('ca',[['Cassette',c.present===undefined?'not read':cassTxt(c)]])}
-function cart(){api('cassette').then(c=>c.valid===false?dl('ca',[['Cassette','not read']]):cartShow(c))}
+function pname(n){return n=='detergent'?'Detergent pump':'Rinse aid pump'}
+function pumpRow(d){
+ return el('tr',{},el('td',{},d.unix?new Date(d.unix*1000).toLocaleString():'-'),
+  el('td',{className:d.edges||d.incomplete?'':'bad'},d.edges+(d.incomplete?' (incomplete)':'')),
+  el('td',{},d.last_ms?d.last_ms.toFixed(1)+' ms':'-'));
+}
+function pumpCard(p){
+ const head=el('tr',{},...['Time','Edges','Last edge'].map(h=>el('td',{},h)));
+ return el('div',{},el('h3',{},pname(p.name),p.warning?el('span',{className:'note'},' · disconnected or seized'):''),
+  p.doses.length?el('table',{},el('tbody',{},head,...p.doses.map(pumpRow))):el('small',{},'No doses recorded'));
+}
+function pumps(){api('pumps').then(r=>$('pu').replaceChildren(...r.pumps.map(pumpCard)))}
+function cart(){pumps();api('cassette').then(c=>c.valid===false?dl('ca',[['Cassette','not read']]):cartShow(c))}
 $('cread').onclick=()=>{msg('Reading…');api('cassette?read=1').then(c=>{if(c.ok){cartShow(c);msg('')}else msg(err(c))})};
-$('crewind').onclick=()=>confirm('Rewind the cassette counter to full?')&&run('cassette/rewind').then(r=>r.ok&&cart());
+$('crewind').onclick=()=>confirm('Rewind the cassette?')&&run('cassette/rewind').then(r=>r.ok&&cart());
 
 /* ---- log ---- */
 const LPP=25;
@@ -256,7 +270,7 @@ function upd(){
   g.replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));
   if(a&&a.notes)d.append(el('pre',{},a.notes));
   if(u.state=='downloading')d.append(el('progress',{max:100,value:u.progress|0}));
-  if(u.state=='confirm')d.append(el('p',{className:'note'},'Confirm on the device: OK installs, < or > rejects.'));
+  if(u.state=='confirm')d.append(el('p',{className:'note'},'Needs physical confirmation: OK accepts, < or > rejects.'));
   d.append(el('button',{textContent:'Check',disabled:!idle,onclick:()=>upost('check')}));
   if(a)d.append(el('button',{className:'p',textContent:'Install '+a.version,disabled:!idle,onclick:()=>confirm('Install '+a.version+'?')&&upost('install')}));
   if(busy||u.state=='confirm'||location.hash=='#update')utimer=setTimeout(upd,busy?1000:3000);
@@ -270,7 +284,7 @@ $('ub').onclick=()=>{
  x.open('POST','/api/update/upload');x.setRequestHeader('Content-Type','application/octet-stream');
  x.upload.onprogress=e=>{if(e.lengthComputable){pr.max=e.total;pr.value=e.loaded}};
  x.onload=()=>{pr.hidden=true;let r={};try{r=JSON.parse(x.responseText)}catch(e){}
-  r._s=x.status;msg(x.status==202?'Uploaded. Confirm on the device.':x.status<300?'Uploaded':err(r));$('ub').disabled=false;upd()};
+  r._s=x.status;msg(x.status==202?'Uploaded. Waiting for confirmation.':x.status<300?'Uploaded':err(r));$('ub').disabled=false;upd()};
  x.onerror=()=>{pr.hidden=true;msg('Upload failed');$('ub').disabled=false};
  pr.hidden=false;pr.value=0;$('ub').disabled=true;msg('Uploading…');x.send(f);
 };

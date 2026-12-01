@@ -87,6 +87,19 @@ bool hw_link_write(const uint8_t *buf, size_t len);	// false while a previous fr
 // after the call and prints one line per switch on the debug UART; edges while the pump runs are counted.
 void hw_dose_switching(enum hw_output out, bool on);
 
+// Coast-down of a dosing pump after a switch-off that followed at least HW_COAST_RUN_MIN_MS on-time
+#define HW_COAST_RUN_MIN_MS	500u
+#define HW_COAST_MIN_US		1000u	// earlier edges are switching transients
+
+struct hw_coast {
+	uint16_t edges;		// own sense edges later than HW_COAST_MIN_US in the 400 ms window
+	uint32_t last_us;	// last of them, 0 without
+	bool incomplete;	// pump switched again in the window, or edge storm
+};
+
+// Takes the latest result of pump 0 (detergent) or 1 (rinse aid); false if none since the last call
+bool hw_coast_take(unsigned pump, struct hw_coast *c);
+
 // Debug text on the UART not used by the link, transmit only, 115200 8N1; drops data when its buffer is full
 void hw_debug_write(const char *s, size_t len);
 

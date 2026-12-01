@@ -9,6 +9,7 @@
 #include "update.h"
 #include "cycles.h"
 #include "settings.h"
+#include "pumps.h"
 #include "status.h"
 #include "strings.h"
 #include "wallclock.h"
@@ -115,9 +116,22 @@ static void add_system(cJSON *j, const struct app_state *a)
 	cJSON_AddNumberToObject(j, "uptime", (double)(esp_timer_get_time() / 1000000));
 }
 
+const char *const status_pump_names[PUMPS] = { "detergent", "rinse_aid" };
+
+// Pumps without coast-down after their last dose
+static void add_pumps(cJSON *j, uint8_t warnings)
+{
+	cJSON *w = cJSON_AddArrayToObject(j, "pump_warning");
+
+	for (int i = 0; i < PUMPS; i++)
+		if (warnings & 1u << i)
+			cJSON_AddItemToArray(w, cJSON_CreateString(status_pump_names[i]));
+}
+
 void status_json(cJSON *j, const struct app_state *a)
 {
 	add_machine(j, &a->link);
 	cJSON_AddItemToObject(j, "cassette", a->cart_valid ? status_cart_json(&a->cart) : cJSON_CreateNull());
+	add_pumps(j, a->pump_warnings);
 	add_system(j, a);
 }

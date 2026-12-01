@@ -5,6 +5,7 @@
 #include "app.h"
 #include "auth.h"
 #include "wifi.h"
+#include "pumps.h"
 #include "settings.h"
 #include "wallclock.h"
 
@@ -50,6 +51,8 @@ void app_get(struct app_state *s)
 	s->fault_acked = fault_acked;
 	update_brief(&s->update);
 	confirm_get(&s->confirm);
+	s->pump_warnings = pumps_warnings();
+	s->pump_warning_seq = pumps_warning_seq();
 }
 
 bool app_wait(uint32_t *last_seq, int timeout_ms)

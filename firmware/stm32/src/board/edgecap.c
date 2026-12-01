@@ -49,6 +49,8 @@ struct pump {
 static const char *const pump_name[2] = { "det", "rinse" };
 
 static struct slot slot[SLOTS];
+static struct hw_coast coast_res[2];
+static volatile uint8_t coast_ready;
 static struct pump pump[2];
 static volatile uint32_t overflows;
 static uint32_t dropped;
@@ -274,6 +276,41 @@ static void print(const struct slot *s)
 	flush();
 }
 
+static void coast(const struct slot *s)
+{
+	struct hw_coast *c = &coast_res[s->pump];
+	uint32_t own = s->pump ? E_RINSE : 0;
+
+	if (s->on || s->run_us < HW_COAST_RUN_MIN_MS * 1000u)
+		return;
+	c->edges = 0;
+	c->last_us = 0;
+	c->incomplete = s->cut || s->storm;
+	for (unsigned i = 0; i < s->n; i++) {
+		uint32_t t = s->e[i] & E_TIME;
+
+		if ((s->e[i] & E_RINSE) == own && t > HW_COAST_MIN_US) {
+			c->edges++;
+			c->last_us = t;
+		}
+	}
+	coast_ready |= (uint8_t)(1u << s->pump);
+}
+
+bool hw_coast_take(unsigned pump, struct hw_coast *c)
+{
+	bool ready;
+
+	NVIC_DisableIRQ(TIM6_IRQn);
+	ready = coast_ready & (1u << pump);
+	if (ready) {
+		*c = coast_res[pump];
+		coast_ready &= (uint8_t)~(1u << pump);
+	}
+	NVIC_EnableIRQ(TIM6_IRQn);
+	return ready;
+}
+
 // Window end is checked at each overflow (65.5 ms). One line per overflow: the debug UART interrupt has the same
 // priority, so the buffer does not drain while a line is formatted.
 void TIM6_IRQHandler(void)
@@ -291,6 +328,7 @@ void TIM6_IRQHandler(void)
 
 	for (unsigned i = 0; i < SLOTS; i++) {
 		if (slot[i].state == SLOT_DONE) {
+			coast(&slot[i]);
 			print(&slot[i]);
 			slot[i].state = SLOT_FREE;
 			break;

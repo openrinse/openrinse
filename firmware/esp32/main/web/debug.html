@@ -75,7 +75,7 @@ function show(j){
   ['Stack free',obj(e.stacks)]);
  $('d').replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));
  RS=j.remote_start;
- $('gate').textContent=RS?'':'Keys and output test need remote start.';
+ $('gate').textContent=RS?'':'Actions on this page require remote start.';
  document.querySelectorAll('#outs button,[data-k]').forEach(b=>b.disabled=!RS);
 }
 function poll(){fetch('/api/debug').then(r=>r.json()).then(show).catch(()=>$('d').textContent='no connection').finally(()=>setTimeout(poll,1000))}

@@ -156,6 +156,7 @@ enum link_output {
 #define LINK_CAP_UPLOAD		0x0004	// RECIPE and LINK_RCP_UPLOADED
 #define LINK_CAP_DOSED		0x0008	// LINK_FL_DOSED
 #define LINK_CAP_LED_RGB	0x0010	// LED colour levels (LINK_LED_RGB_LEN payload)
+#define LINK_CAP_DOSE_COAST	0x0020	// LINK_EV_DOSE_COAST
 
 #define LINK_TEMP_INVALID	INT16_MIN
 #define LINK_PHASE_NONE		0xff
@@ -179,7 +180,10 @@ enum link_event {
 	LINK_EV_LINK_UP		= 0x0a,
 	LINK_EV_HEATER		= 0x0b,	// a: 1 on / 0 off, b: temperature [0.1 °C]
 	LINK_EV_SERVICE		= 0x0c,	// a: output, b: duration [ms]
-	LINK_EV_CLOCK		= 0x0d,	// a: clock source (hw_clock_source), logged when not HSE
+	LINK_EV_CLOCK		= 0x0d,
+	// Dosing pump coast-down after switch-off: a: bit 15 rinse-aid pump, bit 14 incomplete (pump switched again or
+	// edge storm), bits 0..13 own sense edges later than 1 ms; b: last of them [0.1 ms], 0 none
+	LINK_EV_DOSE_COAST	= 0x0e,	// a: clock source (hw_clock_source), logged when not HSE
 
 	LINK_FAULT_NTC_OPEN	= 0x40,	// a: mV
 	LINK_FAULT_NTC_SHORT	= 0x41,	// a: mV

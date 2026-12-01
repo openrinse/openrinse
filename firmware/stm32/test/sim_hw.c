@@ -151,6 +151,15 @@ void hw_inputs_read(struct hw_inputs *in)
 	in->ntc_mv = ntc_mv();
 }
 
+bool hw_coast_take(unsigned pump, struct hw_coast *c)
+{
+	if (!sim.coast_ready[pump])
+		return false;
+	sim.coast_ready[pump] = false;
+	*c = sim.coast[pump];
+	return true;
+}
+
 void hw_dose_switching(enum hw_output out, bool on)
 {
 	if (sim.dose_marks < SIM_DOSE_MARKS) {

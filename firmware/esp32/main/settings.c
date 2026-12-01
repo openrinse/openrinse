@@ -64,6 +64,13 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_DOSE_RINSE, .hint = S_SET_DOSE_PCT_HINT,
 		.group = S_GRP_DOSING,
 	},
+	[SET_PUMP_CHECK] = {
+		.name = "pump_check", .nvs_key = "pump_check", .type = SETTING_BOOL,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_PUMP_CHECK,
+		.def = 1, .max = 1,
+		.label = S_SET_PUMP_CHECK, .hint = S_SET_PUMP_CHECK_HINT,
+		.group = S_GRP_DOSING,
+	},
 	[SET_STANDBY_S] = {
 		.name = "standby_s", .nvs_key = "standby_s", .type = SETTING_UINT,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_STANDBY_S,
