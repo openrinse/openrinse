@@ -40,6 +40,7 @@ static const char *const table[S_COUNT] = {
 	[S_LED_OFF]				= "Off",
 	[S_LED_STATIC]				= "Static colour",
 	[S_LED_STATE]				= "Machine state",
+	[S_LED_GAMING]				= "Gaming",
 	[S_SET_TZ]				= "Time zone",
 	[S_SET_TZ_HINT]				= "POSIX TZ. Example: CET-1CEST,M3.5.0,M10.5.0/3",
 	[S_SET_NTP]				= "NTP server",

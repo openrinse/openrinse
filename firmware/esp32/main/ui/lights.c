@@ -4,6 +4,7 @@
 
 #include "driver/gpio.h"
 #include "driver/ledc.h"
+#include "esp_timer.h"
 
 #include "board.h"
 #include "commands.h"
@@ -19,8 +20,15 @@
 #define BL_PWM			1	// 0: backlight on/off only, off at the end of the fade-out
 #define SETTING_FADE_MS		500
 #define GAMMA			2.2f	// colour picker values to linear PWM duty
+#define HUE_STEP_MS		2000	// gaming: linear fades between 12 hues, 24 s per turn
 
 static volatile uint32_t fade_req;	// seq << 24 | duty << 12 | ms; applied by lights_step()
+
+// Full saturation, 30° apart (sRGB)
+static const uint8_t hues[][3] = {
+	{ 255, 0, 0 }, { 255, 128, 0 }, { 255, 255, 0 }, { 128, 255, 0 }, { 0, 255, 0 }, { 0, 255, 128 },
+	{ 0, 255, 255 }, { 0, 128, 255 }, { 0, 0, 255 }, { 128, 0, 255 }, { 255, 0, 255 }, { 255, 0, 128 },
+};
 
 // Interior LED, LVGL task
 static struct {
@@ -28,6 +36,8 @@ static struct {
 	uint16_t fade_ms;		// for the next request
 	bool sent_valid;
 	struct link_led sent;
+	uint8_t hue;
+	int64_t next_hue_us;
 } il = { .fade_ms = SETTING_FADE_MS };
 
 void lights_init(void)
@@ -116,11 +126,12 @@ static void wanted(struct link_led *l, bool rgb_cap)
 	memset(l, 0, sizeof(*l));
 	l->mode = mode == LED_STATE ? LINK_LED_AUTO : LINK_LED_FIXED;
 	l->brightness = il.dark || mode == LED_OFF ? 0 : LINK_LED_FULL;
-	if (mode == LED_STATIC) {
+	if (mode == LED_STATIC)
 		settings_led_colour(c);
-		for (int i = 0; i < 3; i++)
-			c[i] = linear(c[i]);
-	}
+	else if (mode == LED_GAMING)
+		memcpy(c, hues[il.hue], 3);
+	for (int i = 0; i < 3; i++)
+		c[i] = linear(c[i]);
 	if (rgb_cap) {
 		l->levels = true;
 		memcpy(l->level, c, 3);
@@ -139,6 +150,7 @@ void lights_interior_update(const struct app_state *s, bool allowed)
 {
 	static bool up;
 	static uint32_t resets;
+	int64_t now = esp_timer_get_time();
 	struct cmd_req rq = { .type = CMD_LED };
 
 	// An STM32 reset or a reconnect resets the LED to state colours (link_master)
@@ -146,6 +158,11 @@ void lights_interior_update(const struct app_state *s, bool allowed)
 		il.sent_valid = false;
 	up = s->link.up;
 	resets = s->link.stats.stm32_resets;
+	if (settings_get(SET_LED_MODE) == LED_GAMING && !il.dark && now >= il.next_hue_us) {
+		il.hue = (il.hue + 1) % (sizeof(hues) / sizeof(hues[0]));
+		il.next_hue_us = now + HUE_STEP_MS * 1000LL;
+		il.fade_ms = HUE_STEP_MS;
+	}
 	wanted(&rq.led, s->link.info_valid && (s->link.info.caps & LINK_CAP_LED_RGB));
 	if (!allowed || (il.sent_valid && same(&rq.led, &il.sent)))
 		return;

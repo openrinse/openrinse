@@ -116,8 +116,8 @@ static const struct setting_def defs[SET_COUNT] = {
 	[SET_LED_MODE] = {
 		.name = "led_mode", .nvs_key = "led_mode", .type = SETTING_ENUM,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_LED_MODE,
-		.def = LED_STATE, .max = LED_STATE, .names = { "off", "static", "state" },
-		.labels = { S_LED_OFF, S_LED_STATIC, S_LED_STATE },
+		.def = LED_STATE, .max = LED_GAMING, .names = { "off", "static", "state", "gaming" },
+		.labels = { S_LED_OFF, S_LED_STATIC, S_LED_STATE, S_LED_GAMING },
 		.label = S_SET_LED_MODE, .hint = S_SET_LED_MODE_HINT,
 		.group = S_GRP_LIGHT,
 	},

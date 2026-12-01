@@ -41,6 +41,7 @@ enum str_id {
 	S_LED_OFF,
 	S_LED_STATIC,
 	S_LED_STATE,
+	S_LED_GAMING,
 	S_SET_TZ,
 	S_SET_TZ_HINT,
 	S_SET_NTP,

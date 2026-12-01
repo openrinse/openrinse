@@ -48,6 +48,7 @@ enum led_mode {
 	LED_OFF,
 	LED_STATIC,
 	LED_STATE,			// STM32 state colours
+	LED_GAMING,			// hue cycle
 };
 
 enum setting_type {
