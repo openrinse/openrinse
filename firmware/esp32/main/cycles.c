@@ -26,7 +26,7 @@ static const struct cycle_def cycles[CYC_COUNT] = {
 	[CYC_CUSTOM]	  = { "Custom",		"custom",	LINK_RCP_UPLOADED,	   0, 0, true, true },
 };
 
-// Stock 4.0.6 custom time presets (C_tm); baths with fill and time 0 are not run
+// Stock 4.0.6 custom time presets; baths with fill and time 0 are not run
 static const struct custom_time {
 	uint8_t minutes;
 	uint8_t fill[4];
@@ -51,7 +51,7 @@ static const struct custom_time {
 	{ 120, { 29, 25, 13, 32 }, { 3600, 2210, 100, 1000 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
 };
 
-// Stock 4.0.6 custom temperature presets (C_tp): setpoints of baths 1..4 [°C]
+// Stock 4.0.6 custom temperature presets: setpoints of baths 1..4 [°C]
 static const struct custom_temp {
 	uint8_t temp_c;
 	uint8_t bath[4];

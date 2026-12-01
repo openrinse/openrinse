@@ -31,7 +31,8 @@ gen() {
 	name=$1 size=$2
 	shift 2
 	lv_font_conv --format lvgl --bpp 4 --no-compress --lv-include lvgl.h --lv-font-name "$name" --size "$size" \
-		"$@" -o "$out/$name.c" >/dev/null
+		"$@" -o "$name.c" >/dev/null
+	mv "$name.c" "$out/"
 }
 
 mkdir -p "$out"

@@ -69,7 +69,7 @@ def write_png(path, rows):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("host")
     ap.add_argument("out")
     ap.add_argument("--bezel", action="store_true")
