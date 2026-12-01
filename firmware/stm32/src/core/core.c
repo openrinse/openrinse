@@ -29,7 +29,6 @@ _Static_assert(SAME_OUTPUT(HEATER) && SAME_OUTPUT(WASH_PUMP) && SAME_OUTPUT(DRAI
 #define CHIME_REPEAT_MS		10000u
 
 #define LED_CHANNELS		3
-#define LED_COLOURS_MAX		(HW_LED_RED | HW_LED_GREEN | HW_LED_BLUE)
 
 struct sense sense;
 
@@ -65,7 +64,6 @@ static struct {
 	uint32_t init_ms;
 	uint32_t last_poll;
 	bool loop_overrun;
-	bool stall;
 	uint32_t stamp[MOD_COUNT];
 
 	uint32_t door_closed_since;
@@ -357,31 +355,17 @@ void core_info(struct link_info *info)
 	info->reset_cause = (uint8_t)core.reset_cause;
 	info->boot_count = evlog_boot();
 	info->uptime_ms = sense.now;
-	info->caps = LINK_CAP_LED_LEVEL | LINK_CAP_DOSE_SENSE | LINK_CAP_UPLOAD | LINK_CAP_DOSED | LINK_CAP_LED_RGB |
-		      LINK_CAP_DOSE_COAST;
 	info->mcu_id = hw_mcu_id();
 	info->flash_kb = hw_flash_kb();
-}
-
-uint8_t core_debug(uint8_t op)
-{
-	if (op != LINK_DBG_STALL)
-		return LINK_RES_BAD_PARAM;
-	if (cycle_state() != LINK_ST_IDLE)
-		return LINK_RES_BAD_STATE;
-	core.stall = true;
-	return LINK_RES_OK;
+	info->image_crc = hw_image_crc();
 }
 
 uint8_t core_led(const struct link_led *led)
 {
-	static const uint8_t bit[LED_CHANNELS] = { HW_LED_RED, HW_LED_GREEN, HW_LED_BLUE };
-
-	if (led->mode > LINK_LED_FIXED || led->rgb > LED_COLOURS_MAX)
+	if (led->mode > LINK_LED_FIXED)
 		return LINK_RES_BAD_PARAM;
 	core.led_mode = led->mode;
-	for (int i = 0; i < LED_CHANNELS; i++)
-		core.led_level[i] = led->levels ? led->level[i] : hw_led_bit_level(led->rgb, bit[i], HW_LED_FULL);
+	memcpy(core.led_level, led->level, LED_CHANNELS);
 	core.led_brightness = led->brightness;
 	core.led_fade_ms = led->fade_ms;
 	return LINK_RES_OK;
@@ -447,14 +431,6 @@ void core_poll(void)
 	uint32_t now = hw_millis();
 	uint32_t dt = now - core.last_poll;
 
-	if (core.stall) {
-		hw_outputs_apply(0);
-#ifndef CORE_TEST
-		for (;;)
-			;
-#endif
-		return;
-	}
 	if (dt > LOOP_MAX_MS)
 		core.loop_overrun = true;
 	core.last_poll = now;
@@ -474,7 +450,7 @@ bool core_alive(void)
 {
 	uint32_t now = hw_millis();
 
-	if (core.loop_overrun || core.stall)
+	if (core.loop_overrun)
 		return false;
 	for (int m = 0; m < MOD_COUNT; m++)
 		if (now - core.stamp[m] > MODULE_DEADLINE_MS)

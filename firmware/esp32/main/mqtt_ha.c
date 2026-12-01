@@ -83,26 +83,6 @@ static const struct entity entities[] = {
 
 #define ENTITY_COUNT	(sizeof(entities) / sizeof(entities[0]))
 
-// Entities of earlier versions: their retained discovery configs are cleared
-static const struct {
-	const char *comp;
-	const char *obj;
-} stale[] = {
-	{ "sensor", "cycle" },
-	{ "sensor", "phase" },
-	{ "sensor", "cassette_count" },
-	{ "sensor", "fault_code" },
-	{ "binary_sensor", "link" },
-	{ "binary_sensor", "remote_start" },
-	{ "button", "pause" },
-	{ "button", "resume" },
-	{ "button", "update_check" },
-	{ "binary_sensor", "tank" },
-	{ "binary_sensor", "fault" },
-};
-
-#define STALE_COUNT	(sizeof(stale) / sizeof(stale[0]))
-
 struct out {
 	char *buf;
 	size_t len, n;
@@ -145,11 +125,6 @@ static bool config_topic(const char *comp, const char *obj, const struct mqtt_de
 bool mqtt_ha_topic(unsigned i, const struct mqtt_dev *d, char *topic, size_t len)
 {
 	return i < ENTITY_COUNT && config_topic(entities[i].comp, entities[i].obj, d, topic, len);
-}
-
-bool mqtt_ha_stale_topic(unsigned i, const struct mqtt_dev *d, char *topic, size_t len)
-{
-	return i < STALE_COUNT && config_topic(stale[i].comp, stale[i].obj, d, topic, len);
 }
 
 static void put_options(struct out *o, enum options ops, uint32_t hidden)

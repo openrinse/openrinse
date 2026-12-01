@@ -31,8 +31,8 @@ TEST(server_messages)
 	CHECK_EQ(info.proto, LINK_PROTO);
 	CHECK_EQ(info.mcu_id, 0x440);
 	CHECK_EQ(info.flash_kb, 64);
-	CHECK(info.caps & LINK_CAP_UPLOAD);
-	CHECK(info.caps & LINK_CAP_DOSE_COAST);
+	CHECK_EQ(info.caps, 0);
+	CHECK_EQ(info.image_crc, 0x4f524952);
 	CHECK_EQ(info.reset_cause, HW_RESET_POWER_ON);
 	CHECK_EQ(info.uptime_ms, sim.now);
 
@@ -251,7 +251,7 @@ TEST(log_survives_reset)
 	struct link_frame r;
 	struct link_log lg;
 	uint8_t p[2];
-	uint16_t head;
+	uint16_t head, id;
 
 	power_on();
 	CHECK_EQ(evlog_store.head, 1);
@@ -261,9 +261,11 @@ TEST(log_survives_reset)
 	CHECK(run_until(is_idle, 20000));
 	head = evlog_store.head;
 	CHECK(head >= 5);
+	id = evlog_store.id;
 
 	reboot(HW_RESET_SOFTWARE);
 	CHECK_EQ(evlog_store.head, head + 1);
+	CHECK_EQ(evlog_store.id, id);
 	CHECK_EQ(evlog_store.boot, 1);
 	CHECK_EQ(log_count(LINK_EV_CYCLE_START), 1);
 	CHECK_EQ(log_count(LINK_EV_BOOT), 2);
@@ -272,6 +274,7 @@ TEST(log_survives_reset)
 
 	((uint8_t *)&evlog_store.e[2])[1] ^= 0x04;
 	reboot(HW_RESET_PIN);
+	CHECK(evlog_store.id != id);
 	CHECK_EQ(log_count(LINK_EV_LOG_CORRUPT), 1);
 	CHECK_EQ(log_count(LINK_EV_CYCLE_START), 0);
 	CHECK_EQ(evlog_store.head, 2);

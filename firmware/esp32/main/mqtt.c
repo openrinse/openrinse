@@ -194,15 +194,6 @@ static void remove_configs(void)
 			publish(topic, "", true);
 }
 
-static void remove_stale(void)
-{
-	struct mqtt_dev d;
-
-	dev_info(&d);
-	for (unsigned i = 0; mqtt_ha_stale_topic(i, &d, topic, sizeof(topic)); i++)
-		publish(topic, "", true);
-}
-
 static void publish_cycle(void)
 {
 	publish(own_topic("cycle"), cycle_get(cycle)->name, true);
@@ -360,7 +351,6 @@ static void announce(void)
 	esp_mqtt_client_subscribe_single(client, t, 0);
 	for (unsigned i = 0; i < mqtt_ha_count(); i++)
 		publish_config(i);
-	remove_stale();
 	publish_cycle();
 	can_start = can_cancel = -1;
 	state_due = true;

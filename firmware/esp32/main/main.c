@@ -35,6 +35,7 @@ static const char *TAG = "main";
 #define CRASH_CLEAR_US		(60 * 1000 * 1000)
 #define VALID_AFTER_US		(60 * 1000 * 1000)
 #define VALID_CHECK_US		(1000 * 1000)
+#define ROLLBACK_AFTER_US	(10 * 60 * 1000 * 1000LL)
 #define RESET_HIST_MAGIC	0x6f62686eu
 
 static RTC_NOINIT_ATTR uint32_t crash_boots;
@@ -42,6 +43,7 @@ static RTC_NOINIT_ATTR uint32_t reset_hist_magic;
 static RTC_NOINIT_ATTR uint8_t reset_hist[SYS_RESET_HIST_LEN];
 static bool safe_mode;
 static esp_timer_handle_t valid_timer;
+static bool rollback_logged;
 
 bool sys_safe_mode(void)
 {
@@ -138,21 +140,34 @@ static void log_boot(void)
 	free(sum);
 }
 
-// New image is valid after: link established, UI running, station address, 60 s uptime (design 6.3). Without a
-// station address a reset returns to the previous image, which could still connect.
+// New image is valid after: STM32 INFO received (any protocol), UI running, station address, 60 s uptime (design
+// 6.3). Without a station address a reset returns to the previous image, which could still connect. An image not
+// valid after ROLLBACK_AFTER_US returns to the previous one when no cycle or STM32 update runs.
 static void valid_check(void *arg)
 {
 	struct linkm_snapshot s;
+	int64_t now = esp_timer_get_time();
 
 	linkm_get(&s);
-	if (esp_timer_get_time() < VALID_AFTER_US || !s.ever_up || !ui_running() || !wifi_up())
+	if (now >= VALID_AFTER_US && s.info_valid && ui_running() && wifi_up()) {
+		if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK)
+			return;
+		evlog_esp(EV_OTA_VALID, 0, 0);
+		ESP_LOGI(TAG, "image marked valid");
+		esp_timer_stop(valid_timer);
+		stm32_update_on_valid();
 		return;
-	if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK)
+	}
+	if (now < ROLLBACK_AFTER_US || stm32_update_busy() || (s.status_valid && s.st.state != LINK_ST_IDLE))
 		return;
-	evlog_esp(EV_OTA_VALID, 0, 0);
-	ESP_LOGI(TAG, "image marked valid");
-	esp_timer_stop(valid_timer);
-	stm32_update_after_ota();
+	// one check period for the log task to store the record
+	if (!rollback_logged) {
+		ESP_LOGE(TAG, "image not valid in time: rollback");
+		evlog_esp(EV_OTA_ROLLBACK, s.info_valid, wifi_up());
+		rollback_logged = true;
+		return;
+	}
+	esp_ota_mark_app_invalid_rollback_and_reboot();
 }
 
 static void rollback_init(void)

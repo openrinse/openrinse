@@ -263,6 +263,7 @@ static const char *const esp_names[] = {
 	[EV_MQTT]		= "MQTT",
 	[EV_CONFIRM]		= "CONFIRM",
 	[EV_OTA_INSTALL]	= "OTA_INSTALL",
+	[EV_OTA_ROLLBACK]	= "OTA_ROLLBACK",
 	[EV_UPDATE_START]	= "UPDATE_START",
 	[EV_UPDATE_OK]		= "UPDATE_OK",
 	[EV_UPDATE_FAIL]	= "UPDATE_FAIL",

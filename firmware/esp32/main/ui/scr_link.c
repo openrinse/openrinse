@@ -10,9 +10,14 @@ static bool link_active(const struct app_state *s)
 	return !s->link.up || !s->link.status_valid;
 }
 
+static bool can_update(const struct linkm_snapshot *l)
+{
+	return stm32_image_present() && (l->incompatible || l->down_ms >= STM32_LINK_DEAD_MS);
+}
+
 static void link_key(uint8_t key, const struct app_state *s)
 {
-	if (key == KEY_OK && s->link.incompatible)
+	if (key == KEY_OK && can_update(&s->link))
 		ui_cmd_type(CMD_STM32_UPDATE);
 }
 
@@ -38,6 +43,8 @@ static void link_render(const struct app_state *s)
 	}
 	lay_str(SL_TITLE, l->ever_up ? S_LINK_FAULT : S_CONNECTING);
 	lay_text(SL_BODY, str(S_LINK_NO_REPLY), (unsigned long)(l->down_ms / 1000));
+	if (can_update(l))
+		lay_ok(S_ACT_UPDATE);
 }
 
 const struct screen scr_link = {

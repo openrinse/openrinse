@@ -96,20 +96,21 @@ TEST(msg_roundtrip)
 	CHECK_EQ(link_enc_status(&st2, q), f.len);
 	CHECK(memcmp(q, f.payload, f.len) == 0);
 
-	struct link_info in = { 0, 1, 2, 2, 0xdeadbeef, 3, 9, 123456789, 77, 0x0007, 0x440, 64 }, in2;
+	struct link_info in = { 0, 1, 2, LINK_PROTO, 0xdeadbeef, 3, 9, 123456789, 77, 0x0007, 0x440, 64, 0xcafe0123 }, in2;
 	memset(&in2, 0, sizeof(in2));
 	roundtrip(LINK_INFO_REQ | LINK_REPLY, p, link_enc_info(&in, p), &f);
 	CHECK(link_dec_info(f.payload, f.len, &in2));
 	CHECK(in2.build_id == 0xdeadbeef && in2.uptime_ms == 123456789 && in2.rx_errors == 77);
-	CHECK(in2.caps == 0x0007 && in2.mcu_id == 0x440 && in2.flash_kb == 64);
+	CHECK(in2.caps == 0x0007 && in2.mcu_id == 0x440 && in2.flash_kb == 64 && in2.image_crc == 0xcafe0123);
 	CHECK_EQ(link_enc_info(&in2, q), f.len);
 	CHECK(memcmp(q, f.payload, f.len) == 0);
 
-	// protocol 1 INFO without the appended fields; reply with fields of a newer peer
-	CHECK(link_dec_info(f.payload, 17, &in2));
-	CHECK(in2.proto == 2 && in2.rx_errors == 77 && in2.caps == 0 && in2.mcu_id == 0);
-	CHECK(!link_dec_info(f.payload, 16, &in2));
+	// short INFO; reply with fields of a newer peer; another protocol: version and protocol only
+	CHECK(!link_dec_info(f.payload, (uint8_t)(f.len - 1), &in2));
 	CHECK(link_dec_info(f.payload, (uint8_t)(f.len + 4), &in2) && in2.flash_kb == 64);
+	f.payload[4] = LINK_PROTO + 1;
+	CHECK(link_dec_info(f.payload, 5, &in2) && in2.proto == LINK_PROTO + 1 && in2.fw_patch == 2 && !in2.build_id);
+	CHECK(!link_dec_info(f.payload, 4, &in2));
 	memset(p, 0, sizeof(p));
 	CHECK(link_dec_status(p, (uint8_t)(link_enc_status(&st, p) + 2), &st2) && st2.log_head == 0xbeef);
 
@@ -145,17 +146,12 @@ TEST(msg_roundtrip)
 	roundtrip(LINK_CART_WRITE, p, link_enc_cart_write(&cw, p), &f);
 	CHECK(link_dec_cart_write(f.payload, f.len, &cw2) && cw2.len == 16 && cw2.addr == 0x10);
 
-	struct link_start s = { LINK_RCP_UPLOADED, LINK_FILL_YV, LINK_START_NO_DOSE, 17, 0xa55a, false, { 0, 0 } }, s2;
-	roundtrip(LINK_START, p, link_enc_start(&s, p), &f);
-	CHECK(link_dec_start(f.payload, f.len, &s2));
-	CHECK(s2.recipe == s.recipe && s2.fill == s.fill && s2.flags == s.flags && s2.phases == 17 &&
-	      s2.crc == 0xa55a && !s2.dose_scaled && s2.dose_pct[0] == 100 && s2.dose_pct[1] == 100);
-	s.dose_scaled = true;
-	s.dose_pct[0] = 500;
-	s.dose_pct[1] = 0;
+	struct link_start s = { LINK_RCP_UPLOADED, LINK_FILL_YV, LINK_START_NO_DOSE, 17, 0xa55a, { 500, 0 } }, s2;
 	roundtrip(LINK_START, p, link_enc_start(&s, p), &f);
 	CHECK(f.len == 10 && link_dec_start(f.payload, f.len, &s2));
-	CHECK(s2.dose_scaled && s2.dose_pct[0] == 500 && s2.dose_pct[1] == 0 && s2.crc == 0xa55a);
+	CHECK(s2.recipe == s.recipe && s2.fill == s.fill && s2.flags == s.flags && s2.phases == 17 &&
+	      s2.crc == 0xa55a && s2.dose_pct[0] == 500 && s2.dose_pct[1] == 0);
+	CHECK(!link_dec_start(f.payload, 6, &s2));
 
 	struct link_recipe r = { .index = 5, .count = 5 }, r2;
 	for (int i = 0; i < 5; i++)
@@ -170,26 +166,13 @@ TEST(msg_roundtrip)
 	roundtrip(LINK_DOOR_RELEASE, p, link_enc_door_release(&d, p), &f);
 	CHECK(link_dec_door_release(f.payload, f.len, &d2) && d2.ms == 600);
 
-	struct link_led l = { .mode = LINK_LED_FIXED, .rgb = 5 }, l2;
+	struct link_led l = { .mode = LINK_LED_FIXED, .brightness = 40, .fade_ms = 0x1234, .level = { 1, 2, 250 } }, l2;
 	roundtrip(LINK_LED, p, link_enc_led(&l, p), &f);
-	CHECK(f.len == LINK_LED_SHORT_LEN);
-	CHECK(link_dec_led(f.payload, f.len, &l2) && l2.mode == 1 && l2.rgb == 5 &&
-	      l2.brightness == LINK_LED_FULL && l2.fade_ms == 0);
-	l = (struct link_led){ .mode = LINK_LED_FIXED, .rgb = 3, .brightness = 40, .fade_ms = 0x1234 };
-	roundtrip(LINK_LED, p, link_enc_led_ext(&l, p), &f);
-	CHECK(f.len == LINK_LED_LEN && f.payload[2] == 40 && f.payload[3] == 0x34 && f.payload[4] == 0x12);
-	CHECK(link_dec_led(f.payload, f.len, &l2) && l2.mode == 1 && l2.rgb == 3 && l2.brightness == 40 &&
-	      l2.fade_ms == 0x1234);
-	for (uint8_t len = 0; len <= LINK_LED_RGB_LEN + 1; len++)
-		CHECK(link_dec_led(f.payload, len, &l2) ==
-		      (len == LINK_LED_SHORT_LEN || len == LINK_LED_LEN || len == LINK_LED_RGB_LEN));
-	l.levels = true;
-	l.level[0] = 1;
-	l.level[1] = 2;
-	l.level[2] = 250;
-	roundtrip(LINK_LED, p, link_enc_led_ext(&l, p), &f);
-	CHECK(f.len == LINK_LED_RGB_LEN && link_dec_led(f.payload, f.len, &l2) && l2.levels && l2.level[0] == 1 &&
-	      l2.level[1] == 2 && l2.level[2] == 250 && l2.brightness == 40);
+	CHECK(f.len == 7 && f.payload[1] == 40 && f.payload[2] == 0x34 && f.payload[3] == 0x12);
+	CHECK(link_dec_led(f.payload, f.len, &l2) && l2.mode == 1 && l2.brightness == 40 && l2.fade_ms == 0x1234 &&
+	      l2.level[0] == 1 && l2.level[1] == 2 && l2.level[2] == 250);
+	for (uint8_t len = 0; len <= 8; len++)
+		CHECK(link_dec_led(f.payload, len, &l2) == (len == 7));
 
 	struct link_service sv = { LINK_OUT_FILL_PUMP, 5000 }, sv2;
 	roundtrip(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p), &f);
@@ -315,10 +298,11 @@ TEST(frame_version)
 TEST(wire_example)
 {
 	static const uint8_t status_req[] = { 0x00, 0x06, 0x01, 0x01, 0x01, 0xbc, 0xd8, 0x00 };
-	static const uint8_t start[] = { 0x00, 0x04, 0x01, 0x10, 0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x03, 0x06, 0xae, 0x00 };
+	static const uint8_t start[] = { 0x00, 0x04, 0x01, 0x10, 0x02, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02, 0x64, 0x02, 0x64,
+					 0x03, 0x41, 0xae, 0x00 };
 	static const uint8_t start_ok[] = { 0x00, 0x04, 0x01, 0x90, 0x02, 0x03, 0x2f, 0xec, 0x00 };
 	uint8_t p[LINK_PAYLOAD_MAX], w[LINK_WIRE_MAX];
-	struct link_start s = { 0 };
+	struct link_start s = { .dose_pct = { 100, 100 } };
 
 	CHECK_EQ(frame(LINK_STATUS_REQ, 1, NULL, 0, w), sizeof(status_req));
 	CHECK(memcmp(w, status_req, sizeof(status_req)) == 0);

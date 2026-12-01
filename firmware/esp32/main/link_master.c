@@ -8,6 +8,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "nvs.h"
 
 #include "app.h"
 #include "board.h"
@@ -20,6 +21,7 @@
 
 static const char *TAG = "link";
 
+#define NVS_NS			"link"
 #define POLL_MS			100
 #define REPLY_MS		20
 #define REPLY_CART_MS		40
@@ -62,6 +64,8 @@ static bool need_info = true;
 static bool incompatible;
 static bool stm_next_valid;
 static uint16_t stm_next;
+static bool log_id_valid;
+static uint16_t log_id;
 static uint32_t nrst_seen;
 static uint32_t nrst_own_seen;
 
@@ -181,6 +185,30 @@ static void store_entry(const struct link_log_entry *e, uint16_t idx)
 	}
 }
 
+// NVS, written when the STM32 log starts afresh (about once per power cycle)
+static void log_id_load(void)
+{
+	nvs_handle_t h;
+
+	if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK)
+		return;
+	log_id_valid = nvs_get_u16(h, "log_id", &log_id) == ESP_OK;
+	nvs_close(h);
+}
+
+static void log_id_store(uint16_t id)
+{
+	nvs_handle_t h;
+
+	log_id = id;
+	log_id_valid = true;
+	if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK)
+		return;
+	nvs_set_u16(h, "log_id", id);
+	nvs_commit(h);
+	nvs_close(h);
+}
+
 static void fetch_log(uint16_t head)
 {
 	struct link_frame rep;
@@ -195,6 +223,14 @@ static void fetch_log(uint16_t head)
 		link_enc_log_read(&r, p);
 		if (!transact(LINK_LOG_READ, p, sizeof(p), &rep) || !link_dec_log(rep.payload, rep.len, &log))
 			return;
+		if (!log_id_valid || log.id != log_id) {
+			log_id_store(log.id);
+			if (stm_next) {
+				stm_next = 0;
+				stm_next_valid = false;
+				continue;
+			}
+		}
 		if (stm_next_valid && (int16_t)(log.first - stm_next) > 0)
 			evlog_esp(EV_STM32_LOG_GAP, (uint16_t)(log.first - stm_next), 0);
 		for (int k = 0; k < log.count; k++)
@@ -208,9 +244,9 @@ static void fetch_log(uint16_t head)
 
 static void connected(void)
 {
-	struct link_led led = { .mode = LINK_LED_AUTO };
+	struct link_led led = { .mode = LINK_LED_AUTO, .brightness = LINK_LED_FULL };
 	struct link_frame rep;
-	uint8_t p[2];
+	uint8_t p[8];
 
 	up = true;
 	resets_since_ok = 0;
@@ -218,8 +254,7 @@ static void connected(void)
 	app_changed();
 	evlog_esp(EV_LINK_UP, snap.down_ms, 0);
 	ESP_LOGI(TAG, "link up");
-	link_enc_led(&led, p);
-	transact(LINK_LED, p, sizeof(p), &rep);
+	transact(LINK_LED, p, link_enc_led(&led, p), &rep);
 }
 
 // STATUS byte 1 (state) has the same position in all protocol versions
@@ -279,8 +314,11 @@ static void execute(const struct cmd *c)
 	struct link_frame rep;
 	int res = LINKM_ERR_NO_REPLY;
 
+	// INFO first after a boot, an STM32 reset or a link loss
 	if (incompatible)
 		res = LINKM_ERR_INCOMPATIBLE;
+	else if (need_info)
+		res = LINKM_ERR_NO_REPLY;
 	else if (transact(c->type, c->payload, c->len, &rep))
 		res = link_reply_result(rep.payload, rep.len);
 	if (c->quiet) {
@@ -385,6 +423,7 @@ static void link_task(void *arg)
 	stm_next_valid = evlog_last_stm32(&stm_next);
 	if (stm_next_valid)
 		stm_next++;
+	log_id_load();
 	link_rx_reset(&rx);
 	uart_flush_input(LINK_UART);
 

@@ -4,11 +4,13 @@
 // is a result code; data follows only if the result is LINK_RES_OK.
 //
 // Encoders return the payload length. Decoders return false on a length or structure mismatch; they do not
-// check value ranges (done by the receiver). STATUS and INFO decoders accept trailing bytes: fields appended by a
-// newer peer are ignored.
+// check value ranges (done by the receiver). Reply decoders accept trailing bytes: fields appended by a newer peer
+// are ignored. Requests have one length; a new request form is a new type or length, sent only when INFO reports
+// the matching capability bit.
 //
 // LINK_PROTO is the message set version, reported in INFO at a fixed offset. It changes on incompatible message
-// changes; appended fields and new capability bits do not change it. LINK_VERSION (link.h) is the frame format.
+// changes; appended reply fields and new capability bits do not change it. LINK_VERSION (link.h), INFO_REQ and INFO
+// bytes 0..4 never change.
 #pragma once
 
 #include <stdbool.h>
@@ -16,7 +18,7 @@
 
 #include "link.h"
 
-#define LINK_PROTO		2
+#define LINK_PROTO		3
 
 enum link_type {
 	LINK_STATUS_REQ		= 0x01,
@@ -33,11 +35,6 @@ enum link_type {
 	LINK_CART_WRITE		= 0x16,
 	LINK_SERVICE_OUTPUT	= 0x17,
 	LINK_RECIPE		= 0x18,
-	LINK_DEBUG		= 0x19,	// payload: enum link_debug_op; idle only
-};
-
-enum link_debug_op {
-	LINK_DBG_STALL		= 1,	// main loop stops with all outputs off: IWDG reset test
 };
 
 #define LINK_REPLY		0x80
@@ -150,13 +147,7 @@ enum link_output {
 #define LINK_FL_DOSED		0x40	// a dosing pump ran since the last START
 #define LINK_FL_START_DELAY	0x80	// PREFILL: outputs held off for the first 3 s after START
 
-// Capabilities in INFO: optional features of the power board firmware and hardware
-#define LINK_CAP_LED_LEVEL	0x0001	// LED brightness and fades (LINK_LED_LEN payload)
-#define LINK_CAP_DOSE_SENSE	0x0002	// dosing pump sense inputs
-#define LINK_CAP_UPLOAD		0x0004	// RECIPE and LINK_RCP_UPLOADED
-#define LINK_CAP_DOSED		0x0008	// LINK_FL_DOSED
-#define LINK_CAP_LED_RGB	0x0010	// LED colour levels (LINK_LED_RGB_LEN payload)
-#define LINK_CAP_DOSE_COAST	0x0020	// LINK_EV_DOSE_COAST
+// INFO caps: optional features of later power board firmware; none in protocol 3
 
 #define LINK_TEMP_INVALID	INT16_MIN
 #define LINK_PHASE_NONE		0xff
@@ -180,10 +171,10 @@ enum link_event {
 	LINK_EV_LINK_UP		= 0x0a,
 	LINK_EV_HEATER		= 0x0b,	// a: 1 on / 0 off, b: temperature [0.1 °C]
 	LINK_EV_SERVICE		= 0x0c,	// a: output, b: duration [ms]
-	LINK_EV_CLOCK		= 0x0d,
+	LINK_EV_CLOCK		= 0x0d,	// a: clock source (hw_clock_source), logged when not HSE
 	// Dosing pump coast-down after switch-off: a: bit 15 rinse-aid pump, bit 14 incomplete (pump switched again or
 	// edge storm), bits 0..13 own sense edges later than 1 ms; b: last of them [0.1 ms], 0 none
-	LINK_EV_DOSE_COAST	= 0x0e,	// a: clock source (hw_clock_source), logged when not HSE
+	LINK_EV_DOSE_COAST	= 0x0e,
 
 	LINK_FAULT_NTC_OPEN	= 0x40,	// a: mV
 	LINK_FAULT_NTC_SHORT	= 0x41,	// a: mV
@@ -242,6 +233,7 @@ struct link_info {
 	uint16_t caps;
 	uint16_t mcu_id;	// DBGMCU_IDCODE DEV_ID
 	uint16_t flash_kb;
+	uint32_t image_crc;	// image record CRC of the running firmware
 };
 
 struct link_log_entry {
@@ -258,6 +250,7 @@ struct link_log_entry {
 struct link_log {
 	uint16_t head;
 	uint16_t first;
+	uint16_t id;		// changes when the STM32 log starts afresh (power-on, corrupt store)
 	uint8_t count;
 	struct link_log_entry e[LINK_LOG_MAX];
 };
@@ -288,7 +281,6 @@ struct link_start {
 	uint8_t flags;
 	uint8_t phases;		// uploaded recipe only
 	uint16_t crc;		// uploaded recipe only: CRC-16 over the encoded phases
-	bool dose_scaled;	// long form; short form: 100 %
 	uint16_t dose_pct[2];	// detergent, rinse aid: % of the bath doses, 0..LINK_DOSE_PCT_MAX
 };
 
@@ -315,18 +307,13 @@ struct link_door_release {
 	uint16_t ms;
 };
 
-#define LINK_LED_SHORT_LEN	2	// decodes as brightness LINK_LED_FULL, fade 0
-#define LINK_LED_LEN		5
-#define LINK_LED_RGB_LEN	8	// LINK_LED_LEN + red, green, blue levels; colour bits ignored
 #define LINK_LED_FULL		255
 
 struct link_led {
 	uint8_t mode;
-	uint8_t rgb;
 	uint8_t brightness;
 	uint16_t fade_ms;
-	bool levels;		// LINK_LED_RGB_LEN form: fixed colour from level[] instead of rgb
-	uint8_t level[3];	// red, green, blue 0..255
+	uint8_t level[3];	// LINK_LED_FIXED colour: red, green, blue 0..255
 };
 
 struct link_service {
@@ -371,9 +358,7 @@ bool link_dec_recipe(const uint8_t *p, uint8_t len, struct link_recipe *s);
 uint8_t link_enc_door_release(const struct link_door_release *s, uint8_t *p);
 bool link_dec_door_release(const uint8_t *p, uint8_t len, struct link_door_release *s);
 
-// link_enc_led: short form, mode and colour only. link_enc_led_ext: LINK_LED_LEN, with levels LINK_LED_RGB_LEN
 uint8_t link_enc_led(const struct link_led *s, uint8_t *p);
-uint8_t link_enc_led_ext(const struct link_led *s, uint8_t *p);
 bool link_dec_led(const uint8_t *p, uint8_t len, struct link_led *s);
 
 uint8_t link_enc_service(const struct link_service *s, uint8_t *p);

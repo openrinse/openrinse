@@ -248,6 +248,11 @@ uint16_t hw_flash_kb(void)
 	return 64;
 }
 
+uint32_t hw_image_crc(void)
+{
+	return 0x4f524952;
+}
+
 enum hw_reset_cause hw_reset_cause(void)
 {
 	return sim.reset_cause;

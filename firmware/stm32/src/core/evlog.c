@@ -5,7 +5,7 @@
 
 #include "link_msg.h"
 
-#define EVLOG_MAGIC		0x0b0b1061u
+#define EVLOG_MAGIC		0x0b0b1062u	// changes with the store layout
 
 struct evlog_store evlog_store __attribute__((section(".noinit")));
 
@@ -34,12 +34,15 @@ bool evlog_init(enum hw_reset_cause cause)
 	struct evlog_store *st = &evlog_store;
 	bool valid = st->magic == EVLOG_MAGIC && st->sum == checksum() && st->count <= EVLOG_SIZE;
 	bool corrupt = !valid && cause != HW_RESET_POWER_ON;
+	uint32_t stale = checksum();
 
 	if (valid) {
 		st->boot++;
 	} else {
+		// RAM content after power-on differs between starts: the id tells a new store from the old one
 		memset(st, 0, sizeof(*st));
 		st->magic = EVLOG_MAGIC;
+		st->id = (uint16_t)(stale ^ stale >> 16 ^ hw_millis());
 	}
 	interrupted = valid && st->cycle_active;
 	interrupted_recipe = st->cycle_recipe;
@@ -84,6 +87,11 @@ bool evlog_cycle_interrupted(uint8_t *recipe, uint8_t *phase)
 	*recipe = interrupted_recipe;
 	*phase = interrupted_phase;
 	return interrupted;
+}
+
+uint16_t evlog_id(void)
+{
+	return evlog_store.id;
 }
 
 uint16_t evlog_head(void)

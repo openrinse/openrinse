@@ -155,7 +155,7 @@ static void execute(const struct item *it, struct cmd_done *d)
 		cart_op(d, cart_rewind(&d->ci, it->src));
 		break;
 	case CMD_LED:
-		link_cmd(d, LINK_LED, p, link_enc_led_ext(&rq->led, p));
+		link_cmd(d, LINK_LED, p, link_enc_led(&rq->led, p));
 		break;
 	case CMD_STM32_UPDATE:
 		d->upd_err = stm32_update_request(true);

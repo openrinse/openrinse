@@ -1,4 +1,5 @@
 #include "link_image.h"
+#include "link_msg.h"
 #include "version.h"
 
 // length and crc are set by tools/image_record.py after linking
@@ -10,5 +11,10 @@ static const struct link_image_record image_record = {
 	.fw_minor = FW_VERSION_MINOR,
 	.fw_patch = FW_VERSION_PATCH,
 	.build_id = OPENRINSE_BUILD_ID,
-	.flags = OPENRINSE_BUILD_DIRTY ? LINK_IMAGE_DIRTY : 0,
+	.flags = LINK_IMAGE_FLAGS(OPENRINSE_BUILD_DIRTY, OPENRINSE_LINK_RS485, LINK_PROTO, OPENRINSE_LINK_BAUD),
 };
+
+uint32_t hw_image_crc(void)
+{
+	return ((const volatile struct link_image_record *)&image_record)->crc;
+}

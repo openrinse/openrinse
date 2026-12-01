@@ -119,7 +119,7 @@ static uint8_t linear(uint8_t v)
 	return (uint8_t)lroundf(255 * powf(v / 255.0f, GAMMA));
 }
 
-static void wanted(struct link_led *l, bool rgb_cap)
+static void wanted(struct link_led *l)
 {
 	uint8_t mode = settings_get(SET_LED_MODE), c[3] = { 0 };
 
@@ -131,39 +131,34 @@ static void wanted(struct link_led *l, bool rgb_cap)
 	else if (mode == LED_GAMING)
 		memcpy(c, hues[il.hue], 3);
 	for (int i = 0; i < 3; i++)
-		c[i] = linear(c[i]);
-	if (rgb_cap) {
-		l->levels = true;
-		memcpy(l->level, c, 3);
-	} else {
-		l->rgb = (c[0] >= 128) << 2 | (c[1] >= 128) << 1 | (c[2] >= 128);
-	}
+		l->level[i] = linear(c[i]);
 }
 
 static bool same(const struct link_led *a, const struct link_led *b)
 {
-	return a->mode == b->mode && a->rgb == b->rgb && a->brightness == b->brightness && a->levels == b->levels &&
-	       !memcmp(a->level, b->level, sizeof(a->level));
+	return a->mode == b->mode && a->brightness == b->brightness && !memcmp(a->level, b->level, sizeof(a->level));
 }
 
 void lights_interior_update(const struct app_state *s, bool allowed)
 {
 	static bool up;
 	static uint32_t resets;
+	static uint8_t boots;
 	int64_t now = esp_timer_get_time();
 	struct cmd_req rq = { .type = CMD_LED };
 
 	// An STM32 reset or a reconnect resets the LED to state colours (link_master)
-	if (s->link.up && (!up || s->link.stats.stm32_resets != resets))
+	if (s->link.up && (!up || s->link.stats.stm32_resets != resets || s->link.info.boot_count != boots))
 		il.sent_valid = false;
 	up = s->link.up;
 	resets = s->link.stats.stm32_resets;
+	boots = s->link.info.boot_count;
 	if (settings_get(SET_LED_MODE) == LED_GAMING && !il.dark && now >= il.next_hue_us) {
 		il.hue = (il.hue + 1) % (sizeof(hues) / sizeof(hues[0]));
 		il.next_hue_us = now + HUE_STEP_MS * 1000LL;
 		il.fade_ms = HUE_STEP_MS;
 	}
-	wanted(&rq.led, s->link.info_valid && (s->link.info.caps & LINK_CAP_LED_RGB));
+	wanted(&rq.led);
 	if (!allowed || (il.sent_valid && same(&rq.led, &il.sent)))
 		return;
 	rq.led.fade_ms = il.fade_ms;

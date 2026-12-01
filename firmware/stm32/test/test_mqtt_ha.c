@@ -67,27 +67,8 @@ static int find(const struct mqtt_dev *d, const char *comp_obj)
 
 TEST(mqtt_entities)
 {
-	static const char *const removed[] = {
-		"sensor/openrinse_a1b2c3/cycle/", "sensor/openrinse_a1b2c3/phase/", "sensor/openrinse_a1b2c3/fault_code/",
-		"binary_sensor/openrinse_a1b2c3/link/", "binary_sensor/openrinse_a1b2c3/remote_start/",
-		"button/openrinse_a1b2c3/pause/", "button/openrinse_a1b2c3/resume/", "button/openrinse_a1b2c3/update_check/",
-		"sensor/openrinse_a1b2c3/cassette_count/", "binary_sensor/openrinse_a1b2c3/tank/",
-		"binary_sensor/openrinse_a1b2c3/fault/",
-	};
-	char t[MQTT_TOPIC_MAX], b[MQTT_PAYLOAD_MAX];
-	unsigned n;
+	char b[MQTT_PAYLOAD_MAX];
 	int i;
-
-	for (n = 0; mqtt_ha_stale_topic(n, &dev, t, sizeof(t)); n++)
-		CHECK_EQ(find(&dev, strchr(t, '/') + 1), -1);
-	CHECK_EQ(n, sizeof(removed) / sizeof(removed[0]));
-	for (unsigned r = 0; r < n; r++) {
-		bool found = false;
-
-		for (unsigned k = 0; k < n; k++)
-			found |= mqtt_ha_stale_topic(k, &dev, t, sizeof(t)) && strstr(t, removed[r]);
-		CHECK(found);
-	}
 
 	i = find(&dev, "sensor/openrinse_a1b2c3/state/");
 	CHECK(i >= 0 && mqtt_ha_config(i, &dev, b, sizeof(b)) > 0);

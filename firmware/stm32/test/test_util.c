@@ -182,7 +182,7 @@ uint8_t start_delayed(uint8_t res)
 
 uint8_t start_recipe_now(uint8_t id, uint8_t fill, uint8_t flags)
 {
-	struct link_start s = { .recipe = id, .fill = fill, .flags = flags };
+	struct link_start s = { .recipe = id, .fill = fill, .flags = flags, .dose_pct = { 100, 100 } };
 	uint8_t p[LINK_PAYLOAD_MAX];
 
 	return link_cmd(LINK_START, p, link_enc_start(&s, p));
@@ -220,7 +220,7 @@ uint8_t upload_recipe(const struct link_phase *ph, uint8_t n, uint16_t *crc)
 
 uint8_t upload_and_start(const struct link_phase *ph, uint8_t n, uint8_t fill)
 {
-	struct link_start s = { .recipe = LINK_RCP_UPLOADED, .fill = fill, .phases = n };
+	struct link_start s = { .recipe = LINK_RCP_UPLOADED, .fill = fill, .phases = n, .dose_pct = { 100, 100 } };
 	uint8_t p[LINK_PAYLOAD_MAX];
 	uint8_t res = upload_recipe(ph, n, &s.crc);
 

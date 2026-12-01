@@ -568,13 +568,14 @@ static void cmd_config(char **argv)
 
 static void cmd_led(int argc, char **argv)
 {
+	uint32_t rgb = strcmp(argv[1], "auto") ? strtoul(argv[1], NULL, 16) : 0;
 	struct cmd_req rq = {
 		.type = CMD_LED,
 		.led = {
 			.mode = strcmp(argv[1], "auto") ? LINK_LED_FIXED : LINK_LED_AUTO,
-			.rgb = strcmp(argv[1], "auto") ? (uint8_t)atoi(argv[1]) : 0,
 			.brightness = argc >= 3 ? (uint8_t)atoi(argv[2]) : 255,
 			.fade_ms = argc >= 4 ? (uint16_t)atoi(argv[3]) : 0,
+			.level = { (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb },
 		},
 	};
 
@@ -599,7 +600,7 @@ static void print_help(void)
 	out("status | log [n] | " START_USAGE " | pause | resume | cancel | cart | cart rewind | ");
 	out("stm32 info | stm32 update | update [check|install] | confirm | wifi [setup] | mqtt | ");
 	config_usage("", "");
-	out(" | ui | standby | wake | pattern [off] | led auto|<rgb> [brightness] [fade_ms] | ");
+	out(" | ui | standby | wake | pattern [off] | led auto|<rrggbb> [brightness] [fade_ms] | ");
 	out("sound start|finish|fault|attention|<rtttl> | reboot\n");
 }
 

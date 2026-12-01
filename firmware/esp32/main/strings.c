@@ -212,7 +212,7 @@ static const char *const table[S_COUNT] = {
 	[S_PB_NO_IMAGE]				= "No power board firmware included",
 	[S_CONNECTING]				= "Connecting",
 	[S_LINK_FAULT]				= "Link fault",
-	[S_LINK_NO_REPLY]			= "No reply from power board for %lu s",
+	[S_LINK_NO_REPLY]			= "No reply for %lu s",
 	[S_UPD_FAILED]				= "Failed: %s, %s",
 	[S_UPD_PROGRESS]			= "%s %u %%",
 

@@ -49,6 +49,7 @@ enum evlog_esp {
 	EV_MQTT,		// broker connection; a: 1 connected, 0 lost
 	EV_CONFIRM,		// device confirmation finished; a: enum confirm_type, b: enum confirm_result
 	EV_OTA_INSTALL,		// ESP image set as boot partition, restart follows; a: enum update_src
+	EV_OTA_ROLLBACK,	// new image not valid in time, previous image restored; a: link up, b: Wi-Fi up
 };
 
 enum evlog_setting {

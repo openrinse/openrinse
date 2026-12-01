@@ -60,17 +60,19 @@ bool stm32_image_present(void);
 const struct link_image_record *stm32_image_record(void);
 bool stm32_image_matches(const struct link_info *info);
 
+// Without a reply for this long the STM32 counts as idle for an update (no firmware, or bootloader left active)
+#define STM32_LINK_DEAD_MS	30000
+
 // Starts an update in the updater task; returns UPD_OK or the refusal reason
 int stm32_update_request(bool manual);
-// ESP image marked valid after an update: embedded STM32 image written on mismatch, also without
-// OPENRINSE_STM32_AUTO_UPDATE
-void stm32_update_after_ota(void);
 void stm32_update_progress(struct stm32_upd_progress *p);
 bool stm32_update_busy(void);
 
-// Called by the link task
+// Embedded image written automatically on a mismatch (AUTO_ATTEMPTS per image): link task on INFO and on a dead
+// link, main after the ESP image is marked valid
 void stm32_update_on_info(const struct link_info *info);
 void stm32_update_on_link_dead(void);
+void stm32_update_on_valid(void);
 
 const char *stm32_update_err_str(int err);
 const char *stm32_update_step_str(int step);

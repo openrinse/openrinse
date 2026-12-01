@@ -281,7 +281,7 @@ TEST(dosed_flag)
 
 static uint8_t start_scaled(uint8_t id, uint8_t flags, uint16_t det_pct, uint16_t rinse_pct)
 {
-	struct link_start s = { .recipe = id, .fill = LINK_FILL_NV, .flags = flags, .dose_scaled = true,
+	struct link_start s = { .recipe = id, .fill = LINK_FILL_NV, .flags = flags,
 				.dose_pct = { det_pct, rinse_pct } };
 	uint8_t p[LINK_PAYLOAD_MAX];
 
@@ -862,7 +862,8 @@ TEST(phase_flag_validation)
 
 static uint8_t start_uploaded(const struct link_phase *ph, uint8_t n, uint8_t flags)
 {
-	struct link_start s = { .recipe = LINK_RCP_UPLOADED, .fill = LINK_FILL_NV, .flags = flags, .phases = n };
+	struct link_start s = { .recipe = LINK_RCP_UPLOADED, .fill = LINK_FILL_NV, .flags = flags, .phases = n,
+				.dose_pct = { 100, 100 } };
 	uint8_t p[LINK_PAYLOAD_MAX];
 	uint8_t res = upload_recipe(ph, n, &s.crc);
 

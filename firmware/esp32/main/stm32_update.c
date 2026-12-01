@@ -3,9 +3,11 @@
 
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_rom_crc.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
 
 #include "app.h"
 #include "board.h"
@@ -40,14 +42,9 @@ static const char *TAG = "stm32_update";
 #define ACK_MS			1000
 #define ERASE_MS		10000
 #define SUSPEND_MS		1000
-#define LINK_DEAD_MIN_MS	30000
 #define AUTO_ATTEMPTS		3
 
-#ifdef CONFIG_OPENRINSE_STM32_AUTO_UPDATE
-#define AUTO_UPDATE		1
-#else
-#define AUTO_UPDATE		0
-#endif
+#define NVS_NS			"stm32_upd"
 
 extern const uint8_t img_start[] asm("_binary_stm32_image_bin_start");
 extern const uint8_t img_end[] asm("_binary_stm32_image_bin_end");
@@ -56,7 +53,7 @@ static TaskHandle_t task;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static struct stm32_upd_progress prog;
 static volatile bool busy;
-static volatile bool after_ota;
+static int attempts_cached = -1;
 static uint32_t req_starts;
 static uint32_t mismatch_logged_build;
 static uint32_t mismatch_logged_ver = 0xffffffffu;
@@ -68,27 +65,17 @@ static bool img_valid;
 static const uint8_t *src;
 static uint32_t src_len;
 
-static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n)
-{
-	while (n--) {
-		crc ^= *p++;
-		for (int i = 0; i < 8; i++)
-			crc = crc >> 1 ^ (0xedb88320u & -(crc & 1));
-	}
-	return crc;
-}
-
 static uint32_t image_crc(const uint8_t *p, size_t size)
 {
 	static const uint8_t zero[sizeof(img_rec.crc)];
 	size_t at = LINK_IMAGE_RECORD_OFFSET + offsetof(struct link_image_record, crc);
 	size_t rest = at + sizeof(zero);
-	uint32_t crc = ~0u;
+	uint32_t crc;
 
-	crc = crc32_update(crc, p, at);
-	crc = crc32_update(crc, zero, sizeof(zero));
-	crc = crc32_update(crc, p + rest, size - rest);
-	return ~crc;
+	// zlib CRC-32 (tools/image_record.py)
+	crc = esp_rom_crc32_le(0, p, at);
+	crc = esp_rom_crc32_le(crc, zero, sizeof(zero));
+	return esp_rom_crc32_le(crc, p + rest, size - rest);
 }
 
 static bool image_valid(const uint8_t *p, size_t size, struct link_image_record *rec)
@@ -100,6 +87,14 @@ static bool image_valid(const uint8_t *p, size_t size, struct link_image_record 
 	       rec->crc == image_crc(p, size);
 }
 
+// Built for this board's link: protocol, transport and baud rate
+static bool image_fits(const struct link_image_record *rec)
+{
+	return LINK_IMAGE_PROTO(rec->flags) == LINK_PROTO &&
+	       ((rec->flags & LINK_IMAGE_RS485) != 0) == (LINK_UART == RS485_UART) &&
+	       LINK_IMAGE_BAUD(rec->flags) == CONFIG_OPENRINSE_LINK_BAUD;
+}
+
 static void image_check(void)
 {
 	size_t size = img_end - img_start;
@@ -109,8 +104,12 @@ static void image_check(void)
 		return;
 	}
 	img_valid = image_valid(img_start, size, &img_rec);
-	if (!img_valid)
+	if (!img_valid) {
 		ESP_LOGE(TAG, "embedded STM32 image: record or CRC invalid");
+	} else if (!image_fits(&img_rec)) {
+		ESP_LOGE(TAG, "embedded STM32 image: protocol, link port or baud rate differ");
+		img_valid = false;
+	}
 }
 
 bool stm32_image_present(void)
@@ -130,8 +129,7 @@ static uint32_t image_version(void)
 
 bool stm32_image_matches(const struct link_info *info)
 {
-	return info->fw_major == img_rec.fw_major && info->fw_minor == img_rec.fw_minor &&
-	       info->fw_patch == img_rec.fw_patch && info->build_id == img_rec.build_id;
+	return info->proto == LINK_PROTO && info->image_crc == img_rec.crc;
 }
 
 // ---- ROM bootloader protocol ----
@@ -367,7 +365,7 @@ static bool stm32_idle(const struct linkm_snapshot *s, uint32_t starts)
 	if (s->incompatible)
 		return s->incompatible_state == LINK_ST_IDLE;
 	if (!s->up)
-		return s->down_ms >= LINK_DEAD_MIN_MS;
+		return s->down_ms >= STM32_LINK_DEAD_MS;
 	if (s->status_valid && s->st.state != LINK_ST_IDLE)
 		return false;
 	return s->starts == starts;
@@ -472,50 +470,85 @@ bool stm32_update_busy(void)
 	return busy;
 }
 
-static void auto_update(void)
+// Automatic attempts per embedded image, kept across ESP restarts: a persistent failure does not erase the STM32
+// flash at every boot
+static unsigned attempts(void)
 {
-	static unsigned auto_attempts;
+	nvs_handle_t h;
+	uint32_t img = 0;
+	uint8_t n = 0;
 
-	if (!AUTO_UPDATE && !after_ota)
-		return;
-
-	// the embedded image may belong to an ESP image that is rolled back
-	if (!strcmp(sys_ota_state(), "pending"))
-		return;
-	if (auto_attempts < AUTO_ATTEMPTS && stm32_update_request(false) == UPD_OK) {
-		auto_attempts++;
-		ESP_LOGI(TAG, "automatic update %u started", auto_attempts);
+	if (attempts_cached >= 0)
+		return (unsigned)attempts_cached;
+	if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+		if (nvs_get_u32(h, "img", &img) != ESP_OK || img != img_rec.crc || nvs_get_u8(h, "n", &n) != ESP_OK)
+			n = 0;
+		nvs_close(h);
 	}
+	attempts_cached = n;
+	return n;
 }
 
-// Link task calls auto_update() on the next INFO, link loss or cycle end; this one covers an idle link
-void stm32_update_after_ota(void)
+static void attempts_set(uint8_t n)
 {
-	struct linkm_snapshot s;
+	nvs_handle_t h;
 
-	after_ota = true;
-	linkm_get(&s);
-	if (img_valid && s.up && s.info_valid && !stm32_image_matches(&s.info) && stm32_update_request(false) == UPD_OK)
-		ESP_LOGI(TAG, "update after ESP update started");
+	attempts_cached = n;
+	if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK)
+		return;
+	nvs_set_u32(h, "img", img_rec.crc);
+	nvs_set_u8(h, "n", n);
+	nvs_commit(h);
+	nvs_close(h);
+}
+
+// Embedded image written on a version mismatch, an incompatible protocol or a dead link. A plain mismatch waits
+// while the ESP image is pending: the embedded image may belong to an image that is rolled back.
+static void auto_update(bool repair)
+{
+	unsigned n = attempts();
+
+	if (!img_valid || n >= AUTO_ATTEMPTS)
+		return;
+	if (!repair && !strcmp(sys_ota_state(), "pending"))
+		return;
+	if (stm32_update_request(false) == UPD_OK) {
+		attempts_set((uint8_t)(n + 1));
+		ESP_LOGI(TAG, "automatic update %u started", n + 1);
+	}
 }
 
 void stm32_update_on_info(const struct link_info *info)
 {
 	uint32_t ver = info->fw_major << 16 | info->fw_minor << 8 | info->fw_patch;
 
-	if (!img_valid || stm32_image_matches(info))
+	if (!img_valid)
 		return;
+	if (stm32_image_matches(info)) {
+		if (attempts())
+			attempts_set(0);
+		return;
+	}
 	if (ver != mismatch_logged_ver || info->build_id != mismatch_logged_build) {
 		mismatch_logged_ver = ver;
 		mismatch_logged_build = info->build_id;
 		evlog_esp(EV_STM32_MISMATCH, image_version(), img_rec.build_id);
 	}
-	auto_update();
+	auto_update(info->proto != LINK_PROTO);
+}
+
+void stm32_update_on_valid(void)
+{
+	struct linkm_snapshot s;
+
+	linkm_get(&s);
+	if (s.info_valid)
+		stm32_update_on_info(&s.info);
 }
 
 void stm32_update_on_link_dead(void)
 {
-	auto_update();
+	auto_update(true);
 }
 
 const char *stm32_update_err_str(int err)

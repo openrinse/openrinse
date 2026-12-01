@@ -248,15 +248,6 @@ static uint8_t cassette_flags(const struct cart_info *ci)
 }
 
 
-// STM32 without LINK_CAP_DOSED: decrement at start
-static bool deferred(void)
-{
-	struct linkm_snapshot s;
-
-	linkm_get(&s);
-	return s.info_valid && (s.info.caps & LINK_CAP_DOSED);
-}
-
 static void log_flags(uint8_t flags, uint8_t count)
 {
 	if (flags & LINK_START_PRIME)
@@ -388,34 +379,18 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 			out->use = CART_USE_COUNTED;
 			out->dosing = true;
 			out->flags = cassette_flags(ci);
-			if (!deferred()) {
-				res = write_count(ci->count - 1);
-				if (res != CART_OK)
-					return res;
-			}
 		}
 		if (!out->dosing)
 			out->flags = LINK_START_NO_DOSE;
 	}
 	ls.flags = out->flags;
-	ls.dose_scaled = def->dose_scaled && (dose->pct[0] != 100 || dose->pct[1] != 100);
 	for (int i = 0; i < 2; i++)
-		out->dose_pct[i] = ls.dose_pct[i] = ls.dose_scaled ? dose->pct[i] : 100;
+		out->dose_pct[i] = ls.dose_pct[i] = def->dose_scaled ? dose->pct[i] : 100;
 	out->link_res = linkm_command(LINK_START, p, link_enc_start(&ls, p), START_TIMEOUT_MS);
-	if (out->use == CART_USE_COUNTED && deferred()) {
+	if (out->use == CART_USE_COUNTED) {
 		if (out->link_res == LINK_RES_OK) {
 			log_flags(out->flags, ci->count);
 			pend_begin(ci);
-		}
-	} else if (out->use == CART_USE_COUNTED) {
-		if (out->link_res == LINK_RES_OK) {
-			evlog_esp(EV_CART_USE, ci->count - 1, ci->count);
-			log_flags(out->flags, ci->count);
-			ci->count--;
-			ci->block[0] = ci->count ^ CART_COUNT_XOR;
-			set_last(ci);
-		} else {
-			evlog_esp(EV_CART_RESTORE, ci->count, write_count(ci->count));
 		}
 	} else if (def->dosing && !out->dosing && out->link_res == LINK_RES_OK) {
 		evlog_esp(EV_CART_NO_DOSE, out->use == CART_USE_ABSENT, 0);

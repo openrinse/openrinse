@@ -63,6 +63,9 @@ void hw_inputs_read(struct hw_inputs *in);
 
 void hw_led_level(uint8_t r, uint8_t g, uint8_t b);
 
+// CRC field of the image record, set after linking
+uint32_t hw_image_crc(void);
+
 static inline uint8_t hw_led_bit_level(uint8_t rgb, uint8_t bit, uint8_t level)
 {
 	return (rgb & bit) ? level : 0;

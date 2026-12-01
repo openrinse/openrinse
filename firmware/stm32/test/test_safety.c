@@ -504,8 +504,8 @@ TEST(ntc_intermittent)
 
 TEST(led_colour)
 {
-	uint8_t p[2];
-	struct link_led l = { .mode = LINK_LED_FIXED, .rgb = 0x1 };
+	uint8_t p[8];
+	struct link_led l = { .mode = LINK_LED_FIXED, .brightness = 255, .level = { 0, 0, 255 } };
 
 	power_on();
 	run_ms(10);
@@ -521,8 +521,9 @@ TEST(led_colour)
 	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(10);
 	CHECK_EQ(sim.led, 0x1);
-	l.rgb = 8;
+	l.mode = 2;
 	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_BAD_PARAM);
+	CHECK_EQ(link_cmd(LINK_LED, p, 5), LINK_RES_BAD_LENGTH);
 	sim.ntc_override_mv = 0;
 	run_ms(2000);
 	CHECK_EQ(sim.led, 0x4);
@@ -531,13 +532,13 @@ TEST(led_colour)
 
 TEST(led_fade)
 {
-	uint8_t p[LINK_LED_LEN];
-	struct link_led l = { .mode = LINK_LED_FIXED, .rgb = HW_LED_RED | HW_LED_BLUE, .brightness = 200, .fade_ms = 1000 };
+	uint8_t p[8];
+	struct link_led l = { .mode = LINK_LED_FIXED, .brightness = 200, .fade_ms = 1000, .level = { 255, 0, 255 } };
 
 	power_on();
 	run_ms(10);
 	CHECK(sim.led_level[0] == 255 && sim.led_level[1] == 255 && sim.led_level[2] == 255);
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(500);
 	CHECK(sim.led_level[0] >= 222 && sim.led_level[0] <= 233);
 	CHECK(sim.led_level[1] >= 122 && sim.led_level[1] <= 133);
@@ -547,14 +548,14 @@ TEST(led_fade)
 
 	l.brightness = 0;
 	l.fade_ms = 200;
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(100);
 	CHECK(sim.led_level[0] > 0 && sim.led_level[0] < 200);
 	run_ms(110);
 	CHECK_EQ(sim.led, 0);
 
 	l = (struct link_led){ .mode = LINK_LED_AUTO, .brightness = 100, .fade_ms = 400 };
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(410);
 	CHECK(sim.led_level[0] == 100 && sim.led_level[1] == 100 && sim.led_level[2] == 100);
 	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
@@ -592,39 +593,22 @@ TEST(dose_coast_log)
 
 TEST(led_rgb)
 {
-	uint8_t p[LINK_LED_RGB_LEN];
-	struct link_led l = { .mode = LINK_LED_FIXED, .brightness = 255, .levels = true, .level = { 255, 128, 10 } };
+	uint8_t p[8];
+	struct link_led l = { .mode = LINK_LED_FIXED, .brightness = 255, .level = { 255, 128, 10 } };
 
 	power_on();
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(1);
 	CHECK(sim.led_level[0] == 255 && sim.led_level[1] == 128 && sim.led_level[2] == 10);
 	l.brightness = 128;
 	l.fade_ms = 200;
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(210);
 	CHECK(sim.led_level[0] == 128 && sim.led_level[1] == 64 && sim.led_level[2] == 5);
 	l.mode = LINK_LED_AUTO;
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
 	run_ms(210);
 	CHECK(sim.led_level[0] == 128 && sim.led_level[1] == 128 && sim.led_level[2] == 128);
-}
-
-TEST(led_short_form)
-{
-	uint8_t p[LINK_LED_LEN];
-	struct link_led l = { .mode = LINK_LED_FIXED, .rgb = HW_LED_BLUE, .brightness = 50, .fade_ms = 1000 };
-
-	power_on();
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
-	run_ms(1010);
-	CHECK_EQ(sim.led_level[2], 50);
-	l.rgb = HW_LED_GREEN;
-	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led(&l, p)), LINK_RES_OK);
-	run_ms(1);
-	CHECK(sim.led_level[0] == 0 && sim.led_level[1] == 255 && sim.led_level[2] == 0);
-	CHECK_EQ(link_cmd(LINK_LED, p, 3), LINK_RES_BAD_LENGTH);
-	CHECK_EQ(link_cmd(LINK_LED, p, 4), LINK_RES_BAD_LENGTH);
 }
 
 TEST(clock_event)
@@ -637,25 +621,6 @@ TEST(clock_event)
 	CHECK_EQ(log_count(LINK_EV_CLOCK), 1);
 	run_ms(10);
 	CHECK_EQ(log_count(LINK_EV_CLOCK), 1);
-}
-
-TEST(debug_stall)
-{
-	uint8_t p[1] = { LINK_DBG_STALL };
-
-	power_on();
-	run_ms(100);
-	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
-	CHECK_EQ(link_cmd(LINK_DEBUG, p, 1), LINK_RES_BAD_STATE);
-	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
-	CHECK(run_until(is_idle, 60000));
-	p[0] = 0;
-	CHECK_EQ(link_cmd(LINK_DEBUG, p, 1), LINK_RES_BAD_PARAM);
-	p[0] = LINK_DBG_STALL;
-	CHECK_EQ(link_cmd(LINK_DEBUG, p, 1), LINK_RES_OK);
-	run_ms(10);
-	CHECK(!core_alive());
-	CHECK_EQ(sim.requested, 0);
 }
 
 TEST(core_alive)

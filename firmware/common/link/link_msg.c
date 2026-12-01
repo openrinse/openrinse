@@ -3,13 +3,13 @@
 #include <string.h>
 
 #define STATUS_LEN		22
-#define INFO_LEN		23
-#define INFO_V1_LEN		17
-#define LOG_HDR_LEN		6
+#define INFO_LEN		27
+#define INFO_PROTO_LEN		5	// version and protocol: decoded from any INFO
+#define LOG_HDR_LEN		8
 #define LOG_ENTRY_LEN		13
 #define CART_HDR_LEN		3
-#define START_LEN		6
-#define START_SCALED_LEN	10
+#define START_LEN		10
+#define LED_LEN			7
 #define RECIPE_HDR_LEN		2
 
 void link_enc_phase(const struct link_phase *ph, uint8_t *p)
@@ -104,31 +104,33 @@ uint8_t link_enc_info(const struct link_info *s, uint8_t *p)
 	link_put_u16(&p[17], s->caps);
 	link_put_u16(&p[19], s->mcu_id);
 	link_put_u16(&p[21], s->flash_kb);
+	link_put_u32(&p[23], s->image_crc);
 	return INFO_LEN;
 }
 
-// Protocol 1 INFO (17 B) decodes with caps, mcu_id and flash_kb 0, so that the version can be compared
+// An INFO of another protocol decodes version and protocol only, with the other fields 0
 bool link_dec_info(const uint8_t *p, uint8_t len, struct link_info *s)
 {
-	if (!reply_ok(p, len, INFO_V1_LEN))
+	if (!reply_ok(p, len, INFO_PROTO_LEN))
 		return false;
+	memset(s, 0, sizeof(*s));
 	s->fw_major = p[1];
 	s->fw_minor = p[2];
 	s->fw_patch = p[3];
 	s->proto = p[4];
+	if (s->proto != LINK_PROTO)
+		return true;
+	if (len < INFO_LEN)
+		return false;
 	s->build_id = link_get_u32(&p[5]);
 	s->reset_cause = p[9];
 	s->boot_count = p[10];
 	s->uptime_ms = link_get_u32(&p[11]);
 	s->rx_errors = link_get_u16(&p[15]);
-	s->caps = 0;
-	s->mcu_id = 0;
-	s->flash_kb = 0;
-	if (len >= INFO_LEN) {
-		s->caps = link_get_u16(&p[17]);
-		s->mcu_id = link_get_u16(&p[19]);
-		s->flash_kb = link_get_u16(&p[21]);
-	}
+	s->caps = link_get_u16(&p[17]);
+	s->mcu_id = link_get_u16(&p[19]);
+	s->flash_kb = link_get_u16(&p[21]);
+	s->image_crc = link_get_u32(&p[23]);
 	return true;
 }
 
@@ -140,7 +142,8 @@ uint8_t link_enc_log(const struct link_log *s, uint8_t *p)
 	p[0] = LINK_RES_OK;
 	link_put_u16(&p[1], s->head);
 	link_put_u16(&p[3], s->first);
-	p[5] = n;
+	link_put_u16(&p[5], s->id);
+	p[7] = n;
 	for (uint8_t i = 0; i < n; i++, q += LOG_ENTRY_LEN) {
 		const struct link_log_entry *e = &s->e[i];
 
@@ -160,12 +163,13 @@ bool link_dec_log(const uint8_t *p, uint8_t len, struct link_log *s)
 {
 	const uint8_t *q = &p[LOG_HDR_LEN];
 
-	if (len < LOG_HDR_LEN || p[0] != LINK_RES_OK || p[5] > LINK_LOG_MAX ||
-	    len != LOG_HDR_LEN + p[5] * LOG_ENTRY_LEN)
+	if (len < LOG_HDR_LEN || p[0] != LINK_RES_OK || p[7] > LINK_LOG_MAX ||
+	    len != LOG_HDR_LEN + p[7] * LOG_ENTRY_LEN)
 		return false;
 	s->head = link_get_u16(&p[1]);
 	s->first = link_get_u16(&p[3]);
-	s->count = p[5];
+	s->id = link_get_u16(&p[5]);
+	s->count = p[7];
 	for (uint8_t i = 0; i < s->count; i++, q += LOG_ENTRY_LEN) {
 		struct link_log_entry *e = &s->e[i];
 
@@ -257,25 +261,22 @@ uint8_t link_enc_start(const struct link_start *s, uint8_t *p)
 	p[2] = s->flags;
 	p[3] = s->phases;
 	link_put_u16(&p[4], s->crc);
-	if (!s->dose_scaled)
-		return START_LEN;
 	link_put_u16(&p[6], s->dose_pct[0]);
 	link_put_u16(&p[8], s->dose_pct[1]);
-	return START_SCALED_LEN;
+	return START_LEN;
 }
 
 bool link_dec_start(const uint8_t *p, uint8_t len, struct link_start *s)
 {
-	if (len != START_LEN && len != START_SCALED_LEN)
+	if (len != START_LEN)
 		return false;
 	s->recipe = p[0];
 	s->fill = p[1];
 	s->flags = p[2];
 	s->phases = p[3];
 	s->crc = link_get_u16(&p[4]);
-	s->dose_scaled = len == START_SCALED_LEN;
-	s->dose_pct[0] = s->dose_scaled ? link_get_u16(&p[6]) : 100;
-	s->dose_pct[1] = s->dose_scaled ? link_get_u16(&p[8]) : 100;
+	s->dose_pct[0] = link_get_u16(&p[6]);
+	s->dose_pct[1] = link_get_u16(&p[8]);
 	return true;
 }
 
@@ -319,37 +320,20 @@ bool link_dec_door_release(const uint8_t *p, uint8_t len, struct link_door_relea
 uint8_t link_enc_led(const struct link_led *s, uint8_t *p)
 {
 	p[0] = s->mode;
-	p[1] = s->rgb;
-	return LINK_LED_SHORT_LEN;
-}
-
-uint8_t link_enc_led_ext(const struct link_led *s, uint8_t *p)
-{
-	link_enc_led(s, p);
-	p[2] = s->brightness;
-	link_put_u16(&p[3], s->fade_ms);
-	if (!s->levels)
-		return LINK_LED_LEN;
-	memcpy(&p[5], s->level, 3);
-	return LINK_LED_RGB_LEN;
+	p[1] = s->brightness;
+	link_put_u16(&p[2], s->fade_ms);
+	memcpy(&p[4], s->level, 3);
+	return LED_LEN;
 }
 
 bool link_dec_led(const uint8_t *p, uint8_t len, struct link_led *s)
 {
-	if (len != LINK_LED_SHORT_LEN && len != LINK_LED_LEN && len != LINK_LED_RGB_LEN)
+	if (len != LED_LEN)
 		return false;
 	s->mode = p[0];
-	s->rgb = p[1];
-	s->brightness = LINK_LED_FULL;
-	s->fade_ms = 0;
-	s->levels = len == LINK_LED_RGB_LEN;
-	memset(s->level, 0, 3);
-	if (len >= LINK_LED_LEN) {
-		s->brightness = p[2];
-		s->fade_ms = link_get_u16(&p[3]);
-	}
-	if (s->levels)
-		memcpy(s->level, &p[5], 3);
+	s->brightness = p[1];
+	s->fade_ms = link_get_u16(&p[2]);
+	memcpy(s->level, &p[4], 3);
 	return true;
 }
 

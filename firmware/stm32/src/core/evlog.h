@@ -27,6 +27,7 @@ struct evlog_store {
 	uint8_t cycle_recipe;
 	uint8_t cycle_phase;
 	uint16_t count;		// entries kept, <= EVLOG_SIZE
+	uint16_t id;		// set when the store is cleared
 	struct evlog_entry e[EVLOG_SIZE];
 	uint32_t sum;
 };
@@ -41,6 +42,7 @@ void evlog_set_cycle(bool active, uint8_t recipe, uint8_t phase);
 bool evlog_cycle_interrupted(uint8_t *recipe, uint8_t *phase);
 
 uint16_t evlog_head(void);
+uint16_t evlog_id(void);
 uint8_t evlog_boot(void);
 // Copies up to max entries starting at index from (or the oldest kept). Returns the first index copied.
 uint16_t evlog_read(uint16_t from, struct evlog_entry *out, uint8_t max, uint8_t *count);

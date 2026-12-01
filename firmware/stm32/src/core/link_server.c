@@ -62,6 +62,7 @@ static uint8_t do_log_read(const struct link_frame *f, uint8_t *p)
 	if (!link_dec_log_read(f->payload, f->len, &rq))
 		return link_enc_result(p, LINK_RES_BAD_LENGTH);
 	lg.head = evlog_head();
+	lg.id = evlog_id();
 	lg.first = evlog_read(rq.from, e, LINK_LOG_MAX, &lg.count);
 	for (uint8_t i = 0; i < lg.count; i++) {
 		lg.e[i].t_ms = e[i].t_ms;
@@ -187,8 +188,6 @@ static uint8_t dispatch(const struct link_frame *f, uint8_t *p)
 		return link_enc_result(p, service(f));
 	case LINK_RECIPE:
 		return link_enc_result(p, recipe(f));
-	case LINK_DEBUG:
-		return link_enc_result(p, f->len == 1 ? core_debug(f->payload[0]) : LINK_RES_BAD_LENGTH);
 	default:
 		return link_enc_result(p, LINK_RES_UNKNOWN_TYPE);
 	}

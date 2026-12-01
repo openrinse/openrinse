@@ -11,11 +11,4 @@ config OPENRINSE_LINK_BAUD
 	int "Link baud rate"
 	default 115200
 
-config OPENRINSE_STM32_AUTO_UPDATE
-	bool "Update the STM32 automatically on version mismatch"
-	default n
-	help
-	  Without this option the embedded STM32 image is written only on request (control port
-	  "stm32 update").
-
 endmenu

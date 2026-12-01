@@ -29,8 +29,6 @@ int mqtt_ha_config(unsigned i, const struct mqtt_dev *d, char *buf, size_t len);
 // Entity i uses the cycle select options (rebuilt when hidden cycles change)
 bool mqtt_ha_uses_cycles(unsigned i);
 
-// Discovery topic of removed entity i (cleared on connect); false if it does not fit or i is out of range
-bool mqtt_ha_stale_topic(unsigned i, const struct mqtt_dev *d, char *topic, size_t len);
 
 struct mqtt_machine {
 	bool valid;			// link up, status valid
