@@ -11,6 +11,7 @@
 #define CONFIRM_TIMEOUT_S	600
 #define CONFIRM_DETAIL_MAX	48
 
+// Stored in the event log: append only
 enum confirm_type {
 	CONFIRM_NONE,
 	CONFIRM_UPDATE,			// install a received ESP image

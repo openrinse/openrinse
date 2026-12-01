@@ -39,6 +39,7 @@ static void add_finish(cJSON *j, unsigned remaining_s)
 
 static void add_cycle(cJSON *j, const struct link_status *st)
 {
+	cJSON_AddStringToObject(j, "cycle", cycle_recipe_key(st->recipe));
 	cJSON_AddStringToObject(j, "recipe", cycle_recipe_name(st->recipe));
 	cJSON_AddNumberToObject(j, "phase", st->phase);
 	cJSON_AddStringToObject(j, "phase_type", NAME(phase_names, st->phase_type & LINK_PH_TYPE_MASK));
@@ -110,6 +111,7 @@ static void add_system(cJSON *j, const struct app_state *a)
 		strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
 		cJSON_AddStringToObject(j, "time", buf);
 	}
+	cJSON_AddNumberToObject(j, "api", STATUS_API_VERSION);
 	cJSON_AddStringToObject(j, "version", update_version());
 	status_build(buf, sizeof(buf));
 	cJSON_AddStringToObject(j, "build", buf);

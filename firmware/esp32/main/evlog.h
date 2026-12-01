@@ -50,6 +50,7 @@ enum evlog_esp {
 	EV_CONFIRM,		// device confirmation finished; a: enum confirm_type, b: enum confirm_result
 	EV_OTA_INSTALL,		// ESP image set as boot partition, restart follows; a: enum update_src
 	EV_OTA_ROLLBACK,	// new image not valid in time, previous image restored; a: link up, b: Wi-Fi up
+	EV_ESP_VERSION,		// after EV_ESP_BOOT; a: build id, b: 1 dirty build
 };
 
 enum evlog_setting {
@@ -95,11 +96,12 @@ struct evlog_rec {
 	uint8_t code;
 	uint8_t stm_phase;
 	uint8_t stm_boot;
-	uint16_t flags;			// EVLOG_TIME_UNIX
+	uint16_t flags;			// EVLOG_TIME_UNIX, EVLOG_FORMAT_MASK
 	uint16_t crc;
 };
 
 #define EVLOG_TIME_UNIX		(1u << 15)	// valid wall time when the record was written
+#define EVLOG_FORMAT_MASK	(0xfu << 8)	// record layout version, 0
 
 void evlog_init(void);
 uint16_t evlog_esp_boot(void);

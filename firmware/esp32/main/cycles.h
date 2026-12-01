@@ -8,6 +8,7 @@
 
 #include "link_msg.h"
 
+// Stored as bit positions (hidden_cycles, recent_cycle) and logged: append only
 enum cycle_id {
 	CYC_DAILY,
 	CYC_EXPRESS,
@@ -47,6 +48,8 @@ const struct cycle_def *cycle_get(uint8_t id);
 int cycle_find(const char *key);
 // Fixed cycle name for a STATUS recipe id; "Custom" for uploaded recipes
 const char *cycle_recipe_name(uint8_t recipe);
+// Stable name for APIs (control port key)
+const char *cycle_recipe_key(uint8_t recipe);
 
 bool custom_valid(uint8_t minutes, uint8_t temp_c);
 // Next preset, wrapping; the first preset for an invalid value

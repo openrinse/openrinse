@@ -358,7 +358,7 @@ static void cmd_cart(const char *arg)
 	struct cmd_done d;
 	int res;
 
-	if (arg && (!strcmp(arg, "rewind") || !strcmp(arg, "refill"))) {
+	if (arg && !strcmp(arg, "rewind")) {
 		rq.type = CMD_CART_REWIND;
 	} else if (arg) {
 		out("ERR usage: cart [rewind]\n");
@@ -481,7 +481,7 @@ static void config_usage(const char *prefix, const char *suffix)
 			out("%lu..%lu", (unsigned long)d->min, (unsigned long)d->max);
 			break;
 		case SETTING_MASK:
-			out("<mask>");
+			out("<key>,...");
 			break;
 		case SETTING_STRING:
 			out("%s", id == SET_NTP ? "dhcp|<server>" : d->hint == S_SET_MELODY_HINT ? "<rtttl>|off" : "<text>");
@@ -537,6 +537,7 @@ static void cmd_config_cycle(const char *name, const char *val)
 static void cmd_config(char **argv)
 {
 	const char *key = argv[1], *val = argv[2];
+	enum setting_type type;
 	int id, err;
 
 	if (!key) {
@@ -552,7 +553,9 @@ static void cmd_config(char **argv)
 		config_usage("ERR usage: ", "\n");
 		return;
 	}
-	if ((id == SET_NTP && !strcmp(val, "dhcp")) || (settings_def(id)->type == SETTING_STRING && !strcmp(val, "\"\"")))
+	type = settings_def(id)->type;
+	if ((id == SET_NTP && !strcmp(val, "dhcp")) ||
+	    ((type == SETTING_STRING || type == SETTING_MASK) && !strcmp(val, "\"\"")))
 		val = "";
 	err = settings_parse(id, val, SETTING_SRC_NETWORK);
 	if (err == SETTINGS_ERR_VALUE)

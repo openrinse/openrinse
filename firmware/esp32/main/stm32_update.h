@@ -16,6 +16,7 @@ enum stm32_upd_state {
 	UPD_FAILED,
 };
 
+// Stored in the event log: append only
 enum stm32_upd_step {
 	UPD_STEP_NONE,
 	UPD_STEP_SUSPEND,
@@ -27,6 +28,7 @@ enum stm32_upd_step {
 	UPD_STEP_RUN,
 };
 
+// Stored in the event log: append only
 enum stm32_upd_err {
 	UPD_OK,
 	UPD_ERR_NO_IMAGE,
@@ -39,6 +41,7 @@ enum stm32_upd_err {
 	UPD_ERR_VERIFY,
 };
 
+// Stored in the event log: append only
 enum stm32_upd_source {
 	UPD_SRC_AUTO,
 	UPD_SRC_MANUAL,

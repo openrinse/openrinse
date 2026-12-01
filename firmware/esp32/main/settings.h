@@ -56,7 +56,7 @@ enum setting_type {
 	SETTING_BOOL,			// text: off/on
 	SETTING_ENUM,			// text: names[value]
 	SETTING_UINT,			// text: decimal
-	SETTING_MASK,			// text: 0x hex, or a list via setting-specific helpers
+	SETTING_MASK,			// text: comma-separated bit names (hidden_cycles: cycle keys)
 	SETTING_STRING,			// text: the string; "" allowed if min is 0
 };
 
@@ -75,6 +75,7 @@ enum setting_type {
 #define MELODY_OFF		"off"
 #define SETTING_ENUM_MAX	4
 
+// Stored in the event log: append only
 enum setting_src {
 	SETTING_SRC_DEVICE,
 	SETTING_SRC_NETWORK,

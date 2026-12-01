@@ -26,6 +26,7 @@ enum wifi_portal_reason {
 	WIFI_PORTAL_FAILURES,
 };
 
+// Stored in the event log: append only
 enum wifi_cred_src {
 	WIFI_CRED_AP,
 	WIFI_CRED_STATION,

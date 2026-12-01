@@ -222,7 +222,7 @@ static void cmd_result(const char *name, int res, const struct cmd_done *d, int 
 
 	cJSON_AddStringToObject(j, "cmd", name);
 	if (cyc >= 0)
-		cJSON_AddStringToObject(j, "cycle", cycle_get(cyc)->name);
+		cJSON_AddStringToObject(j, "cycle", cycle_get(cyc)->key);
 	put_result(j, res, d);
 	publish_json(j);
 }
@@ -413,7 +413,7 @@ static bool start_ready(const char *name, int cyc)
 		return true;
 	j = cJSON_CreateObject();
 	cJSON_AddStringToObject(j, "cmd", name);
-	cJSON_AddStringToObject(j, "cycle", cycle_get(cyc)->name);
+	cJSON_AddStringToObject(j, "cycle", cycle_get(cyc)->key);
 	cJSON_AddBoolToObject(j, "ok", false);
 	cJSON_AddStringToObject(j, "result", block);
 	publish_json(j);

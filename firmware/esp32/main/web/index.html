@@ -143,8 +143,8 @@ function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?'Done':err(r));status();
 
 /* ---- control ---- */
 function cycles(s){
- const d=$('cyc'),m=parseInt(s.value);d.textContent='';
- s.names.forEach((n,i)=>{if(n=='custom'||m>>i&1)return;
+ const d=$('cyc'),h=s.value.split(',');d.textContent='';
+ s.names.forEach((n,i)=>{if(n=='custom'||h.includes(n))return;
   d.append(el('button',{className:'p',textContent:s.labels[i],onclick:()=>confirm('Start '+s.labels[i]+'?')&&run('start',{cycle:n})}))});
 }
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const c=b.dataset.c;if(c!='cancel'||confirm('Cancel the cycle?'))run(c)});
@@ -161,8 +161,8 @@ function field(s){
   i.dataset.s=1;e.append(i);
   if(set&&!s.min)e.append(el('label',{className:'c'},el('input',{type:'checkbox'}),' remove'));
  }else if(s.type=='bool'||s.type=='enum'){e=el('select');(s.names||['off','on']).forEach((v,i)=>opt(e,v,s.labels&&s.labels[i]));e.value=s.value}
- else if(s.type=='mask'){e=el('span');const m=parseInt(s.value);s.names.forEach((n,i)=>{
-  const c=el('input',{type:'checkbox',checked:!(m>>i&1),disabled:ro});c.dataset.b=i;
+ else if(s.type=='mask'){e=el('span');const h=s.value.split(',');s.names.forEach((n,i)=>{
+  const c=el('input',{type:'checkbox',checked:!h.includes(n),disabled:ro});c.dataset.k=n;
   e.append(el('label',{className:'c'},c,' '+s.labels[i]))})}
  else if(s.name=='led_colour')e=el('input',{type:'color',value:s.value});
  else e=el('input',s.type=='uint'?{type:'number',min:s.min,max:s.max,value:s.value}:{type:'text',maxLength:s.max,value:s.value});
@@ -173,8 +173,8 @@ function field(s){
 function cur(e,s){
  if(s.flags.includes('secret')){const c=e.querySelector('[type=checkbox]');if(c&&c.checked)return '';const v=e.querySelector('input').value;return v?v:undefined}
  if(s.type!='mask')return e.value==s.value?undefined:e.value;
- let m=0;e.querySelectorAll('input').forEach(c=>{if(!c.checked)m|=1<<c.dataset.b});
- return m==parseInt(s.value)?undefined:'0x'+m.toString(16).padStart(3,'0');
+ const m=[];e.querySelectorAll('input').forEach(c=>{if(!c.checked)m.push(c.dataset.k)});
+ return m.join(',')==s.value?undefined:m.join(',');
 }
 const EXTRA={tz:['From browser',e=>e.value=tzPosix()]};
 ['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',

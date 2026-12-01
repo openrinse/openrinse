@@ -12,6 +12,7 @@
 #include "app.h"
 #include "board.h"
 #include "confirm.h"
+#include "cycles.h"
 #include "evlog.h"
 #include "rtttl.h"
 #include "mqtt_ha.h"
@@ -539,6 +540,35 @@ static int parse_num(const char *text, uint32_t *v)
 	return *end ? SETTINGS_ERR_VALUE : SETTINGS_OK;
 }
 
+static const char *mask_name(const struct setting_def *d, unsigned bit)
+{
+	return d == &defs[SET_HIDDEN_CYCLES] && bit < CYC_COUNT ? cycle_get(bit)->key : NULL;
+}
+
+// Comma-separated bit names, empty for none
+static int parse_mask(const struct setting_def *d, const char *text, uint32_t *v)
+{
+	*v = 0;
+	while (*text) {
+		size_t n = strcspn(text, ",");
+		unsigned bit;
+
+		for (bit = 0; bit < 32; bit++) {
+			const char *name = mask_name(d, bit);
+
+			if (name && strlen(name) == n && !strncmp(text, name, n))
+				break;
+		}
+		if (bit == 32)
+			return SETTINGS_ERR_VALUE;
+		*v |= 1u << bit;
+		text += n;
+		if (*text == ',')
+			text++;
+	}
+	return SETTINGS_OK;
+}
+
 // Numeric types; range checked by set_num()
 static int parse_value(const struct setting_def *d, const char *text, uint32_t *v)
 {
@@ -556,6 +586,8 @@ static int parse_value(const struct setting_def *d, const char *text, uint32_t *
 			if (d->names[*v] && !strcmp(text, d->names[*v]))
 				return SETTINGS_OK;
 		return SETTINGS_ERR_VALUE;
+	case SETTING_MASK:
+		return parse_mask(d, text, v);
 	default:
 		return parse_num(text, v);
 	}
@@ -661,7 +693,14 @@ void settings_format(enum setting_id id, char *buf, size_t len)
 		snprintf(buf, len, "%s", v < SETTING_ENUM_MAX && d->names[v] ? d->names[v] : "?");
 		break;
 	case SETTING_MASK:
-		snprintf(buf, len, "0x%03lx", (unsigned long)v);
+		buf[0] = 0;
+		for (unsigned bit = 0; bit < 32; bit++) {
+			if (!(v >> bit & 1) || !mask_name(d, bit))
+				continue;
+			if (buf[0])
+				strlcat(buf, ",", len);
+			strlcat(buf, mask_name(d, bit), len);
+		}
 		break;
 	default:
 		snprintf(buf, len, "%lu", (unsigned long)v);

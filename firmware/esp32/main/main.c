@@ -18,6 +18,7 @@
 #include "auth.h"
 #include "board.h"
 #include "commands.h"
+#include "build_id.h"
 #include "evlog.h"
 #include "link_master.h"
 #include "net.h"
@@ -127,6 +128,7 @@ static void log_boot(void)
 	esp_core_dump_summary_t *sum;
 
 	evlog_esp(EV_ESP_BOOT, r, crash_boots);
+	evlog_esp(EV_ESP_VERSION, OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY);
 	if (safe_mode)
 		evlog_esp(EV_ESP_SAFE_MODE, crash_boots, 0);
 	if (!is_crash(r) || esp_core_dump_image_check() != ESP_OK)

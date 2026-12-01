@@ -7,8 +7,10 @@
 
 #include "app.h"
 
+// Raised on incompatible changes of the status, settings and command JSON
+#define STATUS_API_VERSION	1
+
 void status_json(cJSON *j, const struct app_state *a);
-// "detergent", "rinse_aid"
 extern const char *const status_pump_names[];
 cJSON *status_cart_json(const struct cart_info *ci);
 // "0x<build id>[-dirty]"

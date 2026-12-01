@@ -29,7 +29,10 @@ static const struct cart_type {
 
 // Counter decrement deferred to the first dose (LINK_FL_DOSED). EEPROM access is idle only, so the write happens
 // once the STM32 is idle again. Due decrements are kept in NVS across ESP resets.
+#define PEND_FORMAT		1	// NVS blob layout
+
 struct pending {
+	uint8_t format;
 	bool active;
 	bool armed;		// STATUS seen with the cycle running: LINK_FL_DOSED belongs to this cycle
 	bool due;		// dosed: write count - 1 when idle
@@ -139,6 +142,7 @@ static void pend_store(void)
 
 	if (nvs_open("cart", NVS_READWRITE, &h) != ESP_OK)
 		return;
+	pend.format = PEND_FORMAT;
 	if (pend.due)
 		nvs_set_blob(h, "pending", &pend, sizeof(pend));
 	else
@@ -154,7 +158,8 @@ static void pend_load(void)
 
 	if (nvs_open("cart", NVS_READONLY, &h) != ESP_OK)
 		return;
-	if (nvs_get_blob(h, "pending", &pend, &len) != ESP_OK || len != sizeof(pend) || !pend.due)
+	if (nvs_get_blob(h, "pending", &pend, &len) != ESP_OK || len != sizeof(pend) ||
+	    pend.format != PEND_FORMAT || !pend.due)
 		memset(&pend, 0, sizeof(pend));
 	nvs_close(h);
 }

@@ -19,6 +19,7 @@
 #include "cycles.h"
 #include "link_msg.h"
 
+// Stored in the event log: append only
 enum cmd_src {
 	CMD_SRC_DEVICE,
 	CMD_SRC_CONTROL,		// TCP control port

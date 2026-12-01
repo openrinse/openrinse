@@ -26,6 +26,7 @@ enum update_src {
 	UPDATE_SRC_DOWNLOAD,
 };
 
+// Stored in the event log: append only
 enum update_fail {
 	UPDATE_FAIL_WRITE,		// receive or flash write
 	UPDATE_FAIL_END,		// esp_ota_end: image verification
