@@ -426,7 +426,7 @@ TEST(led_colour)
 	CHECK_EQ(sim.led, 0x7);
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	run_ms(10);
-	CHECK_EQ(sim.led, 0x2);
+	CHECK_EQ(sim.led, 0x3);
 	CHECK_EQ(link_cmd(LINK_PAUSE, NULL, 0), LINK_RES_OK);
 	run_ms(10);
 	CHECK_EQ(sim.led, 0x6);
@@ -446,7 +446,7 @@ TEST(led_colour)
 TEST(led_fade)
 {
 	uint8_t p[LINK_LED_LEN];
-	struct link_led l = { LINK_LED_FIXED, HW_LED_RED | HW_LED_BLUE, 200, 1000 };
+	struct link_led l = { .mode = LINK_LED_FIXED, .rgb = HW_LED_RED | HW_LED_BLUE, .brightness = 200, .fade_ms = 1000 };
 
 	power_on();
 	run_ms(10);
@@ -467,7 +467,7 @@ TEST(led_fade)
 	run_ms(110);
 	CHECK_EQ(sim.led, 0);
 
-	l = (struct link_led){ LINK_LED_AUTO, 0, 100, 400 };
+	l = (struct link_led){ .mode = LINK_LED_AUTO, .brightness = 100, .fade_ms = 400 };
 	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
 	run_ms(410);
 	CHECK(sim.led_level[0] == 100 && sim.led_level[1] == 100 && sim.led_level[2] == 100);
@@ -475,7 +475,7 @@ TEST(led_fade)
 	run_ms(200);
 	CHECK(sim.led_level[0] > 0 && sim.led_level[0] < 100 && sim.led_level[1] == 100);
 	run_ms(210);
-	CHECK(sim.led_level[0] == 0 && sim.led_level[1] == 100 && sim.led_level[2] == 0);
+	CHECK(sim.led_level[0] == 0 && sim.led_level[1] == 100 && sim.led_level[2] == 100);
 
 	sim.ntc_override_mv = 0;
 	run_ms(2000);
@@ -483,10 +483,30 @@ TEST(led_fade)
 	CHECK(sim.led_level[0] == 255 && sim.led_level[1] == 0 && sim.led_level[2] == 0);
 }
 
+TEST(led_rgb)
+{
+	uint8_t p[LINK_LED_RGB_LEN];
+	struct link_led l = { .mode = LINK_LED_FIXED, .brightness = 255, .levels = true, .level = { 255, 128, 10 } };
+
+	power_on();
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	run_ms(1);
+	CHECK(sim.led_level[0] == 255 && sim.led_level[1] == 128 && sim.led_level[2] == 10);
+	l.brightness = 128;
+	l.fade_ms = 200;
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	run_ms(210);
+	CHECK(sim.led_level[0] == 128 && sim.led_level[1] == 64 && sim.led_level[2] == 5);
+	l.mode = LINK_LED_AUTO;
+	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);
+	run_ms(210);
+	CHECK(sim.led_level[0] == 128 && sim.led_level[1] == 128 && sim.led_level[2] == 128);
+}
+
 TEST(led_short_form)
 {
 	uint8_t p[LINK_LED_LEN];
-	struct link_led l = { LINK_LED_FIXED, HW_LED_BLUE, 50, 1000 };
+	struct link_led l = { .mode = LINK_LED_FIXED, .rgb = HW_LED_BLUE, .brightness = 50, .fade_ms = 1000 };
 
 	power_on();
 	CHECK_EQ(link_cmd(LINK_LED, p, link_enc_led_ext(&l, p)), LINK_RES_OK);

@@ -328,21 +328,28 @@ uint8_t link_enc_led_ext(const struct link_led *s, uint8_t *p)
 	link_enc_led(s, p);
 	p[2] = s->brightness;
 	link_put_u16(&p[3], s->fade_ms);
-	return LINK_LED_LEN;
+	if (!s->levels)
+		return LINK_LED_LEN;
+	memcpy(&p[5], s->level, 3);
+	return LINK_LED_RGB_LEN;
 }
 
 bool link_dec_led(const uint8_t *p, uint8_t len, struct link_led *s)
 {
-	if (len != LINK_LED_SHORT_LEN && len != LINK_LED_LEN)
+	if (len != LINK_LED_SHORT_LEN && len != LINK_LED_LEN && len != LINK_LED_RGB_LEN)
 		return false;
 	s->mode = p[0];
 	s->rgb = p[1];
 	s->brightness = LINK_LED_FULL;
 	s->fade_ms = 0;
-	if (len == LINK_LED_LEN) {
+	s->levels = len == LINK_LED_RGB_LEN;
+	memset(s->level, 0, 3);
+	if (len >= LINK_LED_LEN) {
 		s->brightness = p[2];
 		s->fade_ms = link_get_u16(&p[3]);
 	}
+	if (s->levels)
+		memcpy(s->level, &p[5], 3);
 	return true;
 }
 

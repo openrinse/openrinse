@@ -27,11 +27,8 @@ _Static_assert(SAME_OUTPUT(HEATER) && SAME_OUTPUT(WASH_PUMP) && SAME_OUTPUT(DRAI
 #define NTC_FAULT_MS		500u
 #define CHIME_REPEAT_MS		10000u
 
-#define LED_RED			HW_LED_RED
-#define LED_GREEN		HW_LED_GREEN
-#define LED_YELLOW		(HW_LED_RED | HW_LED_GREEN)
-#define LED_WHITE		(HW_LED_RED | HW_LED_GREEN | HW_LED_BLUE)
 #define LED_CHANNELS		3
+#define LED_COLOURS_MAX		(HW_LED_RED | HW_LED_GREEN | HW_LED_BLUE)
 
 struct sense sense;
 
@@ -87,7 +84,7 @@ static struct {
 	bool chimed;
 	uint32_t chime_at;
 	uint8_t led_mode;
-	uint8_t led_rgb;
+	uint8_t led_level[LED_CHANNELS];	// fixed colour
 	uint8_t led_brightness;
 	uint16_t led_fade_ms;
 	struct led led;
@@ -241,28 +238,32 @@ static void safety_module(void)
 	safety_poll(cycle_request());
 }
 
-static uint8_t led_colour(void)
+static const uint8_t led_white[LED_CHANNELS] = { 255, 255, 255 };
+static const uint8_t led_yellow[LED_CHANNELS] = { 255, 255, 0 };
+static const uint8_t led_cyan[LED_CHANNELS] = { 0, 255, 255 };
+static const uint8_t led_red[LED_CHANNELS] = { 255, 0, 0 };
+
+static const uint8_t *led_colour(void)
 {
 	if (core.led_mode == LINK_LED_FIXED)
-		return core.led_rgb;
+		return core.led_level;
 	switch (cycle_state()) {
 	case LINK_ST_IDLE:
-		return LED_WHITE;
+		return led_white;
 	case LINK_ST_PAUSED:
-		return LED_YELLOW;
+		return led_yellow;
 	default:
-		return LED_GREEN;
+		return led_cyan;
 	}
 }
 
-static void led_target(uint8_t rgb, uint8_t level, uint16_t fade_ms)
+static void led_target(const uint8_t *colour, uint8_t brightness, uint16_t fade_ms)
 {
-	static const uint8_t bit[LED_CHANNELS] = { HW_LED_RED, HW_LED_GREEN, HW_LED_BLUE };
 	struct led *l = &core.led;
 	uint8_t t[LED_CHANNELS];
 
 	for (int i = 0; i < LED_CHANNELS; i++)
-		t[i] = hw_led_bit_level(rgb, bit[i], level);
+		t[i] = (uint8_t)(colour[i] * brightness / HW_LED_FULL);
 	if (!memcmp(t, l->target, sizeof(t)))
 		return;
 	memcpy(l->target, t, sizeof(t));
@@ -285,7 +286,7 @@ static void led_poll(void)
 	uint32_t elapsed;
 
 	if (core.fault)
-		led_target(LED_RED, HW_LED_FULL, 0);
+		led_target(led_red, HW_LED_FULL, 0);
 	else
 		led_target(led_colour(), core.led_brightness, core.led_fade_ms);
 	elapsed = sense.now - l->fade_start;
@@ -353,7 +354,7 @@ void core_info(struct link_info *info)
 	info->reset_cause = (uint8_t)core.reset_cause;
 	info->boot_count = evlog_boot();
 	info->uptime_ms = sense.now;
-	info->caps = LINK_CAP_LED_LEVEL | LINK_CAP_DOSE_SENSE | LINK_CAP_UPLOAD | LINK_CAP_DOSED;
+	info->caps = LINK_CAP_LED_LEVEL | LINK_CAP_DOSE_SENSE | LINK_CAP_UPLOAD | LINK_CAP_DOSED | LINK_CAP_LED_RGB;
 	info->mcu_id = hw_mcu_id();
 	info->flash_kb = hw_flash_kb();
 }
@@ -370,10 +371,13 @@ uint8_t core_debug(uint8_t op)
 
 uint8_t core_led(const struct link_led *led)
 {
-	if (led->mode > LINK_LED_FIXED || led->rgb > LED_WHITE)
+	static const uint8_t bit[LED_CHANNELS] = { HW_LED_RED, HW_LED_GREEN, HW_LED_BLUE };
+
+	if (led->mode > LINK_LED_FIXED || led->rgb > LED_COLOURS_MAX)
 		return LINK_RES_BAD_PARAM;
 	core.led_mode = led->mode;
-	core.led_rgb = led->rgb;
+	for (int i = 0; i < LED_CHANNELS; i++)
+		core.led_level[i] = led->levels ? led->level[i] : hw_led_bit_level(led->rgb, bit[i], HW_LED_FULL);
 	core.led_brightness = led->brightness;
 	core.led_fade_ms = led->fade_ms;
 	return LINK_RES_OK;

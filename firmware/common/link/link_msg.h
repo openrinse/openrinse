@@ -155,6 +155,7 @@ enum link_output {
 #define LINK_CAP_DOSE_SENSE	0x0002	// dosing pump sense inputs
 #define LINK_CAP_UPLOAD		0x0004	// RECIPE and LINK_RCP_UPLOADED
 #define LINK_CAP_DOSED		0x0008	// LINK_FL_DOSED
+#define LINK_CAP_LED_RGB	0x0010	// LED colour levels (LINK_LED_RGB_LEN payload)
 
 #define LINK_TEMP_INVALID	INT16_MIN
 #define LINK_PHASE_NONE		0xff
@@ -312,6 +313,7 @@ struct link_door_release {
 
 #define LINK_LED_SHORT_LEN	2	// decodes as brightness LINK_LED_FULL, fade 0
 #define LINK_LED_LEN		5
+#define LINK_LED_RGB_LEN	8	// LINK_LED_LEN + red, green, blue levels; colour bits ignored
 #define LINK_LED_FULL		255
 
 struct link_led {
@@ -319,6 +321,8 @@ struct link_led {
 	uint8_t rgb;
 	uint8_t brightness;
 	uint16_t fade_ms;
+	bool levels;		// LINK_LED_RGB_LEN form: fixed colour from level[] instead of rgb
+	uint8_t level[3];	// red, green, blue 0..255
 };
 
 struct link_service {
@@ -363,7 +367,7 @@ bool link_dec_recipe(const uint8_t *p, uint8_t len, struct link_recipe *s);
 uint8_t link_enc_door_release(const struct link_door_release *s, uint8_t *p);
 bool link_dec_door_release(const uint8_t *p, uint8_t len, struct link_door_release *s);
 
-// link_enc_led: short form, mode and colour only. link_enc_led_ext: LINK_LED_LEN bytes.
+// link_enc_led: short form, mode and colour only. link_enc_led_ext: LINK_LED_LEN, with levels LINK_LED_RGB_LEN
 uint8_t link_enc_led(const struct link_led *s, uint8_t *p);
 uint8_t link_enc_led_ext(const struct link_led *s, uint8_t *p);
 bool link_dec_led(const uint8_t *p, uint8_t len, struct link_led *s);

@@ -1,4 +1,6 @@
+#include <math.h>
 #include <stdbool.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "driver/ledc.h"
@@ -6,6 +8,7 @@
 #include "board.h"
 #include "commands.h"
 #include "lights.h"
+#include "settings.h"
 
 #define LED_MODE		LEDC_LOW_SPEED_MODE
 #define LED_TIMER		LEDC_TIMER_1
@@ -14,11 +17,18 @@
 #define LED_PWM_HZ		20000
 #define LED_FULL		1024	// 10 bit, constant high
 #define BL_PWM			1	// 0: backlight on/off only, off at the end of the fade-out
+#define SETTING_FADE_MS		500
+#define GAMMA			2.2f	// colour picker values to linear PWM duty
 
 static volatile uint32_t fade_req;	// seq << 24 | duty << 12 | ms; applied by lights_step()
-static const struct link_led led_normal = { .mode = LINK_LED_AUTO, .brightness = 255 };
-static struct link_led led_req;
-static bool led_pending;
+
+// Interior LED, LVGL task
+static struct {
+	bool dark;			// standby
+	uint16_t fade_ms;		// for the next request
+	bool sent_valid;
+	struct link_led sent;
+} il = { .fade_ms = SETTING_FADE_MS };
 
 void lights_init(void)
 {
@@ -94,36 +104,69 @@ void lights_dark(void)
 		gpio_set_level(PIN_LCD_BL, 0);
 }
 
-// Single place for LED commands; retried until the command queue accepts it
-static void interior_led(const struct link_led *l)
+static uint8_t linear(uint8_t v)
 {
-	led_req = *l;
-	led_pending = true;
+	return (uint8_t)lroundf(255 * powf(v / 255.0f, GAMMA));
 }
 
-void lights_interior_send(bool allowed)
+static void wanted(struct link_led *l, bool rgb_cap)
 {
-	struct cmd_req rq = { .type = CMD_LED, .led = led_req };
+	uint8_t mode = settings_get(SET_LED_MODE), c[3] = { 0 };
 
-	if (led_pending && allowed && cmd_submit(&rq, CMD_SRC_DEVICE, NULL) == CMD_OK)
-		led_pending = false;
+	memset(l, 0, sizeof(*l));
+	l->mode = mode == LED_STATE ? LINK_LED_AUTO : LINK_LED_FIXED;
+	l->brightness = il.dark || mode == LED_OFF ? 0 : LINK_LED_FULL;
+	if (mode == LED_STATIC) {
+		settings_led_colour(c);
+		for (int i = 0; i < 3; i++)
+			c[i] = linear(c[i]);
+	}
+	if (rgb_cap) {
+		l->levels = true;
+		memcpy(l->level, c, 3);
+	} else {
+		l->rgb = (c[0] >= 128) << 2 | (c[1] >= 128) << 1 | (c[2] >= 128);
+	}
+}
+
+static bool same(const struct link_led *a, const struct link_led *b)
+{
+	return a->mode == b->mode && a->rgb == b->rgb && a->brightness == b->brightness && a->levels == b->levels &&
+	       !memcmp(a->level, b->level, sizeof(a->level));
+}
+
+void lights_interior_update(const struct app_state *s, bool allowed)
+{
+	static bool up;
+	static uint32_t resets;
+	struct cmd_req rq = { .type = CMD_LED };
+
+	// An STM32 reset or a reconnect resets the LED to state colours (link_master)
+	if (s->link.up && (!up || s->link.stats.stm32_resets != resets))
+		il.sent_valid = false;
+	up = s->link.up;
+	resets = s->link.stats.stm32_resets;
+	wanted(&rq.led, s->link.info_valid && (s->link.info.caps & LINK_CAP_LED_RGB));
+	if (!allowed || (il.sent_valid && same(&rq.led, &il.sent)))
+		return;
+	rq.led.fade_ms = il.fade_ms;
+	if (cmd_submit(&rq, CMD_SRC_DEVICE, NULL) != CMD_OK)
+		return;
+	il.sent = rq.led;
+	il.sent_valid = true;
+	il.fade_ms = SETTING_FADE_MS;
 }
 
 void lights_fade_out(void)
 {
-	struct link_led off = led_normal;
-
-	off.brightness = 0;
-	off.fade_ms = LIGHTS_FADE_OUT_MS;
+	il.dark = true;
+	il.fade_ms = LIGHTS_FADE_OUT_MS;
 	leds_fade(0, LIGHTS_FADE_OUT_MS);
-	interior_led(&off);
 }
 
 void lights_fade_in(void)
 {
-	struct link_led on = led_normal;
-
-	on.fade_ms = LIGHTS_FADE_IN_MS;
-	interior_led(&on);
+	il.dark = false;
+	il.fade_ms = LIGHTS_FADE_IN_MS;
 	lights_on();
 }

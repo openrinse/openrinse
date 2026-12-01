@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,6 +112,21 @@ static const struct setting_def defs[SET_COUNT] = {
 		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
 		.label = S_SET_ATTENTION_MELODY, .hint = S_SET_MELODY_HINT,
 		.group = S_GRP_DISPLAY,
+	},
+	[SET_LED_MODE] = {
+		.name = "led_mode", .nvs_key = "led_mode", .type = SETTING_ENUM,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_LED_MODE,
+		.def = LED_STATE, .max = LED_STATE, .names = { "off", "static", "state" },
+		.labels = { S_LED_OFF, S_LED_STATIC, S_LED_STATE },
+		.label = S_SET_LED_MODE, .hint = S_SET_LED_MODE_HINT,
+		.group = S_GRP_LIGHT,
+	},
+	[SET_LED_COLOUR] = {
+		.name = "led_colour", .nvs_key = "led_colour", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_LED_COLOUR,
+		.min = 7, .max = 7, .def_str = "#ffffff",
+		.label = S_SET_LED_COLOUR, .hint = S_SET_LED_COLOUR_HINT,
+		.group = S_GRP_LIGHT,
 	},
 	[SET_TZ] = {
 		.name = "tz", .nvs_key = "tz", .type = SETTING_STRING,
@@ -225,6 +241,22 @@ static bool num_valid(const struct setting_def *d, uint32_t v)
 	return v >= d->min && v <= d->max;
 }
 
+// "#rrggbb"; rgb optional
+static bool colour_parse(const char *s, uint8_t rgb[3])
+{
+	char *end;
+	unsigned long v;
+
+	if (strlen(s) != 7 || s[0] != '#' || !isxdigit((unsigned char)s[1]))
+		return false;
+	v = strtoul(s + 1, &end, 16);
+	if (*end)
+		return false;
+	for (int i = 0; rgb && i < 3; i++)
+		rgb[i] = v >> (16 - 8 * i) & 0xff;
+	return true;
+}
+
 static bool str_valid(enum setting_id id, const char *s)
 {
 	size_t n = strlen(s);
@@ -246,6 +278,8 @@ static bool str_valid(enum setting_id id, const char *s)
 		return update_repo_valid(s);
 	case SET_UPDATE_URL:
 		return update_url_valid(s);
+	case SET_LED_COLOUR:
+		return colour_parse(s, NULL);
 	case SET_START_MELODY:
 	case SET_FINISH_MELODY:
 	case SET_FAULT_MELODY:
@@ -687,4 +721,13 @@ const char *settings_err_str(int err)
 		return "confirmation refused: another one pending or cycle running";
 	}
 	return "?";
+}
+
+void settings_led_colour(uint8_t rgb[3])
+{
+	char s[8];
+
+	settings_get_str(SET_LED_COLOUR, s, sizeof(s));
+	if (!colour_parse(s, rgb))
+		rgb[0] = rgb[1] = rgb[2] = 0xff;
 }

@@ -26,6 +26,8 @@ enum setting_id {
 	SET_FINISH_MELODY,
 	SET_FAULT_MELODY,
 	SET_ATTENTION_MELODY,
+	SET_LED_MODE,			// enum led_mode; default LED_STATE
+	SET_LED_COLOUR,			// static colour "#rrggbb"; default "#ffffff"
 	SET_TZ,				// POSIX time zone; default "UTC0"
 	SET_NTP,			// NTP server; empty (default): server from DHCP, no fallback
 	SET_UPDATE_CONFIRM,		// installs and STM32 images need a button press; default on
@@ -40,6 +42,12 @@ enum setting_id {
 	SET_MQTT_PASS,
 	SET_MQTT_PREFIX,		// Home Assistant discovery prefix; default "homeassistant"
 	SET_COUNT
+};
+
+enum led_mode {
+	LED_OFF,
+	LED_STATIC,
+	LED_STATE,			// STM32 state colours
 };
 
 enum setting_type {
@@ -127,5 +135,7 @@ bool settings_cycle_visible(uint8_t cycle_id);
 void settings_recent_cycle(struct cycle_sel *sel);
 // A fixed cycle keeps the last custom time and temperature
 void settings_set_recent_cycle(const struct cycle_sel *sel);
+// SET_LED_COLOUR as red, green, blue 0..255
+void settings_led_colour(uint8_t rgb[3]);
 
 const char *settings_err_str(int err);

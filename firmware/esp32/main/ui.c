@@ -363,7 +363,7 @@ static void tick(lv_timer_t *t)
 	lay_end();
 	lay_pattern(pattern_req);
 	standby_update(scr, &st, input || pattern_req);
-	lights_interior_send(st.link.up && ui_cmd_pending() == CMD_COUNT);
+	lights_interior_update(&st, st.link.up && ui_cmd_pending() == CMD_COUNT);
 	standby_allowed = scr->standby;
 	alive = true;
 }

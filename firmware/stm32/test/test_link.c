@@ -175,13 +175,21 @@ TEST(msg_roundtrip)
 	CHECK(f.len == LINK_LED_SHORT_LEN);
 	CHECK(link_dec_led(f.payload, f.len, &l2) && l2.mode == 1 && l2.rgb == 5 &&
 	      l2.brightness == LINK_LED_FULL && l2.fade_ms == 0);
-	l = (struct link_led){ LINK_LED_FIXED, 3, 40, 0x1234 };
+	l = (struct link_led){ .mode = LINK_LED_FIXED, .rgb = 3, .brightness = 40, .fade_ms = 0x1234 };
 	roundtrip(LINK_LED, p, link_enc_led_ext(&l, p), &f);
 	CHECK(f.len == LINK_LED_LEN && f.payload[2] == 40 && f.payload[3] == 0x34 && f.payload[4] == 0x12);
 	CHECK(link_dec_led(f.payload, f.len, &l2) && l2.mode == 1 && l2.rgb == 3 && l2.brightness == 40 &&
 	      l2.fade_ms == 0x1234);
-	for (uint8_t len = 0; len <= LINK_LED_LEN + 1; len++)
-		CHECK(link_dec_led(f.payload, len, &l2) == (len == LINK_LED_SHORT_LEN || len == LINK_LED_LEN));
+	for (uint8_t len = 0; len <= LINK_LED_RGB_LEN + 1; len++)
+		CHECK(link_dec_led(f.payload, len, &l2) ==
+		      (len == LINK_LED_SHORT_LEN || len == LINK_LED_LEN || len == LINK_LED_RGB_LEN));
+	l.levels = true;
+	l.level[0] = 1;
+	l.level[1] = 2;
+	l.level[2] = 250;
+	roundtrip(LINK_LED, p, link_enc_led_ext(&l, p), &f);
+	CHECK(f.len == LINK_LED_RGB_LEN && link_dec_led(f.payload, f.len, &l2) && l2.levels && l2.level[0] == 1 &&
+	      l2.level[1] == 2 && l2.level[2] == 250 && l2.brightness == 40);
 
 	struct link_service sv = { LINK_OUT_FILL_PUMP, 5000 }, sv2;
 	roundtrip(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p), &f);

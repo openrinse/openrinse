@@ -19,7 +19,7 @@ section{display:none;padding-top:.4em}section.on{display:block}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:.15em .9em;margin:0}
 dt{color:#666}dd{margin:0}
 label{display:block;margin-top:.8em;font-weight:600}
-label>select,label>span{display:block;margin-top:.2em}
+label>select,label>span,label>input[type=color]{display:block;margin-top:.2em}
 small{display:block;color:#666;font-weight:normal}
 .note{color:#8a5a00}
 input,select,button{font:inherit}
@@ -30,6 +30,7 @@ button{margin:.3em .3em 0 0;padding:.35em .9em;border:1px solid #2a5d9f;border-r
 button.p{background:#2a5d9f;color:#fff}button.w{border-color:#b33;color:#b33}
 button:disabled{opacity:.45;cursor:default}
 #msg{position:sticky;bottom:0;margin:1em 0 0;white-space:pre-line}
+section#settings.on~#msg{bottom:3.4em}
 #msg:not(:empty){background:#fff3d6;border:1px solid #e0c070;border-radius:4px;padding:.5em}
 #cf{background:#fff3d6;border:1px solid #e0c070;border-radius:6px;padding:.5em .8em;margin:.5em 0}
 .bad{color:#b33}.ok{color:#2a7a2a}
@@ -161,6 +162,7 @@ function field(s){
  else if(s.type=='mask'){e=el('span');const m=parseInt(s.value);s.names.forEach((n,i)=>{
   const c=el('input',{type:'checkbox',checked:!(m>>i&1),disabled:ro});c.dataset.b=i;
   e.append(el('label',{className:'c'},c,' '+s.labels[i]))})}
+ else if(s.name=='led_colour')e=el('input',{type:'color',value:s.value});
  else e=el('input',s.type=='uint'?{type:'number',min:s.min,max:s.max,value:s.value}:{type:'text',maxLength:s.max,value:s.value});
  e.querySelectorAll('input').forEach(i=>i.disabled=ro);
  e.disabled=ro;e.dataset.n=s.name;return e;
