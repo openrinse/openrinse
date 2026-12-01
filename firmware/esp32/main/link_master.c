@@ -67,6 +67,8 @@ static bool stm_next_valid;
 static uint16_t stm_next;
 static bool log_id_valid;
 static uint16_t log_id;
+static bool cycle_stored;
+static bool first_status = true;
 static uint32_t nrst_seen;
 static uint32_t nrst_own_seen;
 
@@ -210,6 +212,55 @@ static void log_id_store(uint16_t id)
 	nvs_close(h);
 }
 
+// Cycle activity in NVS, two writes per cycle: after a power loss the STM32 starts idle without a trace of the cycle
+static void cycle_load(void)
+{
+	nvs_handle_t h;
+	uint8_t v = 0;
+
+	if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK)
+		return;
+	cycle_stored = nvs_get_u8(h, "cycle", &v) == ESP_OK && v;
+	nvs_close(h);
+}
+
+static void cycle_store(bool active)
+{
+	nvs_handle_t h;
+
+	cycle_stored = active;
+	if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK)
+		return;
+	nvs_set_u8(h, "cycle", active);
+	nvs_commit(h);
+	nvs_close(h);
+}
+
+// An STM32 reset in a cycle is reported by the STM32 (fault INTERRUPTED); a power loss only by the stored activity
+static void track_cycle(const struct link_status *st)
+{
+	bool running = st->state != LINK_ST_IDLE;
+
+	if (first_status) {
+		first_status = false;
+		if (cycle_stored && !running && !st->fault && !(st->flags & LINK_FL_INTERRUPTED)) {
+			SNAP(snap.power_lost = true);
+			evlog_esp(EV_POWER_LOSS, 0, 0);
+			app_changed();
+		}
+	}
+	if (running)
+		SNAP(snap.power_lost = false);
+	if (running != cycle_stored)
+		cycle_store(running);
+}
+
+void linkm_power_lost_clear(void)
+{
+	SNAP(snap.power_lost = false);
+	app_changed();
+}
+
 static void fetch_log(uint16_t head)
 {
 	struct link_frame rep;
@@ -300,6 +351,7 @@ static void poll(void)
 	SNAP(changed = !snap.status_valid || memcmp(&snap.st, &st, sizeof(st)); snap.st = st; snap.status_valid = true);
 	if (changed)
 		app_changed();
+	track_cycle(&st);
 	if (!up) {
 		connected();
 		stm32_update_on_info(&snap.info);
@@ -433,6 +485,7 @@ static void link_task(void *arg)
 	if (stm_next_valid)
 		stm_next++;
 	log_id_load();
+	cycle_load();
 	link_rx_reset(&rx);
 	uart_flush_input(LINK_UART);
 

@@ -74,9 +74,6 @@ TEST(server_messages)
 	CHECK_EQ(link_cmd(0x70, NULL, 0), LINK_RES_UNKNOWN_TYPE);
 
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
-	CHECK_EQ(link_cmd(LINK_CART_READ, p, link_enc_cart_read(&(struct link_cart_read){ 0, 8 }, p)),
-		 LINK_RES_BAD_STATE);
-	CHECK_EQ(link_cmd(LINK_CART_WRITE, p, link_enc_cart_write(&cart, p)), LINK_RES_BAD_STATE);
 	run_ms(30000);
 	CHECK(link_request(LINK_STATUS_REQ, NULL, 0, &r));
 	CHECK(link_dec_status(r.payload, r.len, &st));
@@ -238,9 +235,10 @@ TEST(server_cartridge)
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, LINK_START_NO_DOSE), LINK_RES_OK);
 	CHECK(status_now().flags & LINK_FL_NO_DOSE);
 	CHECK_EQ(link_cmd(LINK_PAUSE, NULL, 0), LINK_RES_OK);
-	CHECK_EQ(cart_read(0xa1, 16, &c), LINK_RES_BAD_STATE);
-	CHECK_EQ(cart_write(0xa1, (const uint8_t[]){ 0x4e }, 1), LINK_RES_BAD_STATE);
-	CHECK_EQ(sim.eeprom_writes, writes + 4);
+	// counter decrement at the first dose: access during a cycle
+	CHECK_EQ(cart_read(0xa1, 16, &c), LINK_RES_OK);
+	CHECK_EQ(cart_write(0xa1, (const uint8_t[]){ 0x4e }, 1), LINK_RES_OK);
+	CHECK_EQ(sim.eeprom_writes, writes + 5);
 	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
 	CHECK(run_until(is_idle, 20000));
 	CHECK_EQ(cart_read(0xa1, 1, &c), LINK_RES_OK);

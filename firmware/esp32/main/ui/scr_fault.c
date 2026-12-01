@@ -1,4 +1,5 @@
-// Latched STM32 fault in idle: code, text, action; acknowledge, or drain after an interrupted cycle
+// Latched STM32 fault in idle: code, text, action; acknowledge, or drain after an interrupted cycle. A power loss in a
+// cycle shows as INTERRUPTED.
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
@@ -21,21 +22,30 @@ static bool active(const struct app_state *s)
 {
 	const struct link_status *st = &s->link.st;
 
-	return st->state == LINK_ST_IDLE && st->fault && st->fault != s->fault_acked;
+	return st->state == LINK_ST_IDLE &&
+	       ((st->fault && st->fault != s->fault_acked) || (!st->fault && s->link.power_lost));
+}
+
+static uint8_t code_of(const struct app_state *s)
+{
+	return s->link.st.fault ? s->link.st.fault : LINK_FAULT_INTERRUPTED;
 }
 
 static void key(uint8_t key, const struct app_state *s)
 {
 	if (key != KEY_OK)
 		return;
-	app_fault_ack(s->link.st.fault);
-	if (s->link.st.fault == LINK_FAULT_INTERRUPTED)
+	if (s->link.st.fault)
+		app_fault_ack(s->link.st.fault);
+	else
+		linkm_power_lost_clear();
+	if (code_of(s) == LINK_FAULT_INTERRUPTED)
 		ui_cmd_type(CMD_DRAIN);
 }
 
 static void render(const struct app_state *s)
 {
-	uint8_t code = s->link.st.fault;
+	uint8_t code = code_of(s);
 
 	lay_role(ROLE_ERROR);
 	lay_icon(ICON_ERROR);

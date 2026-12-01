@@ -85,8 +85,6 @@ static uint8_t do_cart_read(const struct link_frame *f, uint8_t *p)
 		return link_enc_result(p, LINK_RES_BAD_LENGTH);
 	if (rq.len == 0 || rq.len > LINK_CART_READ_MAX || rq.addr + rq.len > LINK_CART_SIZE)
 		return link_enc_result(p, LINK_RES_BAD_PARAM);
-	if (cycle_state() != LINK_ST_IDLE)
-		return link_enc_result(p, LINK_RES_BAD_STATE);
 	cart.addr = rq.addr;
 	cart.len = rq.len;
 	if (!hw_eeprom_read(rq.addr, cart.data, rq.len))
@@ -102,8 +100,6 @@ static uint8_t cart_write(const struct link_frame *f)
 		return LINK_RES_BAD_LENGTH;
 	if (cart.len == 0 || cart.addr % LINK_CART_PAGE + cart.len > LINK_CART_PAGE)
 		return LINK_RES_BAD_PARAM;
-	if (cycle_state() != LINK_ST_IDLE)
-		return LINK_RES_BAD_STATE;
 	return hw_eeprom_write(cart.addr, cart.data, cart.len) ? LINK_RES_OK : LINK_RES_HW_ERROR;
 }
 

@@ -221,7 +221,6 @@ static void cmd_task(void *arg)
 
 void cmd_init(void)
 {
-	cart_init();
 	q = xQueueCreate(QUEUE_LEN, sizeof(struct item));
 	xTaskCreatePinnedToCore(cmd_task, "cmd", 4096, NULL, PRIO_CMD, NULL, CORE_APP);
 }

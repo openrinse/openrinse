@@ -194,7 +194,7 @@ static const char *const table[S_COUNT] = {
 	[S_FAULT_DOOR_RELEASE_ACTION]		= "Check door actuator",
 	[S_FAULT_WATCHDOG]			= "Power board watchdog reset",
 	[S_FAULT_WATCHDOG_ACTION]		= "Report the log if repeated",
-	[S_FAULT_INTERRUPTED]			= "Cycle interrupted by reset",
+	[S_FAULT_INTERRUPTED]			= "Cycle interrupted",
 	[S_FAULT_INTERRUPTED_ACTION]		= "Run a drain cycle",
 
 	[S_END_DONE]				= "Cycle finished",

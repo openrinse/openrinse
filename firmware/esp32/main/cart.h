@@ -71,8 +71,6 @@ enum cart_res cart_rewind(struct cart_info *ci, uint8_t src);
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,
 			 struct cart_start *out);
 
-// NVS: a decrement left due by an ESP reset
-void cart_init(void);
 // Commands task, every few seconds: deferred counter decrement after the first dose
 void cart_tick(void);
 

@@ -29,6 +29,7 @@ struct linkm_snapshot {
 	bool status_valid;
 	bool info_valid;
 	bool incompatible;		// info.proto != LINK_PROTO: only INFO and the state are polled, commands refused
+	bool power_lost;		// a cycle ran at the last power loss (STM32 idle without INTERRUPTED)
 	uint8_t incompatible_state;	// STATUS state byte of an incompatible STM32, 0xff unknown
 	struct link_status st;
 	struct link_info info;
@@ -47,6 +48,8 @@ void linkm_start(void);
 void linkm_get(struct linkm_snapshot *s);
 // Last STATUS shows a cycle (state other than IDLE)
 bool linkm_cycle_running(void);
+// The power-loss notice is acknowledged (or a drain started)
+void linkm_power_lost_clear(void);
 
 // Returns the result code (enum link_result) or LINKM_ERR_*
 int linkm_command(uint8_t type, const uint8_t *payload, uint8_t len, int timeout_ms);

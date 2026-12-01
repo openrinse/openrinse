@@ -1,7 +1,6 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -27,15 +26,12 @@ static const struct cart_type {
 	{ "Entretien", 1, true },
 };
 
-// Counter decrement deferred to the first dose (LINK_FL_DOSED). EEPROM access is idle only, so the write happens
-// once the STM32 is idle again. Due decrements are kept in NVS across ESP resets.
-#define PEND_FORMAT		1	// NVS blob layout
-
+// Counter decrement at the first dose (LINK_FL_DOSED), written during the cycle. A cycle aborted before its first
+// dose does not count; an ESP reset between the first dose and the write (one commands-task tick) loses it.
 struct pending {
-	uint8_t format;
 	bool active;
 	bool armed;		// STATUS seen with the cycle running: LINK_FL_DOSED belongs to this cycle
-	bool due;		// dosed: write count - 1 when idle
+	bool due;		// dosed: write count - 1
 	uint8_t count;		// before the cycle
 	uint32_t cycle_ends;
 	char guid[CART_GUID_LEN + 1];
@@ -136,41 +132,9 @@ enum cart_res cart_read(struct cart_info *ci)
 	return CART_OK;
 }
 
-static void pend_store(void)
-{
-	nvs_handle_t h;
-
-	if (nvs_open("cart", NVS_READWRITE, &h) != ESP_OK)
-		return;
-	pend.format = PEND_FORMAT;
-	if (pend.due)
-		nvs_set_blob(h, "pending", &pend, sizeof(pend));
-	else
-		nvs_erase_key(h, "pending");
-	nvs_commit(h);
-	nvs_close(h);
-}
-
-static void pend_load(void)
-{
-	nvs_handle_t h;
-	size_t len = sizeof(pend);
-
-	if (nvs_open("cart", NVS_READONLY, &h) != ESP_OK)
-		return;
-	if (nvs_get_blob(h, "pending", &pend, &len) != ESP_OK || len != sizeof(pend) ||
-	    pend.format != PEND_FORMAT || !pend.due)
-		memset(&pend, 0, sizeof(pend));
-	nvs_close(h);
-}
-
 static void pend_clear(void)
 {
-	bool stored = pend.due;
-
 	memset(&pend, 0, sizeof(pend));
-	if (stored)
-		pend_store();
 }
 
 static enum cart_res write_count(uint8_t count)
@@ -278,7 +242,6 @@ static void pend_dosed(void)
 	struct cart_info ci;
 
 	pend.due = true;
-	pend_store();
 	if (cart_last(&ci) && ci.present && !strcmp(ci.guid, pend.guid) && ci.count == pend.count) {
 		ci.count--;
 		ci.block[0] = ci.count ^ CART_COUNT_XOR;
@@ -286,7 +249,7 @@ static void pend_dosed(void)
 	}
 }
 
-// Idle: the cassette of the cycle is written once; another cassette or count drops the decrement
+// The cassette of the cycle is written once; another cassette or count drops the decrement
 static void pend_apply(void)
 {
 	uint8_t nb[NAME_READ_LEN], guid[CART_GUID_LEN];
@@ -301,9 +264,9 @@ static void pend_apply(void)
 	if (!strcmp(g, pend.guid) && (nb[CART_ADDR_BLOCK - CART_ADDR_NAME] ^ CART_COUNT_XOR) == pend.count &&
 	    pend.count) {
 		res = write_count(pend.count - 1);
-		evlog_esp(EV_CART_USE, pend.count - 1, pend.count);
 		if (res != CART_OK)
 			return;
+		evlog_esp(EV_CART_USE, pend.count - 1, pend.count);
 	}
 	pend_clear();
 }
@@ -311,7 +274,6 @@ static void pend_apply(void)
 void cart_tick(void)
 {
 	struct linkm_snapshot s;
-	struct cart_info ci;
 	bool idle;
 
 	if (!pend.active && !pend.due)
@@ -324,18 +286,10 @@ void cart_tick(void)
 		pend.armed = true;
 	if (pend.armed && !pend.due && (s.st.flags & LINK_FL_DOSED))
 		pend_dosed();
-	if (pend.due && idle) {
+	if (pend.due)
 		pend_apply();
-		if (!pend.due)
-			cart_read(&ci);
-	} else if (!pend.due && idle && s.cycle_ends != pend.cycle_ends) {
+	else if (idle && s.cycle_ends != pend.cycle_ends)
 		pend_clear();
-	}
-}
-
-void cart_init(void)
-{
-	pend_load();
 }
 
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,

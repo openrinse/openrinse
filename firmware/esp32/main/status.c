@@ -54,6 +54,7 @@ static void add_cycle(cJSON *j, const struct link_status *st)
 static void add_machine(cJSON *j, const struct linkm_snapshot *s)
 {
 	const struct link_status *st = &s->st;
+	uint8_t fault;
 
 	cJSON_AddBoolToObject(j, "link", s->up);
 	if (!s->status_valid) {
@@ -70,9 +71,10 @@ static void add_machine(cJSON *j, const struct linkm_snapshot *s)
 	cJSON_AddNumberToObject(j, "setpoint", st->setpoint_c);
 	cJSON_AddBoolToObject(j, "door_open", st->inputs & LINK_IN_DOOR_OPEN);
 	cJSON_AddBoolToObject(j, "tank_full", st->inputs & LINK_IN_TANK_FULL);
-	cJSON_AddNumberToObject(j, "fault", st->fault);
-	if (st->fault)
-		cJSON_AddStringToObject(j, "fault_text", str(str_fault(st->fault)));
+	fault = st->fault ? st->fault : s->power_lost ? LINK_FAULT_INTERRUPTED : 0;
+	cJSON_AddNumberToObject(j, "fault", fault);
+	if (fault)
+		cJSON_AddStringToObject(j, "fault_text", str(str_fault(fault)));
 }
 
 cJSON *status_cart_json(const struct cart_info *ci)
