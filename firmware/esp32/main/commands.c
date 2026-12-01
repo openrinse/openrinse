@@ -189,14 +189,19 @@ static void cart_poll(void)
 
 static void cmd_task(void *arg)
 {
+	TickType_t polled = xTaskGetTickCount();
 	struct item it;
 
 	for (;;) {
 		struct cmd_done d;
+		TickType_t since = xTaskGetTickCount() - polled;
+		TickType_t wait = since < pdMS_TO_TICKS(CART_POLL_MS) ? pdMS_TO_TICKS(CART_POLL_MS) - since : 0;
 
-		if (xQueueReceive(q, &it, pdMS_TO_TICKS(CART_POLL_MS)) != pdTRUE) {
+		// by time, not by idle queue: periodic commands (LED fades) would hold the poll off
+		if (xQueueReceive(q, &it, wait) != pdTRUE) {
 			cart_tick();
 			cart_poll();
+			polled = xTaskGetTickCount();
 			continue;
 		}
 		memset(&d, 0, sizeof(d));

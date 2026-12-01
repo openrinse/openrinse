@@ -73,6 +73,8 @@ void lay_progress(unsigned percent, bool wavy);
 // Entry sel of a list of n: page dots, < and > arrows (none past the ends, no wrap). back: < on the first entry
 // goes back, shown as "< Back"
 void lay_list(unsigned sel, unsigned n, bool back);
+// List that wraps around: both arrows always
+void lay_list_wrap(unsigned sel, unsigned n);
 // Key bar: single action of the OK key
 void lay_ok(enum str_id action);
 // Key bar: two options, < > move the selection, OK takes the selected one

@@ -42,8 +42,8 @@ static void key(uint8_t key, const struct app_state *s)
 	uint8_t list[ITEMS_MAX], n = items(list), i = position(list, n);
 	struct cycle_sel cs;
 
-	if (list_step(&i, key, n)) {
-		cur = list[i];
+	if (key == KEY_PREV || key == KEY_NEXT) {
+		cur = list[(i + (key == KEY_NEXT ? 1 : n - 1)) % n];
 		return;
 	}
 	if (key != KEY_OK)
@@ -101,7 +101,7 @@ static void render(const struct app_state *s)
 		lay_meta(NULL, "%s", str(S_DOOR_OPEN));
 	else if (s->portal)
 		lay_meta(ICON_WIFI, "%s", str(S_WIFI_SETUP));
-	lay_list(i, n, false);
+	lay_list_wrap(i, n);
 }
 
 const struct screen scr_idle = {

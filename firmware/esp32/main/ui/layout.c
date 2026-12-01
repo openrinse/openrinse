@@ -84,7 +84,7 @@ static struct frame {
 	int progress;
 	bool wavy;
 	unsigned sel, n;
-	bool list, back;
+	bool list, back, wrap;
 	enum str_id ok, option[2];
 	int option_sel;
 } f;
@@ -322,6 +322,12 @@ void lay_list(unsigned sel, unsigned n, bool back)
 	f.sel = sel;
 	f.n = n;
 	f.back = back;
+}
+
+void lay_list_wrap(unsigned sel, unsigned n)
+{
+	lay_list(sel, n, false);
+	f.wrap = true;
 }
 
 void lay_ok(enum str_id action)
@@ -573,7 +579,7 @@ static void button(int i, enum str_id label, bool filled, int32_t w, lv_align_t 
 static void apply_keys(void)
 {
 	bool snackbar = esp_timer_get_time() < msg_until;
-	bool first = f.list && !f.sel, last = f.list && f.sel + 1 >= f.n;
+	bool first = f.list && !f.wrap && !f.sel, last = f.list && !f.wrap && f.sel + 1 >= f.n;
 	int32_t half = (CONTENT_W - BUTTON_GAP) / 2;
 
 	visible(snack, snackbar);
