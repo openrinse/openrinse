@@ -18,7 +18,9 @@
 #define CYCLE_MAX_MS		(4u * 3600000u)
 #define VALVE_MAX_MS		180000u			// tank fill; stock 100 s, longer for low-flow supplies
 #define SUP_DOOR_RELEASE_MS	1500u			// actuator coil; requests are <= 1 s
+#define SUP_DOOR_RELEASE_WEIGHT	4u			// duty cycle <= 1/5
 #define SUP_SERVICE_MS		5000u
+#define SUP_SERVICE_WEIGHT	6u			// per output, duty cycle <= 1/7: 5 s on needs 30 s off
 
 #define OUT(o)			BIT(LINK_OUT_##o)
 #define DOSE_MASK		(OUT(DOSE_DETERGENT) | OUT(DOSE_RINSE))
@@ -46,8 +48,10 @@ static struct {
 	uint32_t valve_ms;
 	bool valve_lock;
 	uint32_t door_release_ms;
+	uint32_t door_release_duty;
 	bool door_release_lock;
-	uint32_t service_ms;
+	uint32_t service_duty[LINK_OUT_COUNT];
+	uint16_t service_cut;
 } s;
 
 static void heater_fault(uint8_t code, uint16_t a, uint16_t b)
@@ -107,12 +111,22 @@ static uint16_t combinations(uint16_t m, uint8_t ctx)
 	return (uint16_t)(m & ~refused);
 }
 
-// Valve time counts over pauses; it restarts with a full tank, a new phase, a cycle start or a service request
-static uint16_t valve_limit(uint16_t m, uint8_t ctx, uint32_t dt)
+// Duty budget: on-time counts weight times, off-time pays it back. Chained requests cannot keep an output on.
+static void duty(uint32_t *budget, bool on, uint32_t dt, uint32_t weight)
 {
-	if (sense.tank_full || (ctx & CTX_SERVICE)) {
+	if (on)
+		*budget += dt * weight;
+	else
+		*budget -= *budget < dt ? *budget : dt;
+}
+
+// Valve time counts over pauses and service runs; it restarts with a full tank, a new phase or a cycle start
+static uint16_t valve_limit(uint16_t m, uint32_t dt)
+{
+	if (sense.tank_full) {
 		s.valve_ms = 0;
 		s.valve_lock = false;
+		return (uint16_t)(m & ~OUT(INLET_VALVE));
 	}
 	if (s.applied & OUT(INLET_VALVE))
 		s.valve_ms += dt;
@@ -125,6 +139,7 @@ static uint16_t valve_limit(uint16_t m, uint8_t ctx, uint32_t dt)
 
 static uint16_t door_release_limit(uint16_t m, uint32_t dt)
 {
+	duty(&s.door_release_duty, s.applied & OUT(DOOR_RELEASE), dt, SUP_DOOR_RELEASE_WEIGHT);
 	if (!(m & OUT(DOOR_RELEASE))) {
 		s.door_release_ms = 0;
 		s.door_release_lock = false;
@@ -136,18 +151,25 @@ static uint16_t door_release_limit(uint16_t m, uint32_t dt)
 		s.door_release_lock = true;
 		fault_raise(LINK_FAULT_DOOR_RELEASE, (uint16_t)s.door_release_ms, 0);
 	}
+	if (s.door_release_duty > SUP_DOOR_RELEASE_MS * SUP_DOOR_RELEASE_WEIGHT)
+		s.door_release_lock = true;
 	return s.door_release_lock ? (uint16_t)(m & ~OUT(DOOR_RELEASE)) : m;
 }
 
 static uint16_t service_limit(uint16_t m, uint8_t ctx, uint32_t dt)
 {
-	if (!(ctx & CTX_SERVICE)) {
-		s.service_ms = 0;
+	bool service = ctx & CTX_SERVICE;
+
+	for (unsigned o = 0; o < LINK_OUT_COUNT; o++) {
+		duty(&s.service_duty[o], service && (s.applied & BIT(o)), dt, SUP_SERVICE_WEIGHT);
+		if (s.service_duty[o] > SUP_SERVICE_MS * SUP_SERVICE_WEIGHT)
+			s.service_cut |= BIT(o);
+	}
+	if (!service) {
+		s.service_cut = 0;
 		return m;
 	}
-	if (s.applied)
-		s.service_ms += dt;
-	return s.service_ms > SUP_SERVICE_MS ? 0 : m;
+	return (uint16_t)(m & ~s.service_cut);
 }
 
 static void temperature_limits(const struct cycle_req *rq)
@@ -172,7 +194,7 @@ static bool heater_permitted(uint16_t m, uint8_t ctx)
 {
 	return (m & OUT(HEATER)) && (ctx & (CTX_CYCLE | CTX_HEAT | CTX_SERVICE)) == (CTX_CYCLE | CTX_HEAT) &&
 	       s.water && s.wash_phase_ms >= HEAT_PRIME_MS && !sense.door_open && sense.ntc == NTC_OK &&
-	       !s.heater_lock;
+	       !s.heater_lock && !s.overtemp;
 }
 
 static uint16_t heater_limit(uint16_t m, const struct cycle_req *rq, uint32_t dt)
@@ -257,7 +279,7 @@ void safety_poll(const struct cycle_req *rq)
 		m &= OUT(DOOR_RELEASE);
 	m = service_limit(m, rq->ctx, dt);
 	m = combinations(m, rq->ctx);
-	m = valve_limit(m, rq->ctx, dt);
+	m = valve_limit(m, dt);
 	m = door_release_limit(m, dt);
 
 	if (m & OUT(DRAIN_PUMP)) {

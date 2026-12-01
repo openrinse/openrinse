@@ -351,6 +351,7 @@ TEST(service_output)
 	struct link_service sv;
 
 	power_on();
+	sim.tank_l = 0;
 	run_ms(500);
 	sv = (struct link_service){ LINK_OUT_FILL_PUMP, 3000 };
 	CHECK_EQ(link_cmd(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p)), LINK_RES_OK);
@@ -414,6 +415,91 @@ TEST(door_release_cmd)
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	d.ms = 600;
 	CHECK_EQ(link_cmd(LINK_DOOR_RELEASE, p, link_enc_door_release(&d, p)), LINK_RES_BAD_STATE);
+}
+
+static void service(uint8_t output, uint16_t ms)
+{
+	struct link_service sv = { output, ms };
+	uint8_t p[3];
+
+	CHECK_EQ(link_cmd(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p)), LINK_RES_OK);
+}
+
+static void door_release(uint16_t ms)
+{
+	struct link_door_release d = { ms };
+	uint8_t p[2];
+
+	CHECK_EQ(link_cmd(LINK_DOOR_RELEASE, p, link_enc_door_release(&d, p)), LINK_RES_OK);
+}
+
+TEST(service_chain)
+{
+	power_on();
+	run_ms(1000);
+	CHECK(sense.tank_full);
+	service(LINK_OUT_INLET_VALVE, 5000);
+	run_ms(100);
+	CHECK_EQ(sim.requested, 0);
+
+	sim.tank_l = 0;
+	run_ms(1000);
+	for (int i = 0; i < 24; i++) {
+		service(LINK_OUT_FILL_PUMP, 5000);
+		run_ms(4900);
+		service(LINK_OUT_NONE, 0);
+	}
+	// 5 s, then the budget paid back at 1/6 over the remaining 115 s
+	CHECK(sim.on_ms[LINK_OUT_FILL_PUMP] < 5000 + 115000 / 6 + 500);
+	service(LINK_OUT_FILL_PUMP, 5000);
+	run_ms(5000);
+	CHECK(sim.requested == 0);
+	run_ms(30000);
+	sim.on_ms[LINK_OUT_FILL_PUMP] = 0;
+	service(LINK_OUT_FILL_PUMP, 5000);
+	run_ms(5100);
+	CHECK_NEAR(sim.on_ms[LINK_OUT_FILL_PUMP], 5000, 30);
+}
+
+TEST(door_release_duty)
+{
+	power_on();
+	run_ms(500);
+	for (int i = 0; i < 30; i++) {
+		door_release(1000);
+		run_ms(1000);
+	}
+	CHECK(sim.on_ms[LINK_OUT_DOOR_RELEASE] < 30000 / 5 + 1500);
+	CHECK_EQ(log_count(LINK_FAULT_DOOR_RELEASE), 0);
+}
+
+TEST(ntc_intermittent)
+{
+	power_on();
+	CHECK_EQ(start_recipe(LINK_RCP_ECO, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK(run_until_phase(2, 60000, 3600000));
+	CHECK(sim.requested & OUT(HEATER));
+	for (int i = 0; i < 10 && state_now() == LINK_ST_RUNNING; i++) {
+		sim.ntc_override_mv = 50;
+		run_ms(400);
+		sim.ntc_override_mv = -1;
+		run_ms(100);
+	}
+	CHECK_EQ(status_now().fault, LINK_FAULT_NTC_OPEN);
+	CHECK_EQ(state_now(), LINK_ST_CANCELLING);
+
+	// a short dropout now and then is not a fault
+	CHECK(run_until(is_idle, 20000));
+	CHECK_EQ(start_recipe(LINK_RCP_ECO, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK(run_until_phase(2, 60000, 3600000));
+	for (int i = 0; i < 60; i++) {
+		sim.ntc_override_mv = 50;
+		run_ms(50);
+		sim.ntc_override_mv = -1;
+		run_ms(950);
+	}
+	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
+	CHECK_EQ(state_now(), LINK_ST_RUNNING);
 }
 
 TEST(led_colour)
@@ -639,6 +725,36 @@ static void supervise(const struct cycle_req *rq, uint32_t ms)
 		sense.now = hw_millis();
 		safety_poll(rq);
 	}
+}
+
+// A new cycle clears the heater lock; the heater stays off until the over-temperature has re-armed
+TEST(overtemp_restart)
+{
+	struct cycle_req rq = { .ctx = CTX_CYCLE, .phase = LINK_PHASE_NONE, .outputs = OUT(FILL_PUMP), .phase_seq = 1 };
+
+	power_on();
+	supervise(&rq, 11800);
+	rq.ctx = CTX_CYCLE | CTX_HEAT;
+	rq.outputs = OUT(WASH_PUMP) | OUT(HEATER);
+	rq.phase_seq = 2;
+	supervise(&rq, 2100);
+	CHECK(sim.requested & OUT(HEATER));
+	sense.temp_dc = 850;
+	supervise(&rq, 10);
+	CHECK_EQ(log_count(LINK_FAULT_OVERTEMP), 1);
+	CHECK_EQ(sim.requested & OUT(HEATER), 0);
+	safety_cycle_start();
+	CHECK(!safety_heater_locked());
+	rq = (struct cycle_req){ .ctx = CTX_CYCLE, .phase = LINK_PHASE_NONE, .outputs = OUT(FILL_PUMP), .phase_seq = 3 };
+	supervise(&rq, 11800);
+	rq.ctx = CTX_CYCLE | CTX_HEAT;
+	rq.outputs = OUT(WASH_PUMP) | OUT(HEATER);
+	rq.phase_seq = 4;
+	supervise(&rq, 2100);
+	CHECK_EQ(sim.requested & OUT(HEATER), 0);
+	sense.temp_dc = 740;
+	supervise(&rq, 10);
+	CHECK(sim.requested & OUT(HEATER));
 }
 
 // Supervisor alone, with requests the cycle engine never makes

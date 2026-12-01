@@ -25,6 +25,7 @@ _Static_assert(SAME_OUTPUT(HEATER) && SAME_OUTPUT(WASH_PUMP) && SAME_OUTPUT(DRAI
 #define AUX_DOSE_RINSE		0x02
 #define NTC_GRACE_MS		1000u	// hw reports 0 mV until the first conversion set
 #define NTC_FAULT_MS		500u
+#define NTC_BAD_WEIGHT		4u	// valid time pays bad time back at 1/4: intermittent readings also fault
 #define CHIME_REPEAT_MS		10000u
 
 #define LED_CHANNELS		3
@@ -71,8 +72,8 @@ static struct {
 	bool door_closed;
 	struct debounce tank;
 	struct debounce aux;
-	uint32_t ntc_bad_since;
-	bool ntc_bad;
+	uint32_t ntc_last;
+	uint32_t ntc_bad;
 	bool ntc_fault_raised;
 
 	uint8_t fault;
@@ -155,22 +156,24 @@ static void door_update(bool open)
 
 static void ntc_update(uint16_t mv)
 {
+	uint32_t dt = sense.now - core.ntc_last;
 	int16_t t = 0;
 
+	core.ntc_last = sense.now;
 	sense.ntc_mv = mv;
 	sense.ntc = ntc_convert(mv, &t);
 	if (sense.ntc == NTC_OK) {
 		sense.temp_dc = t;
-		core.ntc_bad = false;
-		core.ntc_fault_raised = false;
+		core.ntc_bad -= core.ntc_bad < dt ? core.ntc_bad : dt;
+		if (!core.ntc_bad)
+			core.ntc_fault_raised = false;
 		return;
 	}
-	if (!core.ntc_bad) {
-		core.ntc_bad = true;
-		core.ntc_bad_since = sense.now;
-	}
-	if (!core.ntc_fault_raised && sense.now - core.ntc_bad_since >= NTC_FAULT_MS &&
-	    sense.now - core.init_ms >= NTC_GRACE_MS) {
+	if (sense.now - core.init_ms < NTC_GRACE_MS)
+		return;
+	if (core.ntc_bad < NTC_FAULT_MS * NTC_BAD_WEIGHT)
+		core.ntc_bad += dt * NTC_BAD_WEIGHT;
+	if (!core.ntc_fault_raised && core.ntc_bad >= NTC_FAULT_MS * NTC_BAD_WEIGHT) {
 		static const uint8_t code[] = {
 			[NTC_OPEN] = LINK_FAULT_NTC_OPEN,
 			[NTC_SHORT] = LINK_FAULT_NTC_SHORT,
@@ -393,6 +396,7 @@ void core_init(void)
 	memset(&sense, 0, sizeof(sense));
 	sense.now = hw_millis();
 	core.init_ms = sense.now;
+	core.ntc_last = sense.now;
 	core.last_poll = sense.now;
 	core.led_brightness = LINK_LED_FULL;
 	hw_led_level(0, 0, 0);
