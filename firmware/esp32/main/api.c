@@ -26,7 +26,6 @@
 #define ELEM_MAX		512	// one settings or log element of a streamed array
 #define LOG_DEFAULT		20
 #define LOG_MAX			200
-#define RECV_TIMEOUTS_MAX	3
 
 extern const char page_start[] asm("_binary_index_html_gz_start");
 extern const char page_end[] asm("_binary_index_html_gz_end");
@@ -78,22 +77,13 @@ static bool json_type(httpd_req_t *req)
 // NULL for an empty, oversized or malformed body
 static cJSON *recv_json(httpd_req_t *req)
 {
-	int len = req->content_len, got = 0, timeouts = 0;
+	int len = req->content_len;
 	cJSON *j = NULL;
 	char *buf;
 
 	if (len <= 0 || len > BODY_MAX || !(buf = malloc(len)))
 		return NULL;
-	while (got < len) {
-		int n = httpd_req_recv(req, buf + got, len - got);
-
-		if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS_MAX)
-			continue;
-		if (n <= 0)
-			break;
-		got += n;
-	}
-	if (got == len)
+	if (web_recv(req, buf, len))
 		j = cJSON_ParseWithLength(buf, len);
 	free(buf);
 	return j;
@@ -198,12 +188,7 @@ static const char *http_status(int res)
 // Adds ok, result, link (executed commands) and cassette (cassette errors) to j
 static esp_err_t send_result(httpd_req_t *req, int res, const struct cmd_done *d, cJSON *j)
 {
-	cJSON_AddBoolToObject(j, "ok", res == CMD_OK);
-	cJSON_AddStringToObject(j, "result", cmd_res_str(res));
-	if (res == CMD_OK || res == CMD_ERR_LINK)
-		cJSON_AddStringToObject(j, "link", linkm_result_str(d->link_res));
-	if (res == CMD_ERR_CART)
-		cJSON_AddStringToObject(j, "cassette", cart_res_str(d->cart_res));
+	cmd_result_json(j, res, d);
 	return send_json(req, j, http_status(res));
 }
 

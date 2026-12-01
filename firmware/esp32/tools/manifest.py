@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes openrinse-manifest.json for an ESP32 application image (docs/firmware-design.md 6.10).
 
-Usage: manifest.py <openrinse_esp32.bin> <build_id.h> <stm32 openrinse.bin> <out.json> [--notes TEXT] [--version X.Y.Z]
+Usage: manifest.py <openrinse_esp32.bin> <build_id.h> <stm32 openrinse.bin> <out.json> [--notes TEXT] [--version X.Y.Z] [--allow-dirty]
 
 <build_id.h> is build/build_id/build_id.h of the ESP32 build. --version: fail unless the image version matches.
 """
@@ -58,6 +58,7 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--notes', default='')
     ap.add_argument('--version')
+    ap.add_argument('--allow-dirty', action='store_true')
     a = ap.parse_args()
 
     img = open(a.esp, 'rb').read()
@@ -67,9 +68,14 @@ def main():
     if a.version and version != a.version:
         sys.exit(f'image version {version}, expected {a.version}')
     build, dirty = build_id(a.build_id_h)
-    if dirty:
-        print('warning: ESP32 build is dirty', file=sys.stderr)
-    stm32 = stm32_record(open(a.stm32, 'rb').read())
+    stm32_img = open(a.stm32, 'rb').read()
+    stm32 = stm32_record(stm32_img)
+    if (dirty or stm32['dirty']) and not a.allow_dirty:
+        sys.exit('dirty build')
+    if stm32['version'] != version:
+        sys.exit(f'STM32 version {stm32["version"]}, ESP32 version {version}')
+    if stm32_img not in img:
+        sys.exit('STM32 image is not the one embedded in the ESP32 image')
 
     manifest = {
         'version': version,

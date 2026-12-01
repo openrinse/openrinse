@@ -16,7 +16,7 @@
 #define KEY_MS			14
 #define GAP_DIV			8	// articulation gap: 1/8 of the note, so repeated notes stay separate
 #define GAP_MAX_MS		30
-#define PREVIEW			MELODY_COUNT	// above all melodies
+#define PREVIEW			MELODY_COUNT	// interrupts a melody, stopped by any
 
 struct tone {
 	int16_t hz;			// 0: pause
@@ -85,7 +85,8 @@ static void tone_off(void)
 	ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
 }
 
-// True if a tone or a melody of priority m or higher is queued: melody m stops. Lower melodies are dropped.
+// True if a tone or a melody of priority m or higher is queued: melody m stops. Lower melodies are dropped. A
+// preview stops for anything queued.
 static bool wait(uint32_t ms, int m)
 {
 	TickType_t end = xTaskGetTickCount() + pdMS_TO_TICKS(ms);
@@ -94,7 +95,7 @@ static bool wait(uint32_t ms, int m)
 	for (TickType_t now = xTaskGetTickCount(); (int32_t)(end - now) > 0; now = xTaskGetTickCount()) {
 		if (xQueuePeek(tone_q, &t, end - now) != pdTRUE)
 			return false;
-		if (t.melody < 0 || t.melody >= m)
+		if (t.melody < 0 || t.melody >= m || m == PREVIEW)
 			return true;
 		xQueueReceive(tone_q, &t, 0);
 	}
@@ -175,11 +176,6 @@ static void send(int hz, int ms, int melody)
 
 	if (tone_q)
 		xQueueSend(tone_q, &t, 0);
-}
-
-void sound_beep(int hz, int ms)
-{
-	send(hz, ms, -1);
 }
 
 void sound_key_click(void)

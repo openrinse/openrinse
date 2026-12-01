@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include "cJSON.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -293,6 +294,16 @@ bool cmd_busy(void)
 
 	LOCKED(n = pending);
 	return n != 0;
+}
+
+void cmd_result_json(struct cJSON *j, int res, const struct cmd_done *d)
+{
+	cJSON_AddBoolToObject(j, "ok", res == CMD_OK);
+	cJSON_AddStringToObject(j, "result", cmd_res_str(res));
+	if (d && (res == CMD_OK || res == CMD_ERR_LINK))
+		cJSON_AddStringToObject(j, "link", linkm_result_str(d->link_res));
+	if (d && res == CMD_ERR_CART)
+		cJSON_AddStringToObject(j, "cassette", cart_res_str(d->cart_res));
 }
 
 const char *cmd_res_str(int res)

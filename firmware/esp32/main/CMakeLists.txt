@@ -49,17 +49,23 @@ if(EXISTS ${OPENRINSE_STM32_IMAGE})
 	endif()
 	configure_file(${OPENRINSE_STM32_IMAGE} ${STM32_IMAGE_COPY} COPYONLY)
 	message(STATUS "STM32 image ${OPENRINSE_STM32_IMAGE}: ${img_size} B")
+elseif(OPENRINSE_STM32_IMAGE_REQUIRED)
+	message(FATAL_ERROR "STM32 image ${OPENRINSE_STM32_IMAGE} not found")
 else()
 	file(WRITE ${STM32_IMAGE_COPY} "none")
 	message(STATUS "STM32 image ${OPENRINSE_STM32_IMAGE} not found: STM32 updater disabled")
 endif()
 
-# Pages gzip-compressed at configure time; an edit re-runs the configure step
+# Pages gzip-compressed at configure time; an edit re-runs the configure step. Python gzip with mtime 0:
+# file(ARCHIVE_CREATE) writes the current time into the header, so the image would differ per build.
+idf_build_get_property(python PYTHON)
 foreach(page ${WEB_PAGES})
 	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${WEB_DIR}/${page})
 	file(MAKE_DIRECTORY ${WEB_GZ_DIR})
-	file(ARCHIVE_CREATE OUTPUT ${WEB_GZ_DIR}/${page}.gz PATHS ${WEB_DIR}/${page} FORMAT raw COMPRESSION GZip
-	     COMPRESSION_LEVEL 9)
+	execute_process(COMMAND ${python} -c
+		"import gzip, sys; open(sys.argv[2], 'wb').write(gzip.compress(open(sys.argv[1], 'rb').read(), 9, mtime=0))"
+		${WEB_DIR}/${page} ${WEB_GZ_DIR}/${page}.gz
+		COMMAND_ERROR_IS_FATAL ANY)
 	file(SIZE ${WEB_GZ_DIR}/${page}.gz gz_size)
 	message(STATUS "Web page ${page}: ${gz_size} B gzip")
 endforeach()

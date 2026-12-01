@@ -84,7 +84,6 @@ void lay_pattern(bool on);
 
 void fmt_duration(char *buf, size_t len, unsigned s);
 void fmt_time(char *buf, size_t len, unsigned s);
-void fmt_temp(char *buf, size_t len, int16_t dc);
 // Local time s seconds from now, HH:MM; false without valid wall time
 bool fmt_ready(char *buf, size_t len, unsigned s);
 const char *cycle_title(const struct cycle_sel *sel);

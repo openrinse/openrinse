@@ -11,7 +11,7 @@
 
 #include "api.h"
 #include "app.h"
-#include "build_id.h"
+#include "status.h"
 #include "debug.h"
 #include "link_master.h"
 #include "settings.h"
@@ -178,7 +178,7 @@ static void add_esp(cJSON *j)
 	cJSON *o = cJSON_AddObjectToObject(j, "esp");
 
 	wifi_info(&wi);
-	snprintf(buf, sizeof(buf), "0x%08lx%s", (unsigned long)OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY ? "-dirty" : "");
+	status_build(buf, sizeof(buf));
 	cJSON_AddStringToObject(o, "build", buf);
 	cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
 	cJSON_AddNumberToObject(o, "heap", esp_get_free_heap_size());

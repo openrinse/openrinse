@@ -14,4 +14,5 @@ void status_json(cJSON *j, const struct app_state *a);
 extern const char *const status_pump_names[];
 cJSON *status_cart_json(const struct cart_info *ci);
 // "0x<build id>[-dirty]"
+#define STATUS_BUILD_MAX	20
 void status_build(char *buf, size_t len);

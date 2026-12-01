@@ -101,7 +101,6 @@ static const char *const table[S_COUNT] = {
 
 	[S_DURATION_H]				= "%u:%02u h",
 	[S_DURATION_MIN]			= "%u min",
-	[S_FINISHES]				= "Finishes %s",
 	[S_CUSTOM_TITLE]			= "Custom %u min %u \xc2\xb0" "C",
 
 	[S_CASSETTE]				= "Cassette",

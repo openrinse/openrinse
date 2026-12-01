@@ -16,7 +16,6 @@
 #include "app.h"
 #include "auth.h"
 #include "board.h"
-#include "build_id.h"
 #include "cart.h"
 #include "commands.h"
 #include "confirm.h"
@@ -26,6 +25,7 @@
 #include "link_master.h"
 #include "mqtt.h"
 #include "settings.h"
+#include "status.h"
 #include "stm32_update.h"
 #include "sys.h"
 #include "ui.h"
@@ -43,6 +43,8 @@ static const char *TAG = "ctrl";
 #define CTRL_ARGS_MAX		6
 #define AUTH_FAILS_MAX		3
 #define CTRL_STACK		5120	// PBKDF2 contexts in auth_check()
+#define IDLE_S			600	// one client at a time: an idle one is dropped
+#define SEND_S			10
 
 static int client = -1;
 
@@ -177,14 +179,15 @@ static void print_status(void)
 	const struct linkm_snapshot *s = &a.link;
 	const struct stm32_upd_progress *u = &a.upd;
 	uint8_t hist[SYS_RESET_HIST_LEN];
+	char build[STATUS_BUILD_MAX];
 	const struct linkm_stats *k = &s->stats;
 	const struct link_status *st = &s->st;
 
 	app_get(&a);
 	sys_reset_history(hist);
-	out("esp version=%s build=0x%08lx%s up=%lld heap=%lu min_heap=%lu boot=%u crash_boots=%lu safe=%d ota=%s app=%s ui=%d standby=%s log_dropped=%lu\n",
-	    update_version(), (unsigned long)OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY ? "-dirty" : "",
-	    esp_timer_get_time() / 1000000, (unsigned long)esp_get_free_heap_size(),
+	status_build(build, sizeof(build));
+	out("esp version=%s build=%s up=%lld heap=%lu min_heap=%lu boot=%u crash_boots=%lu safe=%d ota=%s app=%s ui=%d standby=%s log_dropped=%lu\n",
+	    update_version(), build, esp_timer_get_time() / 1000000, (unsigned long)esp_get_free_heap_size(),
 	    (unsigned long)esp_get_minimum_free_heap_size(), evlog_esp_boot(), (unsigned long)sys_crash_boots(),
 	    sys_safe_mode(), sys_ota_state(), esp_ota_get_running_partition()->label, ui_running(),
 	    ui_standby_state(), (unsigned long)evlog_dropped());
@@ -417,7 +420,7 @@ static void print_update(void)
 {
 	struct update_status *s = malloc(sizeof(*s));
 	const struct update_release *r;
-	char build[UPDATE_BUILD_MAX];
+	char build[STATUS_BUILD_MAX];
 
 	if (!s) {
 		out("ERR out of memory\n");
@@ -425,12 +428,12 @@ static void print_update(void)
 	}
 	update_get(s);
 	r = &s->release;
-	update_build(build, sizeof(build));
-	out("update version=%s build=%s%s state=%s progress=%u downloading=%d error=%s last_check=%lld\n",
-	    update_version(), build, OPENRINSE_BUILD_DIRTY ? "-dirty" : "", update_state_str(s->b.state),
+	status_build(build, sizeof(build));
+	out("update version=%s build=%s state=%s progress=%u downloading=%d error=%s last_check=%lld\n",
+	    update_version(), build, update_state_str(s->b.state),
 	    s->b.progress, s->b.downloading, s->error ? s->error : "-", (long long)s->last_check);
 	if (r->version[0])
-		out("release version=%s build=%s image=%s size=%lu sha256=%s newer=%d notes=\"%.120s\"\n", r->version,
+		out("release version=%s build=%s image=%s size=%lu sha256=%s newer=%d notes=\"%.96s\"\n", r->version,
 		    r->build[0] ? r->build : "-", r->image, (unsigned long)r->size, r->has_sha ? "yes" : "no",
 		    s->available, r->notes);
 	free(s);
@@ -776,13 +779,16 @@ static void ctrl_task(void *arg)
 		.sin_port = htons(PORT_CTRL),
 		.sin_addr.s_addr = htonl(INADDR_ANY),
 	};
+	struct timeval idle = { .tv_sec = IDLE_S }, send_to = { .tv_sec = SEND_S };
 	int ls = socket(AF_INET, SOCK_STREAM, 0);
 	int one = 1;
 	char line[CTRL_LINE_MAX];
 
-	setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-	if (bind(ls, (struct sockaddr *)&a, sizeof(a)) || listen(ls, 1)) {
+	if (ls < 0 || setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) ||
+	    bind(ls, (struct sockaddr *)&a, sizeof(a)) || listen(ls, 1)) {
 		ESP_LOGE(TAG, "control port %d: %d", PORT_CTRL, errno);
+		if (ls >= 0)
+			close(ls);
 		vTaskDelete(NULL);
 	}
 	for (;;) {
@@ -794,6 +800,8 @@ static void ctrl_task(void *arg)
 		if (c < 0)
 			continue;
 		setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+		setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &idle, sizeof(idle));
+		setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &send_to, sizeof(send_to));
 		keepalive(c);
 		client = c;
 		session_open(&ss);

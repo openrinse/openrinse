@@ -86,14 +86,11 @@ void update_register(void);
 void update_get(struct update_status *s);
 void update_brief(struct update_brief *b);
 int update_check(void);
-// MQTT button: starts a check; false if refused
-bool update_check_request(void);
 // Downloads the checked release; installs after confirmation
 int update_install(void);
 
 // Running image
 const char *update_version(void);
-void update_build(char *buf, size_t len);
 
 bool update_repo_valid(const char *s);
 bool update_url_valid(const char *s);

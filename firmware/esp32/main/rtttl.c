@@ -138,6 +138,10 @@ bool rtttl_check(const char *s)
 	struct rtttl_note n;
 	int res, notes = 0;
 
+	// printable name: the text is shown and JSON escaped
+	for (const char *c = s; *c && *c != ':'; c++)
+		if (*c < 0x20 || *c > 0x7e || *c == '"' || *c == '\\')
+			return false;
 	if (!rtttl_begin(&r, s))
 		return false;
 	while ((res = rtttl_next(&r, &n)) > 0)

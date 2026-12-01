@@ -566,7 +566,7 @@ TEST(led_fade)
 
 	sim.ntc_override_mv = 0;
 	run_ms(2000);
-	CHECK(fault_active());
+	CHECK(status_now().fault != LINK_FAULT_NONE);
 	CHECK(sim.led_level[0] == 255 && sim.led_level[1] == 0 && sim.led_level[2] == 0);
 }
 
@@ -661,9 +661,10 @@ TEST(reset_in_cycle)
 	CHECK(link_request(LINK_STATUS_REQ, NULL, 0, &r));
 	CHECK(link_dec_status(r.payload, r.len, &st));
 	CHECK_EQ(st.state, LINK_ST_IDLE);
-	CHECK_EQ(st.fault, LINK_FAULT_INTERRUPTED);
+	CHECK_EQ(st.fault, LINK_FAULT_WATCHDOG);
 	CHECK(st.flags & LINK_FL_INTERRUPTED);
 	CHECK_EQ(log_count(LINK_FAULT_WATCHDOG), 1);
+	CHECK_EQ(log_count(LINK_FAULT_INTERRUPTED), 1);
 	CHECK(link_request(LINK_INFO_REQ, NULL, 0, &r));
 	CHECK(link_dec_info(r.payload, r.len, &info));
 	CHECK_EQ(info.reset_cause, HW_RESET_IWDG);

@@ -26,14 +26,6 @@ static void *done_arg;
 
 #define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
 
-static bool cycle_running(void)
-{
-	struct linkm_snapshot s;
-
-	linkm_get(&s);
-	return s.status_valid && s.st.state != LINK_ST_IDLE;
-}
-
 static uint8_t wait_result(void)
 {
 	for (;;) {
@@ -44,7 +36,7 @@ static uint8_t wait_result(void)
 		LOCKED(d = decision; dl = deadline_us);
 		if (d != DECISION_NONE)
 			return d ? CONFIRM_CONFIRMED : CONFIRM_REJECTED;
-		if (cycle_running())
+		if (linkm_cycle_running())
 			return CONFIRM_CANCELLED;
 		if (esp_timer_get_time() >= dl)
 			return CONFIRM_EXPIRED;
@@ -70,7 +62,7 @@ int confirm_request(enum confirm_type type, const char *detail, confirm_fn fn, v
 {
 	bool claimed = false;
 
-	if (cycle_running())
+	if (linkm_cycle_running())
 		return CONFIRM_ERR_CYCLE;
 	LOCKED(if (info.type == CONFIRM_NONE) {
 		claimed = true;

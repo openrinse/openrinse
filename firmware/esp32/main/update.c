@@ -40,12 +40,11 @@ static const char *TAG = "update";
 #define HEAP_MIN		(45 * 1024)	// one TLS session needs about 40 KB (design 6.1)
 #define CHUNK			1024
 #define MANIFEST_MAX		2048
-#define URL_MAX			192
+#define URL_MAX			(SETTING_STR_MAX + 1)
 #define HTTP_TIMEOUT_MS		15000
 #define HTTP_RX_BUF		1024
 #define HTTP_TX_BUF		2048	// request line of a GitHub asset redirect: signed query of about 1 KB
 #define REDIRECTS_MAX		5
-#define RECV_TIMEOUTS_MAX	3
 #define MQTT_RELEASE_MS		1500	// MQTT disconnects on update_downloading before the TLS session starts
 #define INSTALL_DELAY_MS	1000	// HTTP reply and log entry out before the restart
 #define FIRST_CHECK_US		(5 * 60 * 1000000LL)
@@ -97,19 +96,11 @@ static void set_progress(uint32_t done, uint32_t total)
 		app_changed();
 }
 
-static bool cycle_running(void)
-{
-	struct linkm_snapshot s;
-
-	linkm_get(&s);
-	return s.status_valid && s.st.state != LINK_ST_IDLE;
-}
-
 static int machine_busy(void)
 {
 	if (stm32_update_busy())
 		return UPDATE_ERR_STM32;
-	if (cycle_running())
+	if (linkm_cycle_running())
 		return UPDATE_ERR_CYCLE;
 	return UPDATE_OK;
 }
@@ -151,11 +142,6 @@ static int claim(uint8_t state)
 const char *update_version(void)
 {
 	return esp_app_get_description()->version;
-}
-
-void update_build(char *buf, size_t len)
-{
-	snprintf(buf, len, "0x%08lx", (unsigned long)OPENRINSE_BUILD_ID);
 }
 
 // MAJOR.MINOR.PATCH, each 0..255, as major << 16 | minor << 8 | patch; -1 if malformed
@@ -323,13 +309,14 @@ static int written(uint8_t src)
 	if (!settings_get(SET_UPDATE_CONFIRM))
 		return UPDATE_OK;
 	snprintf(detail, sizeof(detail), str(S_UPDATE_VERSION), esp_app_get_description()->version, w.version);
+	// before the request: a quick answer (cycle start) sets the next state
+	set_state(UPDATE_CONFIRM, NULL);
 	err = confirm_request(CONFIRM_UPDATE, detail, install_confirmed, (void *)(uintptr_t)src);
 	if (err) {
 		set_state(UPDATE_ERROR, confirm_err_str(err));
 		return err == CONFIRM_ERR_CYCLE ? UPDATE_ERR_CYCLE : err == CONFIRM_ERR_BUSY ? UPDATE_ERR_CONFIRM :
 		       UPDATE_ERR_MEMORY;
 	}
-	set_state(UPDATE_CONFIRM, NULL);
 	return UPDATE_OK;
 }
 
@@ -343,7 +330,7 @@ static void write_failed(const char *msg)
 
 static const char *manifest_url(char *buf, size_t len)
 {
-	char repo[SETTING_STR_MAX + 1];
+	char repo[SETTING_TEXT_MAX + 1];
 
 	settings_get_str(SET_UPDATE_URL, buf, len);
 	if (buf[0])
@@ -358,7 +345,7 @@ static const char *manifest_url(char *buf, size_t len)
 // Next to the manifest for update_url, release asset for update_repo
 static void image_url(char *buf, size_t len, const struct update_release *r)
 {
-	char repo[SETTING_STR_MAX + 1];
+	char repo[SETTING_TEXT_MAX + 1];
 	char *slash;
 
 	settings_get_str(SET_UPDATE_URL, buf, len);
@@ -518,6 +505,7 @@ static void check_job(void)
 	char url[URL_MAX];
 	const char *err;
 	bool newer;
+	time_t now;
 
 	if (!manifest_url(url, sizeof(url)))
 		err = update_err_str(UPDATE_ERR_NO_SOURCE);
@@ -530,7 +518,8 @@ static void check_job(void)
 		return;
 	}
 	newer = release_newer(&r);
-	LOCKED(st.release = r; st.available = newer; st.last_check = wallclock_valid() ? time(NULL) : 0);
+	now = wallclock_valid() ? time(NULL) : 0;
+	LOCKED(st.release = r; st.available = newer; st.last_check = now);
 	ESP_LOGI(TAG, "release %s %s: %s", r.version, r.build, newer ? "available" : "not newer");
 	set_state(UPDATE_IDLE, NULL);
 }
@@ -692,16 +681,13 @@ static esp_err_t upload_reply(httpd_req_t *req, const char *status, const char *
 static const char *receive(httpd_req_t *req)
 {
 	char buf[CHUNK];
-	int left = req->content_len, timeouts = 0;
+	int left = req->content_len;
 	const char *err = writer_begin(left);
 
 	while (!err && left > 0) {
-		int n = httpd_req_recv(req, buf, left < (int)sizeof(buf) ? left : (int)sizeof(buf));
+		int n = left < (int)sizeof(buf) ? left : (int)sizeof(buf);
 
-		if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS_MAX)
-			continue;
-		timeouts = 0;
-		if (n <= 0) {
+		if (!web_recv(req, buf, n)) {
 			err = fail(UPDATE_FAIL_WRITE, "receive failed");
 			break;
 		}
@@ -779,7 +765,7 @@ static esp_err_t update_get_handler(httpd_req_t *req)
 		return api_send_error(req, "500 Internal Server Error", "out of memory");
 	update_get(s);
 	confirm_get(&c);
-	update_build(build, sizeof(build));
+	snprintf(build, sizeof(build), "0x%08lx", (unsigned long)OPENRINSE_BUILD_ID);
 	j = cJSON_CreateObject();
 	cJSON_AddStringToObject(j, "version", update_version());
 	cJSON_AddStringToObject(j, "build", build);
@@ -934,7 +920,3 @@ const char *update_state_str(int state)
 	return (unsigned)state < sizeof(names) / sizeof(names[0]) ? names[state] : "?";
 }
 
-bool update_check_request(void)
-{
-	return update_check() == UPDATE_OK;
-}

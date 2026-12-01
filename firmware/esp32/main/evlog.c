@@ -181,7 +181,7 @@ static void enqueue(struct evlog_rec *r)
 		r->time = (uint32_t)(esp_timer_get_time() / 1000);
 	}
 	if (!part || xQueueSend(queue, r, 0) != pdTRUE)
-		dropped++;
+		__atomic_fetch_add(&dropped, 1, __ATOMIC_RELAXED);
 }
 
 void evlog_esp(uint8_t code, uint32_t a, uint32_t b)

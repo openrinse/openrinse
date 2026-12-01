@@ -9,7 +9,7 @@
 // - CMD_STM32_UPDATE and CMD_REBOOT refused while a cycle runs; CMD_REBOOT also during an STM32 update.
 // - Pause, resume, cancel, door release, drain and LED are allowed from every source.
 // - CMD_AUTH_RESET from the device only, in every state.
-// - Updates from network sources will require device confirmation (M4).
+// - ESP updates and SETTING_CONFIRM settings from network sources need a device confirmation (update.c, settings.c).
 #pragma once
 
 #include <stdbool.h>
@@ -100,5 +100,8 @@ void cmd_last_src(enum cmd_src src, struct cmd_done *d);
 // A command is queued or executing
 bool cmd_busy(void);
 
+// ok, result, link and cassette fields of a command result (HTTP API, MQTT)
+struct cJSON;
+void cmd_result_json(struct cJSON *j, int res, const struct cmd_done *d);
 const char *cmd_res_str(int res);
 const char *cmd_type_str(int type);

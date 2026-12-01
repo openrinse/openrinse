@@ -938,19 +938,11 @@ void fmt_time(char *buf, size_t len, unsigned s)
 		snprintf(buf, len, "%u:%02u", s / 60, s % 60);
 }
 
-void fmt_temp(char *buf, size_t len, int16_t dc)
-{
-	if (dc == LINK_TEMP_INVALID)
-		snprintf(buf, len, "--.-");
-	else
-		snprintf(buf, len, "%s%d.%d", dc < 0 ? "-" : "", (dc < 0 ? -dc : dc) / 10, (dc < 0 ? -dc : dc) % 10);
-}
-
 bool fmt_ready(char *buf, size_t len, unsigned s)
 {
 	struct tm tm;
 
-	if (!wallclock_local(time(NULL) + s, &tm))
+	if (!wallclock_local(wallclock_finish(s), &tm))
 		return false;
 	snprintf(buf, len, "%02d:%02d", tm.tm_hour, tm.tm_min);
 	return true;

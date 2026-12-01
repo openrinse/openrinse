@@ -27,7 +27,6 @@ extern struct sense sense;
 
 // Logs the fault, latches it as active fault and lets the cycle engine react.
 void fault_raise(uint8_t code, uint16_t a, uint16_t b);
-uint8_t fault_active(void);
 void fault_clear(void);
 
 void core_status(struct link_status *st);

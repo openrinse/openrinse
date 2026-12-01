@@ -199,16 +199,6 @@ static void publish_cycle(void)
 	publish(own_topic("cycle"), cycle_get(cycle)->name, true);
 }
 
-static void put_result(cJSON *j, int res, const struct cmd_done *d)
-{
-	cJSON_AddBoolToObject(j, "ok", res == CMD_OK);
-	cJSON_AddStringToObject(j, "result", cmd_res_str(res));
-	if (d && (res == CMD_OK || res == CMD_ERR_LINK))
-		cJSON_AddStringToObject(j, "link", linkm_result_str(d->link_res));
-	if (d && res == CMD_ERR_CART)
-		cJSON_AddStringToObject(j, "cassette", cart_res_str(d->cart_res));
-}
-
 static void publish_json(cJSON *j)
 {
 	if (cJSON_PrintPreallocated(j, payload, sizeof(payload), false))
@@ -223,7 +213,7 @@ static void cmd_result(const char *name, int res, const struct cmd_done *d, int 
 	cJSON_AddStringToObject(j, "cmd", name);
 	if (cyc >= 0)
 		cJSON_AddStringToObject(j, "cycle", cycle_get(cyc)->key);
-	put_result(j, res, d);
+	cmd_result_json(j, res, d);
 	publish_json(j);
 }
 
@@ -432,7 +422,7 @@ static void command(const char *name, const char *data)
 		return;
 	}
 	if (!strcmp(name, "update_check")) {
-		bool ok = update_check_request();
+		bool ok = update_check() == UPDATE_OK;
 
 		simple_result("cmd", name, ok, ok ? "OK" : "not available");
 		return;
@@ -654,7 +644,10 @@ static void mqtt_task(void *arg)
 	uint32_t app_seq = 0;
 
 	for (;;) {
-		if (xQueueReceive(rx, &msg, pdMS_TO_TICKS(TICK_MS)) == pdTRUE) {
+		// one command at a time: the command layer keeps the last result per source
+		if (pending.ticket) {
+			vTaskDelay(pdMS_TO_TICKS(TICK_MS));
+		} else if (xQueueReceive(rx, &msg, pdMS_TO_TICKS(TICK_MS)) == pdTRUE) {
 			if (client && connected())
 				handle(&msg);
 			mbedtls_platform_zeroize(&msg, sizeof(msg));

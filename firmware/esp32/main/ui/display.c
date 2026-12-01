@@ -17,12 +17,12 @@
 #include "stm32.h"
 #include "display.h"
 
-#define LVGL_STACK		6144	// high-water mark 4.2 KB (M5 UI, 2026-11-30)
+#define LVGL_STACK		6144	// high-water mark 4.2 KB
 #define DRAW_LINES		10	// two DMA buffers of 6.4 KB; 20 lines cost 12.8 KB more heap
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define PANEL_REINIT_US		150000
-#define GRAB_SEND_MS		1000
+#define GRAB_MAX_US		2000000	// whole frame, inside one LVGL refresh: well below the task watchdog (5 s)
 
 static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
@@ -33,6 +33,7 @@ static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
 static StreamBufferHandle_t grab_sb;	// LVGL lock
 static int32_t grab_row;
+static int64_t grab_deadline_us;
 
 static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *panel)
 {
@@ -81,7 +82,9 @@ static void grab_band(const lv_area_t *a)
 		return;
 	}
 	for (; len; px += n, len -= n) {
-		n = xStreamBufferSend(grab_sb, px, len, pdMS_TO_TICKS(GRAB_SEND_MS));
+		int64_t left = grab_deadline_us - esp_timer_get_time();
+
+		n = left > 0 ? xStreamBufferSend(grab_sb, px, len, pdMS_TO_TICKS(left / 1000)) : 0;
 		if (!n) {
 			grab_sb = NULL;
 			return;
@@ -251,6 +254,7 @@ bool display_grab(StreamBufferHandle_t sb)
 	if (ok) {
 		grab_sb = sb;
 		grab_row = 0;
+		grab_deadline_us = esp_timer_get_time() + GRAB_MAX_US;
 		lv_obj_invalidate(lv_screen_active());
 	}
 	lvgl_port_unlock();

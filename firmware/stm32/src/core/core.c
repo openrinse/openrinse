@@ -309,17 +309,19 @@ static void run(enum core_module m, void (*fn)(void))
 	core.stamp[m] = sense.now;
 }
 
+// Heater and watchdog faults stay in STATUS over later minor ones (all are in the log)
+static bool fault_major(uint8_t code)
+{
+	return (code >= LINK_FAULT_NTC_OPEN && code <= LINK_FAULT_HEAT_TOTAL) || code == LINK_FAULT_WATCHDOG;
+}
+
 void fault_raise(uint8_t code, uint16_t a, uint16_t b)
 {
 	evlog_add(code, a, b);
-	core.fault = code;
+	if (!fault_major(core.fault) || fault_major(code))
+		core.fault = code;
 	sound_play(fault_beep, 1);
 	cycle_on_fault(code);
-}
-
-uint8_t fault_active(void)
-{
-	return core.fault;
 }
 
 void fault_clear(void)

@@ -15,7 +15,6 @@ static const char *TAG = "portal";
 #define SCAN_MAX		16
 #define BODY_MAX		640
 #define FIELD_ENC(n)		((n) * 3 + 1)	// percent-encoded, NUL
-#define RECV_TIMEOUTS_MAX	3
 
 static const char page_head[] =
 	"<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
@@ -201,23 +200,6 @@ static bool field(const char *body, const char *key, char *val, size_t len)
 	return true;
 }
 
-static bool recv_body(httpd_req_t *req, char *buf, int len)
-{
-	int got = 0, timeouts = 0;
-
-	while (got < len) {
-		int n = httpd_req_recv(req, buf + got, len - got);
-
-		if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS_MAX)
-			continue;
-		if (n <= 0)
-			return false;
-		got += n;
-	}
-	buf[got] = 0;
-	return true;
-}
-
 static const char *form_check(struct setup_form *f, bool offer_webpass)
 {
 	size_t n;
@@ -261,7 +243,7 @@ static esp_err_t setup_post(httpd_req_t *req)
 	f = calloc(1, sizeof(*f));
 	if (!f)
 		return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "out of memory");
-	if (!recv_body(req, f->body, req->content_len)) {
+	if (!web_recv(req, f->body, req->content_len)) {
 		free(f);
 		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "request incomplete");
 	}

@@ -43,6 +43,7 @@ struct cmd {
 	uint8_t id;
 	bool quiet;		// cartridge access: reply kept, no command snapshot, no log entry
 	TaskHandle_t waiter;
+	int64_t deadline;	// waiter's timeout [ms]: not sent after it, no notification after it
 };
 
 static QueueHandle_t cmd_q;
@@ -309,11 +310,20 @@ static void poll(void)
 	prev_state = st.state;
 }
 
+// A late result would overwrite the waiter's next one
+static void notify(const struct cmd *c, int res)
+{
+	if (now_ms() < c->deadline)
+		xTaskNotify(c->waiter, (uint32_t)c->id << 8 | (uint8_t)res, eSetValueWithOverwrite);
+}
+
 static void execute(const struct cmd *c)
 {
 	struct link_frame rep;
 	int res = LINKM_ERR_NO_REPLY;
 
+	if (now_ms() >= c->deadline)
+		return;
 	// INFO first after a boot, an STM32 reset or a link loss
 	if (incompatible)
 		res = LINKM_ERR_INCOMPATIBLE;
@@ -324,7 +334,7 @@ static void execute(const struct cmd *c)
 	if (c->quiet) {
 		if (res == LINK_RES_OK)
 			SNAP(quiet_reply = rep; quiet_reply_id = c->id);
-		xTaskNotify(c->waiter, (uint32_t)c->id << 8 | (uint8_t)res, eSetValueWithOverwrite);
+		notify(c, res);
 		return;
 	}
 	if (res != LINK_RES_OK)
@@ -332,8 +342,7 @@ static void execute(const struct cmd *c)
 	SNAP(snap.cmd_type = c->type; snap.cmd_result = res; snap.cmd_count++;
 	     if (c->type == LINK_START && res == LINK_RES_OK) snap.starts++);
 	app_changed();
-	if (c->waiter)
-		xTaskNotify(c->waiter, (uint32_t)c->id << 8 | (uint8_t)res, eSetValueWithOverwrite);
+	notify(c, res);
 }
 
 static void supervise(void)
@@ -457,6 +466,14 @@ void linkm_start(void)
 	xTaskCreatePinnedToCore(link_task, "link", 3072, NULL, PRIO_LINK, NULL, CORE_APP);
 }
 
+bool linkm_cycle_running(void)
+{
+	bool running;
+
+	SNAP(running = snap.status_valid && snap.st.state != LINK_ST_IDLE);
+	return running;
+}
+
 void linkm_get(struct linkm_snapshot *s)
 {
 	SNAP(*s = snap);
@@ -474,8 +491,9 @@ static int submit(const struct cmd *c)
 static int request(uint8_t type, const uint8_t *payload, uint8_t len, bool quiet, int timeout_ms, uint8_t *id)
 {
 	static uint8_t next_id;
-	struct cmd c = { .type = type, .len = len, .quiet = quiet, .waiter = xTaskGetCurrentTaskHandle() };
 	int64_t deadline = now_ms() + timeout_ms;
+	struct cmd c = { .type = type, .len = len, .quiet = quiet, .waiter = xTaskGetCurrentTaskHandle(),
+			 .deadline = deadline };
 	int res;
 
 	if (len <= CMD_PAYLOAD_MAX)
@@ -496,15 +514,6 @@ static int request(uint8_t type, const uint8_t *payload, uint8_t len, bool quiet
 		if ((v >> 8 & 0xff) == c.id)
 			return (int8_t)(v & 0xff);
 	}
-}
-
-int linkm_command_async(uint8_t type, const uint8_t *payload, uint8_t len)
-{
-	struct cmd c = { .type = type, .len = len };
-
-	if (len <= CMD_PAYLOAD_MAX)
-		memcpy(c.payload, payload, len);
-	return submit(&c);
 }
 
 int linkm_command(uint8_t type, const uint8_t *payload, uint8_t len, int timeout_ms)

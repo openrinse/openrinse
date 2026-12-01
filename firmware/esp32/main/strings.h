@@ -105,7 +105,6 @@ enum str_id {
 	// cycle duration, temperature, finish time
 	S_DURATION_H,
 	S_DURATION_MIN,
-	S_FINISHES,
 	S_CUSTOM_TITLE,
 
 	// idle, choose cycle, custom

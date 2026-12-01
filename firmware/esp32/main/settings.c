@@ -24,7 +24,7 @@
 static const char *TAG = "settings";
 
 #define NVS_NS			"openrinse"
-#define STR_POOL		1400	// sum of string max + 1
+#define STR_POOL		1536	// sum of string max + 1
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
 
@@ -174,7 +174,7 @@ static const struct setting_def defs[SET_COUNT] = {
 	[SET_UPDATE_URL] = {
 		.name = "update_url", .nvs_key = "upd_url", .type = SETTING_STRING,
 		.access = SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_UPDATE_URL,
-		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
 		.label = S_SET_UPDATE_URL, .hint = S_SET_UPDATE_URL_HINT,
 		.group = S_GRP_UPDATE,
 	},

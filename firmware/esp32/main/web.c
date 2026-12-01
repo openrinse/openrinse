@@ -18,6 +18,7 @@
 
 static const char *TAG = "web";
 
+#define RECV_TIMEOUTS_MAX	3
 #define AUTH_HDR_MAX		160	// "Basic " and base64 of user:password; longer headers are refused
 #define AUTH_DEC_MAX		120
 #define HDR_HASH_LEN		32
@@ -131,6 +132,22 @@ bool web_authorised(httpd_req_t *req)
 	if (!ok)
 		auth_failed(CMD_SRC_WEB, peer_ip(req));
 	return ok;
+}
+
+bool web_recv(httpd_req_t *req, char *buf, int len)
+{
+	int got = 0, timeouts = 0;
+
+	while (got < len) {
+		int n = httpd_req_recv(req, buf + got, len - got);
+
+		if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < RECV_TIMEOUTS_MAX)
+			continue;
+		if (n <= 0)
+			return false;
+		got += n;
+	}
+	return true;
 }
 
 static esp_err_t dispatch(httpd_req_t *req)

@@ -13,7 +13,6 @@ enum melody {
 };
 
 void sound_init(void);
-void sound_beep(int hz, int ms);
 void sound_key_click(void);
 // A tone or a melody of equal or higher priority started later stops a playing melody
 void sound_melody(enum melody m);

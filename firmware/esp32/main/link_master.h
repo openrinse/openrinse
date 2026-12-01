@@ -45,10 +45,11 @@ struct linkm_snapshot {
 
 void linkm_start(void);
 void linkm_get(struct linkm_snapshot *s);
+// Last STATUS shows a cycle (state other than IDLE)
+bool linkm_cycle_running(void);
 
 // Returns the result code (enum link_result) or LINKM_ERR_*
 int linkm_command(uint8_t type, const uint8_t *payload, uint8_t len, int timeout_ms);
-int linkm_command_async(uint8_t type, const uint8_t *payload, uint8_t len);
 
 // Cartridge EEPROM access, split into CART_READ chunks and CART_WRITE pages. Blocking, timeout per message.
 // Result as linkm_command; LINK_RES_HW_ERROR without cartridge, LINK_RES_BAD_STATE outside idle.

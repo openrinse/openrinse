@@ -14,5 +14,11 @@ bool wallclock_server_valid(const char *s);
 bool wallclock_valid(void);
 // Local time of t; false while the time is not valid
 bool wallclock_local(time_t t, struct tm *tm);
+
+// Finish time with remaining_s left, to the nearest minute: device, web UI and MQTT show the same
+static inline time_t wallclock_finish(unsigned remaining_s)
+{
+	return (time(NULL) + remaining_s + 30) / 60 * 60;
+}
 // POSIX TZ string, e.g. "CET-1CEST,M3.5.0,M10.5.0/3"; false if malformed
 bool wallclock_tz_valid(const char *tz);

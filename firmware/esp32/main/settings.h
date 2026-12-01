@@ -63,7 +63,7 @@ enum setting_type {
 // Access flags
 #define SETTING_DEVICE		0x01	// shown and changed on the device settings screen
 #define SETTING_REMOTE		0x02	// changed by network sources (control port, web UI, MQTT)
-#define SETTING_CONFIRM		0x04	// network change waits for a button press on the device (M4)
+#define SETTING_CONFIRM		0x04	// network change waits for a button press on the device
 #define SETTING_BOOT		0x08	// takes effect at the next boot
 #define SETTING_INTERNAL	0x10	// not listed, not changed by name
 #define SETTING_SECRET		0x20	// string; settings_format() gives SETTING_SECRET_SHOWN when set
