@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "esp32": [
+    {
+      "version": "c414ad075",
+      "length": 1348192,
+      "sha256": "daa011d7db7a4ca7f3208abae838e65f6ddc44d7540a6e33b7d2b6ee036fc257",
+      "note": "Stock 8.0.2, factory partition, board revision 2.4. Version is the app description string"
+    },
+    {
+      "version": "v8.0.3-3-ga1511f1af",
+      "length": 1399888,
+      "sha256": "e88856b7bb6f9b4b501d20014d403e2af02ed521922f5c0f71132abc9818c793",
+      "note": "Stock 8.0.3, factory partition"
+    }
+  ],
+  "stm32": [
+    {
+      "version": "4.0.3",
+      "length": 54380,
+      "sha256": "33776558eba77f4a3b93f0ff69244f08a18f17ea97c48a23ea49dbbc76dd6805",
+      "note": "Factory image: stm32_factory partition of the ESP32 flash (8.0.2 and 8.0.3 identical)"
+    },
+    {
+      "version": "4.0.6",
+      "length": 55248,
+      "sha256": "44397655981315c1472e2b851184071f6360a6d4be41cc147a8c2359f087ce13",
+      "note": "Running image read from the STM32 flash; length up to the last byte other than 0xff"
+    }
+  ]
+}

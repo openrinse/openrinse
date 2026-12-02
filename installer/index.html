@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>openrinse installer</title>
+<link rel="stylesheet" href="css/installer.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header>
+  <h1>openrinse installer</h1>
+  <p>This is where you install openrinse. You can also use this page to restore stock firmware.</p>
+</header>
+
+<p id="unsupported" class="notice error" hidden>
+  No Web Serial support detected. Use a Chromium-based desktop browser (e.g. Chrome, Edge, Brave, Opera).
+</p>
+
+<main>
+  <section id="step-prepare">
+    <h2>1. Prepare</h2>
+    <table class="params">
+      <tr><th>Adapter</th><td>Generic 3.3 V USB-UART adapter. Make sure it doesn't put out 5V on the data pins. You can make your own adapter out of a suitable devboard (e.g. Pi Pico). On Windows, Zadig is recommended to install drivers.</td></tr>
+      <tr><th>Bob</th><td>Unplug Bob and unfasten the front cover so the display board's backside is visible. You can follow the *start* of this video: https://vimeo.com/1017558628, stop once the board is visible. Don't unplug it.</td></tr>
+      <tr><th>Wiring</th><td>Wire up your adapter to the debug port: see picture below. Soldering temporary wires to the board is the recommended method. The yellow wire between GPIO0 and GND stays connected for most of the install process.</td></tr>
+      <tr><th>Power</th><td>After connecting your adapter, power bob up: The screen should stay blank, as the yellow wire keeps the ESP32 in bootloader mode.</td></tr>
+    </table>
+    <figure class="board">
+      <img src="img/board-uart.svg" width="1285" height="572" alt="Display board V2.4. Red circle: board revision print (VX.X). Debug header wired to a 3.3 V USB-UART adapter: GPIO0 to GND by a jumper, GND to GND, TXD0 to adapter RXD, RXD0 to adapter TXD.">
+    </figure>
+    <label>Board revision (see red circle in picture above, e.g. V2.4)
+      <input id="board-revision" type="text" maxlength="16" placeholder="VX.X" autocomplete="off">
+    </label>
+    <fieldset>
+      <legend>Mode</legend>
+      <label><input type="radio" name="mode" value="install" checked> Backup and install</label>
+      <label><input type="radio" name="mode" value="restore"> Restore backup</label>
+    </fieldset>
+    <fieldset id="firmware-source">
+      <legend>openrinse files</legend>
+      <label><input type="radio" name="source" value="release" checked> Latest release</label>
+      <label><input type="radio" name="source" value="local"> File picker (development)</label>
+      <input id="local-files" type="file" multiple accept=".bin" hidden>
+      <p id="firmware-status" class="status"></p>
+    </fieldset>
+    <p id="output-hint">Two files will be created:
+      <code>openrinse-&lt;date&gt;-&lt;time&gt;-private.zip</code> (full backup, contain Wi-Fi credentials and the cloud identity; never share) and
+      <code>openrinse-&lt;date&gt;-&lt;time&gt;-share.zip</code> (shareable bundle containing logs and debugging details, no personal information).</p>
+    <div id="restore-input" hidden>
+      <label>Backup to restore: private zip of an earlier session. Don't unzip it, select it as is.
+        <input id="restore-files" type="file" accept=".zip,.bin,.json" multiple>
+      </label>
+      <p id="restore-file-status" class="status"></p>
+    </div>
+  </section>
+
+  <section id="step-connect">
+    <h2>2. Connect</h2>
+    <p>This will test if the bootloader is reachable. Duration: a few seconds.</p>
+    <label>On high quality adapters you can usually get away with a faster baud rate to speed up installation (e.g. Pi Pico at 921600). 115200 is recommended for generic adapters.
+      <select id="baud">
+        <option value="115200" selected>115200</option>
+        <option value="230400">230400</option>
+        <option value="460800">460800</option>
+        <option value="921600">921600</option>
+      </select>
+    </label>
+    <button id="connect" disabled>Select port and connect</button>
+    <p id="connect-status" class="status"></p>
+  </section>
+
+  <section id="step-backup" data-mode="install">
+    <h2>3&ndash;6. Backup and recon</h2>
+    <p>A temporary tool, 'stubby', will run from ESP32 RAM to dump firmware. This is both your backup and an automatic check to see if the hardware matches something known to work with openrinse.</p>
+    <ol class="substeps">
+      <li id="sub-stubby">Deploy stubby, activate screen. <span class="eta"></span></li>
+      <li id="sub-stm32">STM32 backup: bootloader info, option bytes, flash (64 KB). <span class="eta"></span></li>
+      <li id="sub-esp32">ESP32 backup: full flash, MD5 verify. <span class="eta"></span></li>
+      <li id="sub-identify">Identification against list of known stock versions.</li>
+    </ol>
+    <button id="backup" disabled>Start backup</button>
+    <progress id="backup-progress" max="1" value="0"></progress>
+    <p id="backup-status" class="status"></p>
+    <div id="identify-result"></div>
+    <p>Save both files. The install is enabled once the private backup has been saved. The share bundle can be downloaded again later; it always contains the latest log. <b>Don't lose the private backup, you will need it if you ever want to go back to stock.</b></p>
+    <button id="save-private" disabled>Save private backup</button>
+    <button id="save-share" disabled>Save share bundle</button>
+  </section>
+
+  <section id="step-install" data-mode="install">
+    <h2>7. Install</h2>
+    <p>ESP32: erase, write bootloader, partition table, OTA data, app, verify. STM32: erase, write,
+      verify, option bytes.<span class="eta" id="install-eta"></span></p>
+    <p>If you lose power during this step, you'll need to restart from step 2.</p>
+    <div id="force-box" class="notice warn" hidden>
+      <p id="force-unlisted"><strong>Untested stock version.</strong> openrinse has not been tested on a Bob with this
+        firmware version. Send the share zip to the developer first, so the version can be
+        analysed and listed.</p>
+      <p id="force-no-backup"><strong>No backup created yet.</strong>Intended for a reinstall or a repeated install after a failure. If you have not previously created a backup, you won't be able to restore stock.</p>
+      <label class="confirm"><input id="install-force" type="checkbox"> Ignore and force install. I understand the risks.</label>
+    </div>
+    <p id="save-first" class="status warn" hidden>Save private backup first (above).</p>
+    <button id="install" disabled>Install openrinse</button>
+    <progress id="install-progress" max="1" value="0"></progress>
+    <p id="install-status" class="status"></p>
+  </section>
+
+  <section id="step-boot" data-mode="install">
+    <h2>8. First boot</h2>
+    <p>This step is optional. If you're feeling lucky, you can disconnect everything and power cycle bob to start the installed firmware.</p>
+    <ol>
+      <li>Turn bob off.</li>
+      <li>Remove the GPIO0-GND (yellow) wire only. Keep TX, RX, GND and the USB adapter connected.</li>
+      <li>Click 'Start check', then turn Bob on.</li>
+      <li>The installer will collect the boot log for 60 s to check if openrinse boots fine.</li>
+      <li>Green status: Turn Bob off, remove all wires, reassemble bob. You can now start using Bob again.</li>
+    </ol>
+    <button id="boot-check" disabled>Start check</button>
+    <p id="boot-status" class="status"></p>
+  </section>
+
+  <section id="step-restore" data-mode="restore" hidden>
+    <h2>Restore</h2>
+    <p>Writes the STM32 flash and option bytes, then the full ESP32 flash, from the chosen private zip, with
+      verify. <span class="eta" id="restore-eta"></span></p>
+    <div id="mac-box" class="notice warn" hidden>
+      <p><strong>Backup from another ESP32.</strong> <span id="mac-detail"></span> The backup doesn't match the board MAC.
+        Two machines with the same cloud identity may cause problems. Intended for a replaced display board only.</p>
+      <label class="confirm"><input id="restore-force" type="checkbox"> Restore the backup of another ESP32 to this
+        board.</label>
+    </div>
+    <button id="restore" disabled>Restore</button>
+    <progress id="restore-progress" max="1" value="0"></progress>
+    <p id="restore-status" class="status"></p>
+  </section>
+
+  <section id="log-section">
+    <h2>Log</h2>
+    <pre id="log" aria-live="polite"></pre>
+  </section>
+</main>
+</body>
+</html>

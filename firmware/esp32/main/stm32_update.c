@@ -15,32 +15,16 @@
 #include "link_image.h"
 #include "link_master.h"
 #include "stm32.h"
+#include "stm32_boot.h"
 #include "stm32_update.h"
 #include "sys.h"
 
 static const char *TAG = "stm32_update";
 
-// AN3155
-#define BL_SYNC			0x7f
-#define BL_ACK			0x79
-#define BL_NACK			0x1f
-#define BL_GET			0x00
-#define BL_READ			0x11
-#define BL_WRITE		0x31
-#define BL_EXT_ERASE		0x44
-#define BL_BAUD			115200
-#define BL_BLOCK		256
-
 #define FLASH_BASE		0x08000000u
 #define FLASH_PAGE		1024u
 #define FLASH_MAX		65536u
 
-#define ENTER_ATTEMPTS		3
-#define SYNC_ATTEMPTS		3
-#define BOOT_WAIT_MS		100
-#define SYNC_MS			200
-#define ACK_MS			1000
-#define ERASE_MS		10000
 #define SUSPEND_MS		1000
 #define AUTO_ATTEMPTS		3
 
@@ -134,153 +118,66 @@ bool stm32_image_matches(const struct link_info *info)
 
 // ---- ROM bootloader protocol ----
 
-static void bl_send(const uint8_t *p, size_t n)
+static int bl_err(int err)
 {
-	uart_write_bytes(STM_UART, p, n);
-}
-
-static int bl_read(uint8_t *p, size_t n, int ms)
-{
-	return uart_read_bytes(STM_UART, p, n, pdMS_TO_TICKS(ms)) == (int)n ? UPD_OK : UPD_ERR_TIMEOUT;
-}
-
-static int bl_ack(int ms)
-{
-	uint8_t b;
-
-	if (bl_read(&b, 1, ms))
+	switch (err) {
+	case STM32_BOOT_OK:
+		return UPD_OK;
+	case STM32_BOOT_TIMEOUT:
 		return UPD_ERR_TIMEOUT;
-	return b == BL_ACK ? UPD_OK : UPD_ERR_NACK;
-}
-
-static int bl_cmd(uint8_t c)
-{
-	uint8_t f[2] = { c, (uint8_t)~c };
-
-	bl_send(f, sizeof(f));
-	return bl_ack(ACK_MS);
-}
-
-static uint8_t xor_sum(const uint8_t *p, size_t n)
-{
-	uint8_t x = 0;
-
-	while (n--)
-		x ^= *p++;
-	return x;
-}
-
-static int bl_addr(uint32_t a)
-{
-	uint8_t f[5] = { a >> 24, a >> 16, a >> 8, a };
-
-	f[4] = xor_sum(f, 4);
-	bl_send(f, sizeof(f));
-	return bl_ack(ACK_MS);
+	case STM32_BOOT_NACK:
+		return UPD_ERR_NACK;
+	default:
+		return UPD_ERR_UNSUPPORTED;
+	}
 }
 
 static int bl_enter(void)
 {
-	for (int i = 0; i < ENTER_ATTEMPTS; i++) {
-		stm32_boot0(true);
-		stm32_reset();
-		vTaskDelay(pdMS_TO_TICKS(BOOT_WAIT_MS));
-		uart_flush_input(STM_UART);
-		for (int k = 0; k < SYNC_ATTEMPTS; k++) {
-			uint8_t sync = BL_SYNC, b;
-
-			bl_send(&sync, 1);
-			if (bl_read(&b, 1, SYNC_MS) == UPD_OK && (b == BL_ACK || b == BL_NACK))
-				return UPD_OK;
-		}
-	}
-	return UPD_ERR_TIMEOUT;
+	return bl_err(stm32_boot_enter());
 }
 
 static int bl_check_commands(void)
 {
-	uint8_t n, list[32];
+	uint8_t list[32];
 	bool erase = false, write = false, read = false;
+	size_t n;
 	int err;
 
-	err = bl_cmd(BL_GET);
-	if (!err)
-		err = bl_read(&n, 1, ACK_MS);
+	err = stm32_boot_get(list, sizeof(list), &n);
 	if (err)
-		return err;
-	if (n + 1 > (int)sizeof(list))
-		return UPD_ERR_UNSUPPORTED;
-	err = bl_read(list, n + 1, ACK_MS);
-	if (!err)
-		err = bl_ack(ACK_MS);
-	if (err)
-		return err;
-	for (int i = 1; i <= n; i++) {
-		erase |= list[i] == BL_EXT_ERASE;
-		write |= list[i] == BL_WRITE;
-		read |= list[i] == BL_READ;
+		return bl_err(err);
+	for (size_t i = 1; i <= n; i++) {
+		erase |= list[i] == STM32_BOOT_CMD_EXT_ERASE;
+		write |= list[i] == STM32_BOOT_CMD_WRITE;
+		read |= list[i] == STM32_BOOT_CMD_READ;
 	}
 	return erase && write && read ? UPD_OK : UPD_ERR_UNSUPPORTED;
 }
 
 static int bl_erase(unsigned pages)
 {
-	uint8_t f[2 + 2 * 64 + 1];
-	size_t n = 0;
-	int err;
+	uint16_t list[STM32_BOOT_ERASE_MAX];
 
-	err = bl_cmd(BL_EXT_ERASE);
-	if (err)
-		return err;
-	f[n++] = (pages - 1) >> 8;
-	f[n++] = pages - 1;
-	for (unsigned p = 0; p < pages; p++) {
-		f[n++] = p >> 8;
-		f[n++] = p;
-	}
-	f[n] = xor_sum(f, n);
-	bl_send(f, n + 1);
-	return bl_ack(ERASE_MS);
+	for (unsigned p = 0; p < pages && p < STM32_BOOT_ERASE_MAX; p++)
+		list[p] = p;
+	return bl_err(stm32_boot_erase(list, pages));
 }
 
 static int bl_write(uint32_t addr, const uint8_t *p, size_t len)
 {
-	uint8_t f[1 + BL_BLOCK + 1];
-	int err;
-
-	err = bl_cmd(BL_WRITE);
-	if (!err)
-		err = bl_addr(addr);
-	if (err)
-		return err;
-	f[0] = len - 1;
-	memcpy(f + 1, p, len);
-	f[len + 1] = xor_sum(f, len + 1);
-	bl_send(f, len + 2);
-	return bl_ack(ACK_MS);
+	return bl_err(stm32_boot_write(addr, p, len));
 }
 
 static int bl_read_mem(uint32_t addr, uint8_t *p, size_t len)
 {
-	uint8_t f[2] = { len - 1, (uint8_t)~(len - 1) };
-	int err;
-
-	err = bl_cmd(BL_READ);
-	if (!err)
-		err = bl_addr(addr);
-	if (err)
-		return err;
-	bl_send(f, sizeof(f));
-	err = bl_ack(ACK_MS);
-	if (err)
-		return err;
-	return bl_read(p, len, ACK_MS);
+	return bl_err(stm32_boot_read(addr, p, len));
 }
 
 // Image block at off, padded with 0xff to a multiple of 4 B
 static size_t image_block(uint32_t off, uint8_t *buf)
 {
-	size_t n = src_len - off < BL_BLOCK ? src_len - off : BL_BLOCK;
+	size_t n = src_len - off < STM32_BOOT_BLOCK ? src_len - off : STM32_BOOT_BLOCK;
 	size_t padded = (n + 3) & ~3u;
 
 	memcpy(buf, src + off, n);
@@ -318,7 +215,7 @@ static int verify_block(uint32_t off, uint8_t *buf, uint8_t *back)
 static int program(void)
 {
 	uint32_t size = src_len;
-	uint8_t buf[BL_BLOCK], back[BL_BLOCK];
+	uint8_t buf[STM32_BOOT_BLOCK], back[STM32_BOOT_BLOCK];
 	int err;
 
 	step(UPD_STEP_ENTER, 0);
@@ -333,13 +230,13 @@ static int program(void)
 	err = bl_erase((size + FLASH_PAGE - 1) / FLASH_PAGE);
 	if (err)
 		return err;
-	for (uint32_t off = BL_BLOCK; off < size; off += BL_BLOCK) {
+	for (uint32_t off = STM32_BOOT_BLOCK; off < size; off += STM32_BOOT_BLOCK) {
 		step(UPD_STEP_WRITE, 10 + 70 * off / size);
 		err = write_block(off, buf);
 		if (err)
 			return err;
 	}
-	for (uint32_t off = BL_BLOCK; off < size; off += BL_BLOCK) {
+	for (uint32_t off = STM32_BOOT_BLOCK; off < size; off += STM32_BOOT_BLOCK) {
 		step(UPD_STEP_VERIFY, 80 + 20 * off / size);
 		err = verify_block(off, buf, back);
 		if (err)
@@ -353,7 +250,7 @@ static int program(void)
 
 static void uart_bootloader_mode(bool on)
 {
-	uart_set_baudrate(STM_UART, on || STM_UART != LINK_UART ? BL_BAUD : CONFIG_OPENRINSE_LINK_BAUD);
+	uart_set_baudrate(STM_UART, on || STM_UART != LINK_UART ? STM32_BOOT_BAUD : CONFIG_OPENRINSE_LINK_BAUD);
 	uart_set_parity(STM_UART, on ? UART_PARITY_EVEN : UART_PARITY_DISABLE);
 	uart_flush_input(STM_UART);
 }
@@ -428,6 +325,13 @@ static void update_task(void *arg)
 
 void stm32_update_init(void)
 {
+	static const struct stm32_boot_io io = {
+		.uart = STM_UART,
+		.boot0 = stm32_boot0,
+		.reset = stm32_reset,
+	};
+
+	stm32_boot_init(&io);
 	image_check();
 	xTaskCreatePinnedToCore(update_task, "stm32_update", 3072, NULL, PRIO_STM32_UPDATE, &task, CORE_APP);
 }
