@@ -1,6 +1,7 @@
 // ST7789V 240x320 on SPI2 (GPIO matrix), used as 320x240 landscape, RGB565.
 // GPIO17 is shared with the STM32 reset, so the panel is reset by command (SWRESET), not by pin.
 #include <stdbool.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
@@ -10,7 +11,7 @@
 #include "esp_lvgl_port.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/stream_buffer.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "board.h"
@@ -22,7 +23,7 @@
 #define LCD_PCLK_HZ		(20 * 1000 * 1000)
 #define PANEL_SLPOUT_MS		5	// ST7789V datasheet 9.1.12: 5 ms before the next command
 #define PANEL_REINIT_US		150000
-#define GRAB_MAX_US		2000000	// whole frame, inside one LVGL refresh: well below the task watchdog (5 s)
+#define ROW_BYTES		(LCD_H_RES * 2)
 
 static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
@@ -31,9 +32,9 @@ static volatile uint32_t refr_last_us, refr_max_us, refr_count;
 static bool asleep;		// LVGL lock
 static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
-static StreamBufferHandle_t grab_sb;	// LVGL lock
-static int32_t grab_row;
-static int64_t grab_deadline_us;
+static uint8_t *grab_buf;	// LVGL lock
+static int32_t grab_row, grab_end;
+static SemaphoreHandle_t grab_done;
 
 static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *panel)
 {
@@ -69,36 +70,28 @@ static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *pane
 	ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(*panel, true));
 }
 
-// Bands must arrive top to bottom at full width: the receiver gets a plain RGB565 frame
+// Rows are taken from full-width bands as they pass; other areas rendered meanwhile are skipped
 static void grab_band(const lv_area_t *a)
 {
 	const uint8_t *px = lv_display_get_buf_active(lcd_disp)->data;
-	size_t len = lv_area_get_size(a) * 2;
+	int32_t n;
 
-	size_t n;
-
-	if (a->x1 != 0 || a->x2 != LCD_H_RES - 1 || a->y1 != grab_row) {
-		grab_sb = NULL;
+	if (a->x1 != 0 || a->x2 != LCD_H_RES - 1 || a->y1 > grab_row || a->y2 < grab_row)
 		return;
+	n = LV_MIN(a->y2 + 1, grab_end) - grab_row;
+	memcpy(grab_buf, px + (grab_row - a->y1) * ROW_BYTES, n * ROW_BYTES);
+	grab_buf += n * ROW_BYTES;
+	grab_row += n;
+	if (grab_row == grab_end) {
+		grab_buf = NULL;
+		xSemaphoreGive(grab_done);
 	}
-	for (; len; px += n, len -= n) {
-		int64_t left = grab_deadline_us - esp_timer_get_time();
-
-		n = left > 0 ? xStreamBufferSend(grab_sb, px, len, pdMS_TO_TICKS(left / 1000)) : 0;
-		if (!n) {
-			grab_sb = NULL;
-			return;
-		}
-	}
-	grab_row = a->y2 + 1;
-	if (grab_row == LCD_V_RES)
-		grab_sb = NULL;
 }
 
 static void flush_started_cb(lv_event_t *e)
 {
 	flushes_started++;
-	if (grab_sb)
+	if (grab_buf)
 		grab_band(lv_event_get_param(e));
 }
 
@@ -172,6 +165,7 @@ void display_init(uint32_t max_sleep_ms)
 		},
 	};
 	lcd_disp = lvgl_port_add_disp(&disp_cfg);
+	grab_done = xSemaphoreCreateBinary();
 
 	lvgl_port_lock(0);
 	flush_hooks_init();
@@ -245,25 +239,26 @@ void display_wake(void)
 	asleep = false;
 }
 
-bool display_grab(StreamBufferHandle_t sb)
+bool display_grab(uint8_t *buf, int32_t y, int32_t rows, uint32_t timeout_ms)
 {
+	lv_area_t a = { 0, y, LCD_H_RES - 1, y + rows - 1 };
 	bool ok;
 
 	lvgl_port_lock(0);
-	ok = !asleep && !grab_sb;
+	ok = !asleep && !grab_buf;
 	if (ok) {
-		grab_sb = sb;
-		grab_row = 0;
-		grab_deadline_us = esp_timer_get_time() + GRAB_MAX_US;
-		lv_obj_invalidate(lv_screen_active());
+		xSemaphoreTake(grab_done, 0);
+		grab_buf = buf;
+		grab_row = y;
+		grab_end = y + rows;
+		lv_obj_invalidate_area(lv_screen_active(), &a);
 	}
 	lvgl_port_unlock();
-	return ok;
-}
-
-void display_grab_cancel(void)
-{
+	if (!ok || xSemaphoreTake(grab_done, pdMS_TO_TICKS(timeout_ms)))
+		return ok;
 	lvgl_port_lock(0);
-	grab_sb = NULL;
+	ok = !grab_buf;
+	grab_buf = NULL;
 	lvgl_port_unlock();
+	return ok;
 }

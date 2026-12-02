@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
@@ -6,7 +7,6 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
 #include "api.h"
@@ -22,9 +22,10 @@
 #include "web.h"
 #include "wifi.h"
 
-#define FRAME_BYTES		(LCD_H_RES * LCD_V_RES * 2)
-#define FRAME_CHUNK		1024
-#define FRAME_TIMEOUT_MS	2000
+#define SLICE_ROWS		20	// 12.8 KB heap
+#define SLICE_TIMEOUT_MS	500
+
+_Static_assert(LCD_V_RES % SLICE_ROWS == 0, "whole slices");
 #define WAKE_TIMEOUT_MS		3000
 #define WAKE_POLL_MS		50
 #define SERVICE_TIMEOUT_MS	500
@@ -47,10 +48,10 @@ static esp_err_t page_get(httpd_req_t *req)
 // ---- frame ----
 
 // The grab is refused in standby: wakes the display and retries until the wake has flushed
-static bool grab_awake(StreamBufferHandle_t sb)
+static bool grab_awake(uint8_t *buf, int32_t y)
 {
 	for (int t = 0; t < WAKE_TIMEOUT_MS; t += WAKE_POLL_MS) {
-		if (display_grab(sb))
+		if (display_grab(buf, y, SLICE_ROWS, SLICE_TIMEOUT_MS))
 			return true;
 		ui_wake();
 		vTaskDelay(pdMS_TO_TICKS(WAKE_POLL_MS));
@@ -58,30 +59,28 @@ static bool grab_awake(StreamBufferHandle_t sb)
 	return false;
 }
 
-// Raw RGB565 little endian, LCD_H_RES x LCD_V_RES, row-major
+// Raw RGB565 little endian, LCD_H_RES x LCD_V_RES, row-major. Grabbed in slices, so the LVGL task never waits for
+// the network; content changing between slices can show as a tear.
 static esp_err_t frame_get(httpd_req_t *req)
 {
-	StreamBufferHandle_t sb = xStreamBufferCreate(4 * FRAME_CHUNK, 1);
-	static uint8_t buf[FRAME_CHUNK];	// used by the single grab owner only
-	size_t sent = 0, n;
+	uint8_t *buf = malloc(SLICE_ROWS * LCD_H_RES * 2);
+	int32_t y = 0;
 
-	if (!sb)
+	if (!buf)
 		return api_send_error(req, "500 Internal Server Error", "out of memory");
-	if (!grab_awake(sb)) {
-		vStreamBufferDelete(sb);
+	if (!grab_awake(buf, y)) {
+		free(buf);
 		return api_send_error(req, "503 Service Unavailable", "display busy or not awake");
 	}
 	httpd_resp_set_type(req, "application/octet-stream");
 	httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-	while (sent < FRAME_BYTES) {
-		n = xStreamBufferReceive(sb, buf, sizeof(buf), pdMS_TO_TICKS(FRAME_TIMEOUT_MS));
-		if (!n || httpd_resp_send_chunk(req, (char *)buf, n) != ESP_OK)
+	while (httpd_resp_send_chunk(req, (char *)buf, SLICE_ROWS * LCD_H_RES * 2) == ESP_OK) {
+		y += SLICE_ROWS;
+		if (y == LCD_V_RES || !grab_awake(buf, y))
 			break;
-		sent += n;
 	}
-	display_grab_cancel();
-	vStreamBufferDelete(sb);
-	if (sent < FRAME_BYTES)
+	free(buf);
+	if (y < LCD_V_RES)
 		return ESP_FAIL;
 	return httpd_resp_send_chunk(req, NULL, 0);
 }
