@@ -111,9 +111,12 @@ static uint32_t image_version(void)
 	return img_rec.fw_major << 16 | img_rec.fw_minor << 8 | img_rec.fw_patch;
 }
 
+// Same build id: same STM32 sources, the record differs only in version and link flags
 bool stm32_image_matches(const struct link_info *info)
 {
-	return info->proto == LINK_PROTO && info->image_crc == img_rec.crc;
+	if (info->proto != LINK_PROTO)
+		return false;
+	return info->image_crc == img_rec.crc || (img_rec.build_id && info->build_id == img_rec.build_id);
 }
 
 // ---- ROM bootloader protocol ----
