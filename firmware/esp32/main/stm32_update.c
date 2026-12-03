@@ -255,6 +255,11 @@ static void uart_bootloader_mode(bool on)
 	uart_flush_input(STM_UART);
 }
 
+bool stm32_link_dead(const struct linkm_snapshot *s)
+{
+	return !s->up && s->down_ms >= STM32_LINK_DEAD_MS && !(s->cycle_possible && s->down_ms < LINKM_CYCLE_HOLD_MS);
+}
+
 // A START accepted between the request and the suspension counts as a running cycle. An incompatible STM32 is
 // updated only from its reported idle state.
 static bool stm32_idle(const struct linkm_snapshot *s, uint32_t starts)
@@ -262,7 +267,7 @@ static bool stm32_idle(const struct linkm_snapshot *s, uint32_t starts)
 	if (s->incompatible)
 		return s->incompatible_state == LINK_ST_IDLE;
 	if (!s->up)
-		return s->down_ms >= STM32_LINK_DEAD_MS;
+		return stm32_link_dead(s);
 	if (s->status_valid && s->st.state != LINK_ST_IDLE)
 		return false;
 	return s->starts == starts;
@@ -450,8 +455,11 @@ void stm32_update_on_valid(void)
 		stm32_update_on_info(&s.info);
 }
 
+// A pending image with a link fault is rolled back instead; the previous image repairs if the link stays dead
 void stm32_update_on_link_dead(void)
 {
+	if (!strcmp(sys_ota_state(), "pending"))
+		return;
 	auto_update(true);
 }
 

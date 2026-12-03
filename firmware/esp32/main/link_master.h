@@ -30,6 +30,7 @@ struct linkm_snapshot {
 	bool info_valid;
 	bool incompatible;		// info.proto != LINK_PROTO: only INFO and the state are polled, commands refused
 	bool power_lost;		// a cycle ran at the last power loss (STM32 idle without INTERRUPTED)
+	bool cycle_possible;		// last STATUS showed a cycle; before the first STATUS: NVS, unless power-on reset
 	uint8_t incompatible_state;	// STATUS state byte of an incompatible STM32, 0xff unknown
 	struct link_status st;
 	struct link_info info;
@@ -43,6 +44,9 @@ struct linkm_snapshot {
 	uint32_t starts;		// accepted START commands
 	struct linkm_stats stats;
 };
+
+// No NRST and no STM32 update while the link is down for less than this after a cycle was seen
+#define LINKM_CYCLE_HOLD_MS	((LINK_CYCLE_MAX_S + 600u) * 1000u)
 
 void linkm_start(void);
 void linkm_get(struct linkm_snapshot *s);

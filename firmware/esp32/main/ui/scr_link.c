@@ -12,7 +12,7 @@ static bool link_active(const struct app_state *s)
 
 static bool can_update(const struct linkm_snapshot *l)
 {
-	return stm32_image_present() && (l->incompatible || l->down_ms >= STM32_LINK_DEAD_MS);
+	return stm32_image_present() && (l->incompatible || stm32_link_dead(l));
 }
 
 static void link_key(uint8_t key, const struct app_state *s)

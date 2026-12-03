@@ -20,6 +20,9 @@
 
 #define LINK_PROTO		3
 
+// STM32 supervisor limit for a cycle, pauses included; the ESP32 holds off NRST and repair for this long
+#define LINK_CYCLE_MAX_S	(4u * 3600u)
+
 enum link_type {
 	LINK_STATUS_REQ		= 0x01,
 	LINK_INFO_REQ		= 0x02,

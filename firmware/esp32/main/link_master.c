@@ -2,6 +2,7 @@
 
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -68,6 +69,7 @@ static uint16_t stm_next;
 static bool log_id_valid;
 static uint16_t log_id;
 static bool cycle_stored;
+static bool cycle_possible;
 static bool first_status = true;
 static uint32_t nrst_seen;
 static uint32_t nrst_own_seen;
@@ -215,6 +217,7 @@ static void log_id_store(uint16_t id)
 // Cycle activity in NVS, two writes per cycle: after a power loss the STM32 starts idle without a trace of the cycle
 static void cycle_load(void)
 {
+	esp_reset_reason_t reason;
 	nvs_handle_t h;
 	uint8_t v = 0;
 
@@ -222,6 +225,10 @@ static void cycle_load(void)
 		return;
 	cycle_stored = nvs_get_u8(h, "cycle", &v) == ESP_OK && v;
 	nvs_close(h);
+	// Power-on or brown-out: the STM32 on the same supply restarted idle
+	reason = esp_reset_reason();
+	cycle_possible = cycle_stored && reason != ESP_RST_POWERON && reason != ESP_RST_BROWNOUT;
+	SNAP(snap.cycle_possible = cycle_possible);
 }
 
 static void cycle_store(bool active)
@@ -251,6 +258,8 @@ static void track_cycle(const struct link_status *st)
 	}
 	if (running)
 		SNAP(snap.power_lost = false);
+	cycle_possible = running;
+	SNAP(snap.cycle_possible = running);
 	if (running != cycle_stored)
 		cycle_store(running);
 }
@@ -428,7 +437,8 @@ static void supervise(void)
 		SNAP(snap.up = false; snap.incompatible = false; snap.status_valid = false);
 		app_changed();
 	}
-	if (!up && now - last_ok_us > RESET_AFTER_MS * 1000LL && now - last_reset_us > reset_after_us) {
+	if (!up && now - last_ok_us > RESET_AFTER_MS * 1000LL && now - last_reset_us > reset_after_us &&
+	    !(cycle_possible && down < LINKM_CYCLE_HOLD_MS)) {
 		ESP_LOGW(TAG, "no link for %lu ms: STM32 reset", (unsigned long)down);
 		evlog_esp(EV_STM32_RESET, down, 0);
 		stm32_reset();

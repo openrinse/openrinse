@@ -66,6 +66,10 @@ bool stm32_image_matches(const struct link_info *info);
 // Without a reply for this long the STM32 counts as idle for an update (no firmware, or bootloader left active)
 #define STM32_LINK_DEAD_MS	30000
 
+struct linkm_snapshot;
+// Link down long enough for an update; after a cycle was seen only once the STM32 cycle limit has passed
+bool stm32_link_dead(const struct linkm_snapshot *s);
+
 // Starts an update in the updater task; returns UPD_OK or the refusal reason
 int stm32_update_request(bool manual);
 void stm32_update_progress(struct stm32_upd_progress *p);
