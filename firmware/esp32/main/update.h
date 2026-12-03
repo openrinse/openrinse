@@ -24,6 +24,7 @@ enum update_state {
 enum update_src {
 	UPDATE_SRC_UPLOAD,
 	UPDATE_SRC_DOWNLOAD,
+	UPDATE_SRC_SWITCH,		// device settings: image in the other OTA slot
 };
 
 // Stored in the event log: append only
@@ -47,6 +48,7 @@ enum update_err {
 	UPDATE_ERR_NO_RELEASE,		// no newer release known: check first
 	UPDATE_ERR_NO_WIFI,
 	UPDATE_ERR_MEMORY,
+	UPDATE_ERR_NO_IMAGE,		// other OTA slot empty or marked invalid
 };
 
 #define UPDATE_VERSION_MAX	16
@@ -91,6 +93,10 @@ int update_install(void);
 
 // Running image
 const char *update_version(void);
+// Image in the other OTA slot: the previous one after an update, or one written but not installed
+bool update_other_version(char *buf, size_t len);
+// Sets the other OTA slot as boot partition; the caller restarts. The rollback timer of the new boot applies.
+int update_switch_other(void);
 
 bool update_repo_valid(const char *s);
 bool update_url_valid(const char *s);

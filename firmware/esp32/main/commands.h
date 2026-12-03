@@ -9,6 +9,7 @@
 // - CMD_STM32_UPDATE and CMD_REBOOT refused while a cycle runs; CMD_REBOOT also during an STM32 update.
 // - Pause, resume, cancel, door release, drain and LED are allowed from every source.
 // - CMD_AUTH_RESET from the device only, in every state.
+// - CMD_FW_SWITCH from the device only, as CMD_REBOOT otherwise.
 // - ESP updates and SETTING_CONFIRM settings from network sources need a device confirmation (update.c, settings.c).
 #pragma once
 
@@ -42,6 +43,7 @@ enum cmd_type {
 	CMD_STM32_UPDATE,		// embedded image
 	CMD_REBOOT,			// ESP restart
 	CMD_AUTH_RESET,			// web password deleted (NVS write in the commands task)
+	CMD_FW_SWITCH,			// ESP restart with the image in the other OTA slot
 	CMD_COUNT
 };
 
@@ -67,7 +69,7 @@ enum cmd_res {
 	CMD_ERR_INCOMPATIBLE,		// STM32 protocol differs
 	CMD_ERR_LINK,			// STM32 refused or did not reply; detail in link_res
 	CMD_ERR_CART,			// cassette access failed; detail in cart_res
-	CMD_ERR_UPDATE,			// STM32 updater refused; detail in upd_err
+	CMD_ERR_UPDATE,			// STM32 updater or ESP image switch refused; detail in upd_err
 	CMD_ERR_TIMEOUT,		// cmd_run: no result within the caller's timeout
 	CMD_ERR_SOURCE,			// not allowed from this source
 };
@@ -79,7 +81,7 @@ struct cmd_done {
 	uint8_t res;			// enum cmd_res
 	int8_t link_res;		// enum link_result or LINKM_ERR_*
 	uint8_t cart_res;		// enum cart_res
-	uint8_t upd_err;		// enum stm32_upd_err
+	uint8_t upd_err;		// enum stm32_upd_err, CMD_FW_SWITCH: enum update_err
 	struct cart_start start;	// CMD_START
 	struct cart_info ci;		// CMD_CART_READ, CMD_CART_REWIND
 };

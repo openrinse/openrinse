@@ -14,6 +14,7 @@
 #include "link_master.h"
 #include "settings.h"
 #include "stm32_update.h"
+#include "update.h"
 
 #define QUEUE_LEN		4
 #define DONE_RING		8
@@ -54,12 +55,14 @@ static int check(const struct cmd_req *rq, enum cmd_src src)
 	}
 	if (rq->type == CMD_AUTH_RESET)
 		return src == CMD_SRC_DEVICE ? CMD_OK : CMD_ERR_SOURCE;
+	if (rq->type == CMD_FW_SWITCH && src != CMD_SRC_DEVICE)
+		return CMD_ERR_SOURCE;
 	if (rq->type == CMD_CART_READ)
 		return CMD_OK;
 	if (stm32_update_busy())
 		return CMD_ERR_STATE;
 	linkm_get(&s);
-	if (rq->type == CMD_STM32_UPDATE || rq->type == CMD_REBOOT)
+	if (rq->type == CMD_STM32_UPDATE || rq->type == CMD_REBOOT || rq->type == CMD_FW_SWITCH)
 		return cycle_running(&s) ? CMD_ERR_STATE : CMD_OK;
 	return s.incompatible ? CMD_ERR_INCOMPATIBLE : CMD_OK;
 }
@@ -168,6 +171,10 @@ static void execute(const struct item *it, struct cmd_done *d)
 	case CMD_AUTH_RESET:
 		auth_clear();
 		break;
+	case CMD_FW_SWITCH:
+		d->upd_err = update_switch_other();
+		d->res = d->upd_err == UPDATE_OK ? CMD_OK : CMD_ERR_UPDATE;
+		break;
 	}
 }
 
@@ -212,7 +219,7 @@ static void cmd_task(void *arg)
 		execute(&it, &d);
 		publish(&d);
 		cart_tick();
-		if (d.type == CMD_REBOOT && d.res == CMD_OK) {
+		if ((d.type == CMD_REBOOT || d.type == CMD_FW_SWITCH) && d.res == CMD_OK) {
 			vTaskDelay(pdMS_TO_TICKS(REBOOT_DELAY_MS));
 			esp_restart();
 		}
@@ -344,6 +351,7 @@ const char *cmd_type_str(int type)
 		[CMD_STM32_UPDATE]	= "stm32_update",
 		[CMD_REBOOT]		= "reboot",
 		[CMD_AUTH_RESET]	= "auth_reset",
+		[CMD_FW_SWITCH]		= "fw_switch",
 	};
 
 	return type >= 0 && type < (int)(sizeof(names) / sizeof(names[0])) ? names[type] : "?";

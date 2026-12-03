@@ -9,9 +9,10 @@
 #include "screen.h"
 #include "settings.h"
 #include "ui.h"
+#include "update.h"
 #include "wifi.h"
 
-enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEMS_MAX };
+enum { ITEM_NETWORK = SET_COUNT, ITEM_PASSWORD, ITEM_FIRMWARE, ITEMS_MAX };
 
 // Device texts per value instead of settings_format(), and per value details; S_NONE: none
 struct device_text {
@@ -31,7 +32,8 @@ static const struct device_text texts[SET_COUNT] = {
 
 static uint8_t items[ITEMS_MAX];
 static uint8_t count, sel, cycle_sel, option;
-static bool reset_confirm;
+static bool reset_confirm, fw_confirm, fw_other_valid;
+static char fw_other[32];
 
 static bool editable(const struct setting_def *d)
 {
@@ -46,8 +48,11 @@ static void enter(void)
 			items[count++] = id;
 	items[count++] = ITEM_NETWORK;
 	items[count++] = ITEM_PASSWORD;
+	items[count++] = ITEM_FIRMWARE;
 	sel = 0;
 	reset_confirm = false;
+	fw_confirm = false;
+	fw_other_valid = update_other_version(fw_other, sizeof(fw_other));
 }
 
 // Injected keys change settings as a network source: confirmation-gated settings stay on the device keys
@@ -87,12 +92,33 @@ static void password_key(uint8_t key, const struct app_state *s)
 	}
 }
 
+// Injected keys must not boot an image that was written but not confirmed on the device
+static void firmware_key(uint8_t key)
+{
+	int o;
+
+	if (ui_key_remote()) {
+		lay_msg("%s", str(S_CONFIRM_LOCAL));
+	} else if (fw_confirm) {
+		o = option_key(&option, key);
+		if (o >= 0)
+			fw_confirm = false;
+		if (o == 0)
+			ui_cmd_type(CMD_FW_SWITCH);
+	} else if (fw_other_valid) {
+		fw_confirm = true;
+		option = 0;
+	}
+}
+
 static void key(uint8_t key, const struct app_state *s)
 {
 	uint8_t item = items[sel];
 
 	if (item == ITEM_PASSWORD && (key == KEY_OK || reset_confirm))
 		password_key(key, s);
+	else if (item == ITEM_FIRMWARE && (key == KEY_OK || fw_confirm))
+		firmware_key(key);
 	else if (list_step(&sel, key, count) || key != KEY_OK)
 		return;
 	else if (item == SET_HIDDEN_CYCLES)
@@ -182,6 +208,22 @@ static void render_password(const struct app_state *s)
 	}
 }
 
+static void render_firmware(void)
+{
+	lay_str(SL_TITLE, S_FIRMWARE);
+	lay_text(SL_BODY, str(S_FIRMWARE_RUNNING), update_version());
+	if (fw_confirm) {
+		lay_role(ROLE_WARN);
+		lay_text(SL_DETAIL, str(S_FIRMWARE_SWITCH_CONFIRM), fw_other);
+		lay_options(option, S_ACT_SWITCH, S_ACT_CANCEL);
+	} else if (fw_other_valid) {
+		lay_text(SL_DETAIL, str(S_FIRMWARE_OTHER), fw_other);
+		lay_ok(S_ACT_SWITCH);
+	} else {
+		lay_str(SL_DETAIL, S_FIRMWARE_NO_OTHER);
+	}
+}
+
 static void render(const struct app_state *s)
 {
 	uint8_t item = items[sel];
@@ -192,6 +234,8 @@ static void render(const struct app_state *s)
 		render_network(s);
 	} else if (item == ITEM_PASSWORD) {
 		render_password(s);
+	} else if (item == ITEM_FIRMWARE) {
+		render_firmware();
 	} else if (item == SET_HIDDEN_CYCLES) {
 		lay_str(SL_TITLE, settings_def(item)->label);
 		lay_text(SL_BODY, str(S_CYCLES_SHOWN), visible_count(), (unsigned)CYC_COUNT);

@@ -11,6 +11,7 @@
 #include "link_master.h"
 #include "settings.h"
 #include "stm32_update.h"
+#include "update.h"
 #include "ui.h"
 #include "ui/display.h"
 #include "ui/input.h"
@@ -243,6 +244,14 @@ static void cmd_result(void)
 	case CMD_AUTH_RESET:
 		if (done.res == CMD_OK)
 			lay_msg("%s", str(S_PASSWORD_RESET_DONE));
+		else
+			refused(&done);
+		break;
+	case CMD_FW_SWITCH:
+		if (done.res == CMD_OK)
+			lay_msg("%s", str(S_FIRMWARE_RESTARTING));
+		else if (done.res == CMD_ERR_UPDATE)
+			lay_msg(str(S_UPDATE_REFUSED), update_err_str(done.upd_err));
 		else
 			refused(&done);
 		break;

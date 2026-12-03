@@ -285,6 +285,41 @@ static void install(uint8_t src)
 	esp_restart();
 }
 
+bool update_other_version(char *buf, size_t len)
+{
+	const esp_partition_t *p = esp_ota_get_next_update_partition(NULL);
+	esp_ota_img_states_t s;
+	esp_app_desc_t d;
+
+	if (!p || esp_ota_get_partition_description(p, &d) != ESP_OK)
+		return false;
+	if (esp_ota_get_state_partition(p, &s) == ESP_OK && (s == ESP_OTA_IMG_INVALID || s == ESP_OTA_IMG_ABORTED))
+		return false;
+	strlcpy(buf, d.version, len);
+	return true;
+}
+
+int update_switch_other(void)
+{
+	char version[sizeof(((esp_app_desc_t *)0)->version)];
+	int err = machine_busy();
+
+	if (err)
+		return err;
+	if (!update_other_version(version, sizeof(version)))
+		return UPDATE_ERR_NO_IMAGE;
+	err = claim(UPDATE_INSTALLING);
+	if (err)
+		return err;
+	if (esp_ota_set_boot_partition(esp_ota_get_next_update_partition(NULL)) != ESP_OK) {
+		set_state(UPDATE_ERROR, "boot partition not set");
+		return UPDATE_ERR_NO_IMAGE;
+	}
+	evlog_esp(EV_OTA_INSTALL, UPDATE_SRC_SWITCH, 0);
+	ESP_LOGW(TAG, "switch to version %s, restarting", version);
+	return UPDATE_OK;
+}
+
 static void install_confirmed(bool confirmed, void *arg)
 {
 	struct confirm_info c;
@@ -906,6 +941,7 @@ const char *update_err_str(int err)
 		[UPDATE_ERR_NO_RELEASE] = "no newer release known",
 		[UPDATE_ERR_NO_WIFI] = "no network connection",
 		[UPDATE_ERR_MEMORY] = "out of memory",
+		[UPDATE_ERR_NO_IMAGE] = "no other firmware",
 	};
 
 	return (unsigned)err < sizeof(names) / sizeof(names[0]) ? names[err] : "?";
