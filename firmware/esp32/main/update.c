@@ -848,6 +848,7 @@ static esp_err_t confirm_get_handler(httpd_req_t *req)
 		cJSON_AddNullToObject(j, "type");
 	cJSON_AddStringToObject(j, "detail", c.detail);
 	cJSON_AddNumberToObject(j, "remaining_s", c.remaining_s);
+	cJSON_AddBoolToObject(j, "safe_mode", sys_safe_mode());
 	last = cJSON_AddObjectToObject(j, "last");
 	cJSON_AddStringToObject(last, "type", confirm_type_str(c.last_type));
 	cJSON_AddStringToObject(last, "result", confirm_result_str(c.last_result));

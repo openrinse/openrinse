@@ -19,6 +19,7 @@
 #include "board.h"
 #include "commands.h"
 #include "build_id.h"
+#include "confirm.h"
 #include "evlog.h"
 #include "link_master.h"
 #include "net.h"
@@ -38,6 +39,8 @@ static const char *TAG = "main";
 #define VALID_CHECK_US		(1000 * 1000)
 #define ROLLBACK_AFTER_US	(10 * 60 * 1000 * 1000LL)
 #define RESET_HIST_MAGIC	0x6f62686eu
+#define SAFE_KEYS_POLL_MS	50
+#define SAFE_KEYS_BLINK		10	// polls per LED phase
 
 static RTC_NOINIT_ATTR uint32_t crash_boots;
 static RTC_NOINIT_ATTR uint32_t reset_hist_magic;
@@ -172,6 +175,27 @@ static void valid_check(void *arg)
 	esp_ota_mark_app_invalid_rollback_and_reboot();
 }
 
+// Safe mode without UI: a pending confirmation blinks the keys, OK confirms, timeout rejects
+static void safe_keys_task(void *arg)
+{
+	const gpio_config_t in = { .pin_bit_mask = 1ULL << PIN_BTN_OK, .mode = GPIO_MODE_INPUT };
+	struct confirm_info c;
+	unsigned n = 0;
+	int ok, last;
+
+	gpio_config(&in);
+	last = gpio_get_level(PIN_BTN_OK);
+	for (;;) {
+		ok = gpio_get_level(PIN_BTN_OK);
+		confirm_get(&c);
+		gpio_set_level(PIN_KEY_LED, c.type == CONFIRM_NONE || (n++ / SAFE_KEYS_BLINK & 1));
+		if (c.type != CONFIRM_NONE && ok && !last)
+			confirm_decide(true);
+		last = ok;
+		vTaskDelay(pdMS_TO_TICKS(SAFE_KEYS_POLL_MS));
+	}
+}
+
 static void rollback_init(void)
 {
 	const esp_timer_create_args_t t = { .callback = valid_check, .name = "ota_valid" };
@@ -216,9 +240,10 @@ void app_main(void)
 	stm32_update_init();
 	linkm_start();
 	cmd_init();
-	if (safe_mode)
+	if (safe_mode) {
 		ESP_LOGW(TAG, "%lu crash resets in a row: UI disabled", (unsigned long)crash_boots);
-	else
+		xTaskCreatePinnedToCore(safe_keys_task, "safe_keys", 2048, NULL, PRIO_INPUT, NULL, CORE_APP);
+	} else
 		ui_start();
 	net_start();
 	ESP_LOGI(TAG, "running, ESP boot %u", evlog_esp_boot());

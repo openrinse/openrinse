@@ -136,7 +136,7 @@ function confirmPoll(){
  api('confirm').then(c=>{
   if(c._s==404){cfOn=false;return}
   $('cf').hidden=!c.type;
-  if(c.type)$('cf').textContent='Requires physical confirmation ('+c.type+(c.detail?': '+c.detail:'')+'): OK confirms, < or > rejects. '+(c.remaining_s|0)+' s left.';
+  if(c.type)$('cf').textContent='Requires physical confirmation ('+c.type+(c.detail?': '+c.detail:'')+'): '+(c.safe_mode?'safe mode, keys blink, OK confirms':'OK confirms, < or > rejects')+'. '+(c.remaining_s|0)+' s left.';
  }).catch(()=>{});
 }
 function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?'Done':err(r));status();return r})}
@@ -270,7 +270,7 @@ function upd(){
   g.replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));
   if(a&&a.notes)d.append(el('pre',{},a.notes));
   if(u.state=='downloading')d.append(el('progress',{max:100,value:u.progress|0}));
-  if(u.state=='confirm')d.append(el('p',{className:'note'},'Needs physical confirmation: OK accepts, < or > rejects.'));
+  if(u.state=='confirm')d.append(el('p',{className:'note'},'Needs physical confirmation on the device.'));
   d.append(el('button',{textContent:'Check',disabled:!idle,onclick:()=>upost('check')}));
   if(a)d.append(el('button',{className:'p',textContent:'Install '+a.version,disabled:!idle,onclick:()=>confirm('Install '+a.version+'?')&&upost('install')}));
   if(busy||u.state=='confirm'||location.hash=='#update')utimer=setTimeout(upd,busy?1000:3000);
