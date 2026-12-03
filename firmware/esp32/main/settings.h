@@ -124,7 +124,7 @@ int settings_set_str(enum setting_id id, const char *value, enum setting_src src
 
 // Text form used by the control port, web UI and MQTT; settings_parse validates and sets. A network change of a
 // SETTING_CONFIRM setting returns SETTINGS_ERR_CONFIRM and is applied after the button press (confirm.h);
-// SET_UPDATE_CONFIRM to on is applied directly.
+// SET_UPDATE_CONFIRM to on and SET_REMOTE_START to off are applied directly.
 int settings_parse(enum setting_id id, const char *text, enum setting_src src);
 void settings_format(enum setting_id id, char *buf, size_t len);
 

@@ -39,7 +39,7 @@ static const struct setting_def defs[SET_COUNT] = {
 	},
 	[SET_REMOTE_START] = {
 		.name = "remote_start", .nvs_key = "remote_start", .type = SETTING_BOOL,
-		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_REMOTE_START,
+		.access = SETTING_DEVICE | SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_REMOTE_START,
 		.def = 0, .max = 1,
 		.label = S_SET_REMOTE_START, .hint = S_SET_REMOTE_START_HINT,
 		.group = S_GRP_MACHINE,
@@ -629,7 +629,10 @@ static bool needs_confirm(enum setting_id id, const char *text)
 		return strcmp(cur, text);
 	}
 	parse_value(&defs[id], text, &v);
-	return v != settings_get(id) && !(id == SET_UPDATE_CONFIRM && v);
+	if (v == settings_get(id))
+		return false;
+	// The safe direction applies directly
+	return !(id == SET_UPDATE_CONFIRM && v) && !(id == SET_REMOTE_START && !v);
 }
 
 static int request_confirm(enum setting_id id, const char *text)
