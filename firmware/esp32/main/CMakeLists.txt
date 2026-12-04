@@ -17,8 +17,8 @@ list(TRANSFORM WEB_PAGES APPEND .gz OUTPUT_VARIABLE web_gz)
 list(TRANSFORM web_gz PREPEND ${WEB_GZ_DIR}/)
 
 idf_component_register(SRCS ${srcs}
-		       PRIV_REQUIRES openrinse_link openrinse_board stm32_boot esp_driver_uart esp_driver_gpio esp_driver_spi esp_driver_ledc
-				     esp_driver_touch_sens esp_lcd esp_wifi esp_netif esp_event esp_http_server
+		       PRIV_REQUIRES openrinse_link openrinse_board stm32_boot esp_driver_uart esp_driver_gpio esp_driver_spi
+				     esp_driver_ledc esp_driver_touch_sens esp_lcd esp_wifi esp_netif esp_event esp_http_server
 				     esp_partition app_update bootloader_support esp_http_client nvs_flash esp_timer espcoredump
 				     lwip spi_flash mbedtls
 		       EMBED_FILES ${STM32_IMAGE_COPY} ${web_gz})

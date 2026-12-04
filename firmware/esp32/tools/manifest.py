@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes openrinse-manifest.json for an ESP32 application image (docs/firmware-design.md 6.10).
 
-Usage: manifest.py <openrinse_esp32.bin> <build_id.h> <stm32 openrinse.bin> <out.json> [--notes TEXT] [--version X.Y.Z] [--allow-dirty]
+Usage: manifest.py <openrinse_esp32.bin> <build_id.h> <stm32 openrinse.bin> <out.json> [--notes TEXT]
+                   [--version X.Y.Z] [--allow-dirty]
 
 <build_id.h> is build/build_id/build_id.h of the ESP32 build. --version: fail unless the image version matches.
 """
