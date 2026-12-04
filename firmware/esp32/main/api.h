@@ -1,4 +1,4 @@
-// REST API (JSON) and web UI; docs/firmware-design.md 6.9, 6.10
+// REST API (JSON) and web UI
 #pragma once
 
 #include <stdbool.h>

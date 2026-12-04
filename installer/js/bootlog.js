@@ -1,4 +1,4 @@
-// First boot check on the UART0 log: docs/installer.md, Session flow step 8
+// First boot check on the UART0 log
 
 const ANSI = /\x1b\[[0-9;]*m/g;
 

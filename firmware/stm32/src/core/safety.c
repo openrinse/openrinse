@@ -7,7 +7,7 @@
 #include "hw.h"
 #include "recipe.h"
 
-// Limits, docs/firmware-design.md 4.3. Values marked TBD there are conservative initial choices.
+// Values marked TBD are conservative initial choices
 #define HEAT_PRIME_MS		2000u			// wash pump on-time in the phase before heating
 #define TEMP_MAX_DC		800			// 80 °C
 #define TEMP_ABOVE_SP_DC	100			// setpoint + 10 K

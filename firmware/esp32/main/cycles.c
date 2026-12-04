@@ -12,7 +12,7 @@
 
 #define N(a)			(sizeof(a) / sizeof((a)[0]))
 
-// Durations: STM32 built-in recipes, T + 1 s per phase, FILL T + 5 s (firmware-design.md 4.4)
+// Durations: STM32 built-in recipes, T + 1 s per phase, FILL T + 5 s
 static const struct cycle_def cycles[CYC_COUNT] = {
 	[CYC_DAILY]	  = { "Daily",		"daily",	LINK_RCP_DAILY,		3622, 65, true, true },
 	[CYC_EXPRESS]	  = { "Express",	"express",	LINK_RCP_EXPRESS,	1280, 70, true, true },

@@ -1,4 +1,4 @@
-// stubby: RAM app for the web installer. Protocol: docs/installer.md, section stubby.
+// stubby: RAM app for the web installer
 #include <stdbool.h>
 #include <string.h>
 

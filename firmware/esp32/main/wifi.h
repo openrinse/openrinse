@@ -1,4 +1,4 @@
-// Wi-Fi station, setup access point (portal mode), host name and mDNS: docs/firmware-design.md 6.9
+// Wi-Fi station, setup access point (portal mode), host name and mDNS
 #pragma once
 
 #include <stdbool.h>

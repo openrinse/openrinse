@@ -1,4 +1,4 @@
-// stubby host protocol: docs/installer.md, section stubby
+// stubby host protocol
 
 export const PROTOCOL_VERSION = 2;
 export const FLASH_DATA_MAX = 1024;

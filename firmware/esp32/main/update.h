@@ -1,6 +1,5 @@
 // ESP application update: release check (manifest), download, upload, image check, install. A written image is
 // installed after a button press on the device (confirm.h), or directly with SET_UPDATE_CONFIRM off.
-// docs/firmware-design.md 6.10.
 //
 // Refused while a cycle runs, during an STM32 update and while the running image is pending verification.
 // Checks and downloads run in the update task, created per job. All functions are thread-safe.

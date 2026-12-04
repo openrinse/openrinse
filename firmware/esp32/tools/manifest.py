@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes openrinse-manifest.json for an ESP32 application image (docs/firmware-design.md 6.10).
+"""Writes openrinse-manifest.json for an ESP32 application image.
 
 Usage: manifest.py <openrinse_esp32.bin> <build_id.h> <stm32 openrinse.bin> <out.json> [--notes TEXT]
                    [--version X.Y.Z] [--allow-dirty]

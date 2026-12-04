@@ -9,7 +9,7 @@
 
 #define DAILY_PHASES		17
 
-// Expected Daily phase durations [s]: T + 1, FILL T + 5 (docs/firmware-design.md 4.4)
+// Expected Daily phase durations [s]: T + 1, FILL T + 5
 static const uint32_t daily_s[DAILY_PHASES] = {
 	21, 34, 1661, 21, 30, 601, 21, 18, 101, 16, 37, 301, 11, 16, 121, 11, 601,
 };

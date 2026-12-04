@@ -294,7 +294,6 @@ TEST(frame_version)
 	CHECK_EQ(link_frame_decode(w, n, &f), LINK_OK);
 }
 
-// Examples in docs/link-protocol.md
 TEST(wire_example)
 {
 	static const uint8_t status_req[] = { 0x00, 0x06, 0x01, 0x01, 0x01, 0xbc, 0xd8, 0x00 };

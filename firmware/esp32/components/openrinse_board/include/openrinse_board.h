@@ -1,4 +1,4 @@
-// Display board pin assignment: docs/hardware.md
+// Display board pin assignment
 #pragma once
 
 #include "driver/uart.h"

@@ -8,7 +8,7 @@
 
 #define RECIPE_MAX_PHASES	24
 
-// Phase timing as stock 4.0.6 (docs/firmware-design.md 4.4)
+// Phase timing as stock 4.0.6
 #define FILL_DELAY_MS		5000u
 // Fill pump time that counts as water in the tub for heating. Shortest stock fill before a heated bath is 13 s
 // (BATH_3 fill in DLY, INTS, ECO and 4-bath custom recipes, firmware 4.0.6); 10 % margin against pump tolerance.

@@ -37,7 +37,7 @@
 static const char *TAG = "update";
 
 #define TASK_STACK		8192	// mbedTLS handshake and esp_http_client on the update task
-#define HEAP_MIN		(45 * 1024)	// one TLS session needs about 40 KB (design 6.1)
+#define HEAP_MIN		(45 * 1024)	// one TLS session needs about 40 KB
 #define CHUNK			1024
 #define MANIFEST_MAX		2048
 #define URL_MAX			(SETTING_STR_MAX + 1)

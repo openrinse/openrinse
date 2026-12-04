@@ -1,5 +1,5 @@
-// Texts on the display board panel, drawn by stubby (docs/installer.md, stubby screen): heading, then up to 4
-// body lines. ASCII 0x20..0x7e only (stubby font). About 30 characters per body line fit the 320 px panel.
+// Texts on the display board panel, drawn by stubby: heading, then up to 4 body lines. ASCII 0x20..0x7e only
+// (stubby font). About 30 characters per body line fit the 320 px panel.
 
 const lines = (...l) => l.join("\n");
 

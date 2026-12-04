@@ -1,5 +1,4 @@
-// ESP32 SPI flash through the ROM driver (SPI1), as the esptool flasher stub: no IDF flash driver in a pure RAM
-// app. Streams: docs/installer.md, section stubby, Flash streams.
+// ESP32 SPI flash through the ROM driver (SPI1), as the esptool flasher stub: no IDF flash driver in a pure RAM app
 #include <string.h>
 
 #include "esp32/rom/spi_flash.h"

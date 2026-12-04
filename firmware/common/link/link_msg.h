@@ -1,4 +1,4 @@
-// Link messages: type ids, codes and payload encoding. Byte layouts: docs/link-protocol.md.
+// Link messages: type ids, codes and payload encoding
 //
 // Every reply has type = request type | LINK_REPLY and the request's sequence number. Reply payload byte 0
 // is a result code; data follows only if the result is LINK_RES_OK.

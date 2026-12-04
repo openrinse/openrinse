@@ -1,4 +1,4 @@
-// Host protocol: docs/installer.md, section stubby
+// Host protocol
 #pragma once
 
 #include <stddef.h>

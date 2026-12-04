@@ -16,7 +16,7 @@
 	P(DRAIN, 10, 0, 0, PURGE_DOSE, LINK_PHF_PURGE),			\
 	PH(DOOR_DRY, door, 0, 0, 0)
 
-// Stock 4.0.6 recipes (docs/firmware-design.md 4.4): type, T [s], setpoint [°C], detergent, rinse aid [100 ms]
+// Stock 4.0.6 recipes: type, T [s], setpoint [°C], detergent, rinse aid [100 ms]
 static const struct phase daily[] = {
 	EMPTY_0,
 	PH(FILL,		  29,  0,  0, 0),	// FILL_1

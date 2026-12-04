@@ -1,4 +1,4 @@
-// Flow and UI state: docs/installer.md, Session flow
+// Flow and UI state
 
 import * as esptool from "../vendor/esptool-js/bundle.js";
 import { BootCheck } from "./bootlog.js";

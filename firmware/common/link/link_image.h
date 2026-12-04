@@ -1,4 +1,4 @@
-// STM32 image record: fixed position in the STM32 flash image, read by the ESP32 updater. link-protocol.md
+// STM32 image record: fixed position in the STM32 flash image, read by the ESP32 updater
 #pragma once
 
 #include <stdint.h>

@@ -1,4 +1,4 @@
-// Cleaned ESP32 dump for unlisted versions: docs/installer.md, Output folder
+// Cleaned ESP32 dump for unlisted versions
 
 import { DataSubtype, PartType, parsePartitionTable } from "./image.js";
 

@@ -1,4 +1,4 @@
-// Detergent cassette: EEPROM decoding, counter, rewind. Layout: docs/hardware.md
+// Detergent cassette: EEPROM decoding, counter, rewind
 #pragma once
 
 #include <stdbool.h>

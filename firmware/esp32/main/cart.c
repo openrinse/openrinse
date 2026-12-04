@@ -16,7 +16,7 @@ static const char *TAG = "cart";
 #define RECIPE_TIMEOUT_MS	1000
 #define NAME_READ_LEN		(CART_ADDR_BLOCK + CART_BLOCK_LEN - CART_ADDR_NAME)
 
-// Full count per type (docs/hardware.md). Maintenance cassette: one cycle per cassette, doses at count 0 as stock.
+// Full count per type. Maintenance cassette: one cycle per cassette, doses at count 0 as stock.
 static const struct cart_type {
 	const char *name;
 	uint8_t full;

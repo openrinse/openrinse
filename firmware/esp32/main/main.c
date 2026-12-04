@@ -1,5 +1,4 @@
 // openrinse ESP32 display board firmware
-// Design: docs/firmware-design.md section 6.
 #include <stdlib.h>
 #include <string.h>
 

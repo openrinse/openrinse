@@ -1,5 +1,5 @@
 // Home Assistant MQTT topics and discovery payloads, broker URI and prefix checks. No ESP-IDF dependencies (host
-// tested). Topic layout: docs/firmware-design.md 6.10.
+// tested).
 #pragma once
 
 #include <stdbool.h>

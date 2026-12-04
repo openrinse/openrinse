@@ -1,4 +1,4 @@
-// ESP32 flash through stubby: docs/installer.md, section stubby, Flash streams
+// ESP32 flash through stubby
 
 import { md5 } from "./md5.js";
 import { FLASH_DATA_MAX, Status, StubbyError, StubbyTimeout, Type, statusName } from "./stubby.js";

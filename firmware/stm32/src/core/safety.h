@@ -1,4 +1,4 @@
-// Safety supervisor (docs/firmware-design.md 4.3): filters the desired outputs of the cycle engine and is the
+// Safety supervisor: filters the desired outputs of the cycle engine and is the
 // only caller of hw_outputs_apply().
 #pragma once
 

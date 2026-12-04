@@ -1,4 +1,4 @@
-// Home Assistant integration over MQTT with discovery: docs/firmware-design.md 6.10
+// Home Assistant integration over MQTT with discovery
 #pragma once
 
 #include <stdbool.h>

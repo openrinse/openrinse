@@ -1,5 +1,4 @@
 // Link frame layer shared by the STM32 power board and the ESP32 display board.
-// Wire format: docs/link-protocol.md.
 //
 // Raw frame: version, type, sequence, payload (0..LINK_PAYLOAD_MAX), CRC-16/CCITT-FALSE (little-endian).
 // On the wire the raw frame is COBS encoded and enclosed in 0x00 delimiters; the leading delimiter ends any

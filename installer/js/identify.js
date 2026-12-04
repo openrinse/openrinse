@@ -1,4 +1,4 @@
-// Identification of the stock images against supported.json: docs/installer.md, Image parsing and identification
+// Identification of the stock images against supported.json
 
 import {
   PartType,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""stubby development client: RAM load and protocol commands (docs/installer.md, section stubby).
+"""stubby development client: RAM load and protocol commands.
 
 Requires pyserial; load also esptool 5.x (environment ESPTOOL, default: python -m esptool of this interpreter).
 Port: --port or environment STUBBY_PORT, default /dev/ttyACM0.

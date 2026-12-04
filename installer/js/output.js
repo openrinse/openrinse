@@ -1,4 +1,4 @@
-// Session files and step log: docs/installer.md, Output files
+// Session files and step log
 
 import { unzip, zip } from "./zip.js";
 

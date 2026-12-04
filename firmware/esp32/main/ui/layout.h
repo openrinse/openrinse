@@ -1,4 +1,4 @@
-// Screen layout (docs/firmware-design.md, device UI): status bar, text slots, meta, aside, chips, progress, page
+// Screen layout: status bar, text slots, meta, aside, chips, progress, page
 // dots, key bar, message. Screens describe each frame between lay_begin() and lay_end(). LVGL task.
 #pragma once
 
