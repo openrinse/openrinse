@@ -697,7 +697,19 @@ async function chooseBackup() {
   status("restore-file-status", `Backup from ${s.created}, board ${s.boardRevision}.`, "ok");
 }
 
+function boardZoom() {
+  const zoom = $("board-zoom");
+  const toggle = () => zoom.setAttribute("aria-pressed", zoom.classList.toggle("zoomed"));
+  zoom.addEventListener("click", toggle);
+  zoom.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    toggle();
+  });
+}
+
 function init() {
+  boardZoom();
   if (!serialSupported()) {
     $("unsupported").hidden = false;
     if (!window.isSecureContext)

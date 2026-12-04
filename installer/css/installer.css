@@ -56,6 +56,11 @@ table.params th, table.params td { text-align: left; vertical-align: top; paddin
 table.params th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 figure.board { margin: 0.5rem 0 1rem; }
 figure.board img { display: block; max-width: 100%; height: auto; }
+figure.board .zoom { overflow: hidden; cursor: zoom-in; border-radius: 4px; }
+figure.board .zoom:hover, figure.board .zoom:focus-visible { outline: 2px solid var(--line); }
+figure.board .zoom img { transform-origin: 94.5% 30.3%; }
+figure.board .zoom.zoomed { cursor: zoom-out; }
+figure.board .zoom.zoomed img { transform: scale(2.3); }
 figure.board figcaption { color: var(--muted); font-size: 0.9rem; }
 
 .substeps li.running { font-weight: 600; }
