@@ -15,6 +15,7 @@ static const char *TAG = "portal";
 #define SCAN_MAX		16
 #define BODY_MAX		640
 #define FIELD_ENC(n)		((n) * 3 + 1)	// percent-encoded, NUL
+#define HOST_MAX		64
 
 static const char page_head[] =
 	"<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
@@ -230,6 +231,19 @@ static esp_err_t send_saved(httpd_req_t *req, const char *webpass_res)
 	return send_parts(req, parts, sizeof(parts) / sizeof(parts[0]));
 }
 
+// The form post is not covered by the JSON type check of the API: a cross-site post carries a foreign Origin.
+// Requests without Origin (non-browser clients) pass.
+static bool same_origin(httpd_req_t *req)
+{
+	char origin[HOST_MAX + 8], host[HOST_MAX];
+
+	if (!httpd_req_get_hdr_value_len(req, "Origin"))
+		return true;
+	return httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) == ESP_OK &&
+	       httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) == ESP_OK &&
+	       !strncmp(origin, "http://", 7) && !strcmp(origin + 7, host);
+}
+
 static esp_err_t setup_post(httpd_req_t *req)
 {
 	bool offer_webpass = !auth_is_set(), ap = from_ap(req);
@@ -238,6 +252,8 @@ static esp_err_t setup_post(httpd_req_t *req)
 
 	if (!allowed(req))
 		return ESP_OK;
+	if (!same_origin(req))
+		return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "cross-site request");
 	if (req->content_len > BODY_MAX)
 		return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "request too long");
 	f = calloc(1, sizeof(*f));
