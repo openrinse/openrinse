@@ -251,7 +251,8 @@ uint32_t recipe_dose_ms(const struct phase *p, bool rinse, uint16_t pct)
 	return ms < avail ? ms : avail;
 }
 
-uint32_t recipe_total_s(const struct phase *ph, uint8_t n)
+// Worst case: all prime and purge doses run
+static uint32_t recipe_total_s(const struct phase *ph, uint8_t n)
 {
 	uint32_t ms = 0;
 
@@ -330,22 +331,16 @@ static bool phase_valid(const struct phase *p, uint32_t *fill_ms)
 	return true;
 }
 
-uint8_t recipe_validate(const struct phase *ph, uint8_t n, uint8_t *bad)
+bool recipe_valid(const struct phase *ph, uint8_t n)
 {
 	uint32_t fill_ms = 0;
 
-	*bad = 0;
 	if (n == 0 || n > RECIPE_MAX_PHASES)
-		return LINK_RES_RECIPE_INVALID;
-	for (uint8_t i = 0; i < n; i++) {
-		*bad = i;
+		return false;
+	for (uint8_t i = 0; i < n; i++)
 		if (!phase_valid(&ph[i], &fill_ms))
-			return LINK_RES_RECIPE_INVALID;
-	}
-	*bad = n;
-	if (fill_ms || recipe_total_s(ph, n) > RECIPE_TOTAL_MAX_S)
-		return LINK_RES_RECIPE_INVALID;
-	return LINK_RES_OK;
+			return false;
+	return !fill_ms && recipe_total_s(ph, n) <= RECIPE_TOTAL_MAX_S;
 }
 
 uint8_t recipe_upload(const struct link_recipe *r)

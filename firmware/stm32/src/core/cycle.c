@@ -384,7 +384,6 @@ uint8_t cycle_start(const struct link_start *s)
 {
 	const struct phase *ph;
 	uint8_t n;
-	uint8_t bad;
 
 	if (c.state != LINK_ST_IDLE)
 		return LINK_RES_BAD_STATE;
@@ -404,7 +403,7 @@ uint8_t cycle_start(const struct link_start *s)
 		if (!ph)
 			return LINK_RES_BAD_PARAM;
 	}
-	if (recipe_validate(ph, n, &bad) != LINK_RES_OK)
+	if (!recipe_valid(ph, n))
 		return LINK_RES_RECIPE_INVALID;
 	if (sense.door_open)
 		return LINK_RES_DOOR_OPEN;
