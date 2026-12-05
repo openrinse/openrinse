@@ -1,0 +1,119 @@
+name: release
+
+# Tag vX.Y.Z (equal to firmware/VERSION): build, then a pre-release with all assets. Devices fetch
+# releases/latest, which skips pre-releases: OTA and the installer page follow once the release is promoted.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: tag matches firmware/VERSION, commit on main
+        run: |
+          v=$(head -n1 firmware/VERSION | tr -d '[:space:]')
+          if [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "tag $GITHUB_REF_NAME does not match firmware/VERSION $v"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "tagged commit is not on main"
+            exit 1
+          fi
+
+  build:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: stm32
+          path: dist/stm32
+      - uses: actions/download-artifact@v8
+        with:
+          name: esp32
+          path: dist/esp32
+      - uses: actions/download-artifact@v8
+        with:
+          name: stubby
+          path: dist/stubby
+      - name: assets
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          mkdir -p dist/assets
+          cp dist/esp32/openrinse_esp32.bin dist/esp32/bootloader/bootloader.bin \
+            dist/esp32/partition_table/partition-table.bin dist/esp32/ota_data_initial.bin dist/assets/
+          cp dist/stm32/build/openrinse.bin dist/assets/openrinse_stm32.bin
+          cp dist/stubby/stubby.bin dist/assets/stubby.bin
+          tar -czf dist/assets/licenses.tar.gz LICENSE THIRD_PARTY.md LICENSES
+          tar -czf dist/assets/openrinse-debug.tar.gz -C dist esp32/openrinse_esp32.elf stm32/build/openrinse.elf \
+            stm32/build/openrinse.map
+          python3 firmware/esp32/tools/manifest.py dist/esp32/openrinse_esp32.bin dist/esp32/build_id/build_id.h \
+            dist/stm32/build/openrinse.bin dist/assets/openrinse-manifest.json --version "$v" \
+            --notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+      - name: notes
+        run: |
+          prev=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          pages="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          {
+            echo "## Changes"
+            echo
+            if [ -n "$prev" ]; then
+              git log --no-merges --format='- %s' "$prev..$GITHUB_REF_NAME"
+              echo
+              echo "Full changelog: https://github.com/$GITHUB_REPOSITORY/compare/$prev...$GITHUB_REF_NAME"
+            else
+              echo "Initial release."
+            fi
+            echo
+            echo "## Install and update"
+            echo
+            echo "- First install and restore to stock: web installer, $pages"
+            echo "- Installed devices: OTA from the device or web UI if this release is latest, otherwise upload"
+            echo "  \`openrinse_esp32.bin\` in the web UI."
+            echo
+            echo "## Assets"
+            echo
+            echo "| File | Use | SHA-256 |"
+            echo "|---|---|---|"
+            for f in dist/assets/*; do
+              n=$(basename "$f")
+              case "$n" in
+                openrinse_esp32.bin) use="ESP32 app (OTA, web upload); embeds STM32 image" ;;
+                openrinse-manifest.json) use="OTA manifest" ;;
+                openrinse_stm32.bin) use="STM32 image" ;;
+                stubby.bin) use="RAM image used by the web installer" ;;
+                bootloader.bin|partition-table.bin|ota_data_initial.bin) use="ESP32 first install by the web installer" ;;
+                openrinse-debug.tar.gz) use="ELF and map files for core dump and crash analysis" ;;
+                licenses.tar.gz) use="Licences" ;;
+                *) use="" ;;
+              esac
+              echo "| \`$n\` | $use | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
+            done
+          } > dist/notes.md
+      - name: pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "openrinse $GITHUB_REF_NAME" \
+            --notes-file dist/notes.md dist/assets/*

@@ -1,42 +1,37 @@
 #!/usr/bin/env node
-// Release files for the page: copies the build outputs to OUT and writes OUT/manifest.json.
+// Writes DIR/manifest.json for the page from the release assets in DIR.
 //
-// node tools/manifest.mjs --version V --esp32-build DIR --stm32 FILE --stubby FILE --out DIR
-//   DIR of the ESP32 build: bootloader/bootloader.bin, partition_table/partition-table.bin, ota_data_initial.bin,
-//   and the app named in flasher_args.json
+// node tools/manifest.mjs --version V --dir DIR
 
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { OFFSETS, Role, checkRelease, parseManifest } from "../js/firmware.js";
+
+// Release asset names (.github/workflows/release.yml)
+const NAMES = Object.freeze({
+  [Role.BOOTLOADER]: "bootloader.bin",
+  [Role.PARTITIONS]: "partition-table.bin",
+  [Role.OTADATA]: "ota_data_initial.bin",
+  [Role.APP]: "openrinse_esp32.bin",
+  [Role.STM32]: "openrinse_stm32.bin",
+  [Role.STUBBY]: "stubby.bin",
+});
 
 function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) out[argv[i].replace(/^--/, "")] = argv[i + 1];
-  for (const k of ["version", "esp32-build", "stm32", "stubby", "out"]) if (!out[k]) throw new Error(`--${k} missing`);
+  for (const k of ["version", "dir"]) if (!out[k]) throw new Error(`--${k} missing`);
   return out;
 }
 
 function main() {
   const a = args(process.argv.slice(2));
-  const flasher = JSON.parse(readFileSync(join(a["esp32-build"], "flasher_args.json")));
-  const sources = {
-    [Role.BOOTLOADER]: join(a["esp32-build"], flasher.bootloader.file),
-    [Role.PARTITIONS]: join(a["esp32-build"], flasher["partition-table"].file),
-    [Role.OTADATA]: join(a["esp32-build"], flasher.otadata.file),
-    [Role.APP]: join(a["esp32-build"], flasher.app.file),
-    [Role.STM32]: a.stm32,
-    [Role.STUBBY]: a.stubby,
-  };
-  const names = { [Role.STM32]: "openrinse_stm32.bin", [Role.STUBBY]: "stubby.bin" };
-  mkdirSync(a.out, { recursive: true });
   const files = {};
   const entries = [];
-  for (const [role, src] of Object.entries(sources)) {
-    const data = new Uint8Array(readFileSync(src));
-    const name = names[role] ?? basename(src);
+  for (const [role, name] of Object.entries(NAMES)) {
+    const data = new Uint8Array(readFileSync(join(a.dir, name)));
     files[role] = { name, data, version: "" };
-    copyFileSync(src, join(a.out, name));
     const entry = { role, name, size: data.length, sha256: createHash("sha256").update(data).digest("hex") };
     if (role in OFFSETS) entry.offset = OFFSETS[role];
     entries.push(entry);
@@ -45,7 +40,7 @@ function main() {
   for (const e of entries) if (release.files[e.role].version) e.version = release.files[e.role].version;
   const manifest = { format: 1, version: a.version, files: entries };
   parseManifest(manifest);
-  writeFileSync(join(a.out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+  writeFileSync(join(a.dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
 
 try {
