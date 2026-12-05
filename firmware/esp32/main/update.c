@@ -638,7 +638,7 @@ static void update_task(void *arg)
 
 static int start_job(enum job job)
 {
-	if (xTaskCreatePinnedToCore(update_task, "update", TASK_STACK, (void *)(uintptr_t)job, PRIO_NET, NULL,
+	if (xTaskCreatePinnedToCore(update_task, "update", TASK_STACK, (void *)(uintptr_t)job, PRIO_TLS, NULL,
 				    CORE_NET) == pdPASS)
 		return UPDATE_OK;
 	set_state(UPDATE_ERROR, update_err_str(UPDATE_ERR_MEMORY));

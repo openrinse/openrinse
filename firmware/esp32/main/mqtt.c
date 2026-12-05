@@ -514,7 +514,7 @@ static void client_start(void)
 		},
 		.session.last_will = { .topic = lwt, .msg = "offline", .qos = 1, .retain = 1 },
 		.buffer = { .size = MQTT_PAYLOAD_MAX, .out_size = MQTT_PAYLOAD_MAX },
-		.task = { .priority = PRIO_NET, .stack_size = CLIENT_STACK },
+		.task = { .priority = PRIO_TLS, .stack_size = CLIENT_STACK },
 	};
 
 	snprintf(lwt, sizeof(lwt), "%s/availability", base);

@@ -19,6 +19,8 @@
 #define PRIO_LOG		5
 #define PRIO_SETTINGS		4
 #define PRIO_NET		3
+// TLS ECC handshake is very slow on this platform, ensure it doesn't starve the watchdog
+#define PRIO_TLS		0
 
 #define CORE_APP		1
 #define CORE_NET		0
