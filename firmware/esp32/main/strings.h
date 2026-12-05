@@ -1,5 +1,5 @@
 // User-facing texts of the device UI and of setting labels and hints, in one table (strings.c). Prepares
-// translations: callers use ids, never literals. Control port and log texts are not included.
+// translations: callers use ids, never literals. Log and API texts are not included.
 #pragma once
 
 #include <stdint.h>
