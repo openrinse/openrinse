@@ -9,8 +9,6 @@
 #include "safety.h"
 
 #define CANCEL_DRAIN_MS		16000u		// stock cancel drain
-// Below the safety valve limit (180 s): a closed supply ends the start without a fault
-#define PREFILL_YV_MS		175000u
 #define THERMO_MIN_OFF_MS	180000u		// stock thermostat minimum off-time
 #define DOOR_RELEASE_MAX_MS	1000u
 #define SERVICE_MAX_MS		5000u
@@ -223,7 +221,7 @@ static void phase_outputs(const struct phase *p, struct cycle_req *r, uint32_t d
 	case LINK_PH_DRY:
 		m = OUT(WASH_PUMP) | heating(p);
 		if (c.fill == LINK_FILL_YV && !c.valve_done) {
-			if (sense.tank_full || c.phase_ms >= DRY_VALVE_MS) {
+			if (sense.tank_full || c.phase_ms >= VALVE_FILL_MS) {
 				c.valve_done = true;
 			} else {
 				m |= OUT(INLET_VALVE);
@@ -258,7 +256,7 @@ static void prefill_poll(struct cycle_req *r, uint32_t dt)
 		c.delay_ms += dt;
 	} else if (!c.needs_water || sense.tank_full) {
 		enter_phase(0);
-	} else if (c.prefill_ms >= PREFILL_YV_MS) {
+	} else if (c.prefill_ms >= VALVE_FILL_MS) {
 		finish(LINK_END_START_FAILED);
 	} else {
 		c.prefill_ms += dt;

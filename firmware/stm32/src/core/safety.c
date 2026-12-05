@@ -16,7 +16,7 @@
 #define RISE_MIN_DC		20			// TBD: ... must raise the water by 2 K
 #define PHASE_MARGIN_MS		10000u
 #define CYCLE_MAX_MS		(LINK_CYCLE_MAX_S * 1000u)
-#define VALVE_MAX_MS		180000u			// tank fill; stock 100 s, longer for low-flow supplies
+#define VALVE_MAX_MS		(VALVE_FILL_MS + 5000u)	// a fill that ends on time raises no fault
 #define SUP_DOOR_RELEASE_MS	1500u			// actuator coil; requests are <= 1 s
 #define SUP_DOOR_RELEASE_WEIGHT	4u			// duty cycle <= 1/5
 #define SUP_SERVICE_MS		5000u

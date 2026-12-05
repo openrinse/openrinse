@@ -168,7 +168,7 @@ TEST(prefill_yv_timeout)
 	sim.valve_lps = 0;
 	run_ms(1000);
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_YV, 0), LINK_RES_OK);
-	run_ms(174000);
+	run_ms(99000);
 	CHECK_EQ(state_now(), LINK_ST_PREFILL);
 	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
 	run_ms(2000);

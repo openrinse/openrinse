@@ -811,7 +811,7 @@ TEST(supervisor_filter)
 	rq.ctx = CTX_CYCLE | CTX_VALVE;
 	rq.outputs = OUT(INLET_VALVE);
 	sense.tank_full = false;
-	supervise(&rq, 100000);
+	supervise(&rq, 60000);
 	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
 	// a pause does not restart the valve time
 	rq.ctx = 0;
@@ -819,7 +819,7 @@ TEST(supervisor_filter)
 	supervise(&rq, 5000);
 	rq.ctx = CTX_CYCLE | CTX_VALVE;
 	rq.outputs = OUT(INLET_VALVE);
-	supervise(&rq, 79900);
+	supervise(&rq, 44900);
 	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
 	supervise(&rq, 200);
 	CHECK_EQ(sim.requested, 0);

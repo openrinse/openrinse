@@ -16,7 +16,7 @@
 #define EMPTY_WASH_MS		5000u
 #define PULSE_ON_MS		4000u
 #define PULSE_PERIOD_MS		6000u
-#define DRY_VALVE_MS		180000u		// YV refill; stock 100 s
+#define VALVE_FILL_MS		100000u		// YV fill before the start and refill in DRY; stock
 #define DOOR_DRY_PULSE_MS	1000u
 
 #define RINSE_LATE_MS		(LINK_RINSE_LATE_S * 1000u)
