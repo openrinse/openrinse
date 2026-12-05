@@ -131,11 +131,16 @@ function status(){
  }).catch(()=>{$('hs').textContent='no connection';timer=setTimeout(status,10000)});
  confirmPoll();
 }
+let cfTimer,cfType=null;
 function confirmPoll(){
+ clearTimeout(cfTimer);
  api('confirm').then(c=>{
   $('cf').hidden=!c.type;
   if(c.type)$('cf').textContent='Requires physical confirmation ('+c.type+(c.detail?': '+c.detail:'')+'): '+(c.safe_mode?'safe mode, keys blink, OK confirms':'OK confirms, < or > rejects')+'. '+(c.remaining_s|0)+' s left.';
- }).catch(()=>{});
+  if(cfType&&!c.type){status();if(cfType=='setting')load();else upd()}
+  cfType=c.type;
+  if(c.type)cfTimer=setTimeout(confirmPoll,1000);
+ }).catch(()=>{if(cfType)cfTimer=setTimeout(confirmPoll,3000)});
 }
 function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?'Done':err(r));status();return r})}
 
