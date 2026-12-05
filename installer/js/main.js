@@ -156,7 +156,7 @@ function refresh() {
   document.querySelector("#sub-stubby .eta").textContent = duration(stubbySeconds());
   document.querySelector("#sub-stm32 .eta").textContent = duration(STM32_BACKUP_S);
   document.querySelector("#sub-esp32 .eta").textContent =
-    `${duration(esp32BackupSeconds())} at ${baud()} Bd for a flash without erased areas, less otherwise`;
+    `${duration(esp32BackupSeconds())} at ${baud()} Bd (worst case, usually much faster)`;
   $("install-eta").textContent = `Duration: ${duration(stubbySeconds() + esp32InstallSeconds() + STM32_WRITE_S)}.`;
   if (state.restore)
     $("restore-eta").textContent =
