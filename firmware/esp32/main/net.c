@@ -1,4 +1,3 @@
-#include "ctrl.h"
 #include "mqtt.h"
 #include "net.h"
 #include "portal.h"
@@ -12,6 +11,5 @@ void net_start(void)
 	web_start();
 	update_start();
 	portal_register();
-	ctrl_start();
 	mqtt_start();
 }

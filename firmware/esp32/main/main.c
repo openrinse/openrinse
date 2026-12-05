@@ -82,7 +82,7 @@ const char *sys_ota_state(void)
 void sys_stacks(void (*fn)(const char *name, unsigned free_b, void *arg), void *arg)
 {
 	static const char *const names[] = {
-		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "ctrl", "httpd",
+		"link", "cmd", "taskLVGL", "input", "tone", "stm32_update", "log", "settings", "httpd",
 		"update", "confirm",
 		"tiT", "wifi", "wifi_mgr", "dns", "mdns", "sys_evt", "esp_timer", "mqtt_svc", "mqtt_task",
 	};
@@ -144,9 +144,9 @@ static void log_boot(void)
 	free(sum);
 }
 
-// New image is valid after: STM32 INFO received (any protocol), UI running, station address, 60 s uptime (design
-// 6.3). Without a station address a reset returns to the previous image, which could still connect. An image not
-// valid after ROLLBACK_AFTER_US returns to the previous one when no cycle or STM32 update runs.
+// New image is valid after: STM32 INFO received (any protocol), UI running, station address, 60 s uptime. Without
+// a station address a reset returns to the previous image, which could still connect. An image not valid after
+// ROLLBACK_AFTER_US returns to the previous one when no cycle or STM32 update runs.
 static void valid_check(void *arg)
 {
 	struct linkm_snapshot s;
@@ -162,7 +162,7 @@ static void valid_check(void *arg)
 		stm32_update_on_valid();
 		return;
 	}
-	if (now < ROLLBACK_AFTER_US || stm32_update_busy() || (s.status_valid && s.st.state != LINK_ST_IDLE))
+	if (now < ROLLBACK_AFTER_US || stm32_update_busy() || linkm_snap_running(&s))
 		return;
 	// one check period for the log task to store the record
 	if (!rollback_logged) {

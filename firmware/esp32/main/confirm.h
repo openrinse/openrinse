@@ -21,7 +21,6 @@ enum confirm_type {
 // Stored in the log (EV_CONFIRM): append only
 enum confirm_result {
 	CONFIRM_IDLE,			// no request finished since boot
-	CONFIRM_PENDING,
 	CONFIRM_CONFIRMED,
 	CONFIRM_REJECTED,
 	CONFIRM_EXPIRED,
@@ -42,8 +41,7 @@ struct confirm_info {
 	uint16_t remaining_s;
 	char detail[CONFIRM_DETAIL_MAX];
 	uint32_t seq;			// increments with every accepted request
-	uint8_t last_type;		// most recently finished request
-	uint8_t last_result;
+	uint8_t last_result;		// most recently finished request
 };
 
 int confirm_request(enum confirm_type type, const char *detail, confirm_fn fn, void *arg);

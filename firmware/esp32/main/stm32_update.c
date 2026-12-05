@@ -14,6 +14,7 @@
 #include "evlog.h"
 #include "link_image.h"
 #include "link_master.h"
+#include "lock.h"
 #include "stm32.h"
 #include "stm32_boot.h"
 #include "stm32_update.h"
@@ -41,8 +42,6 @@ static int attempts_cached = -1;
 static uint32_t req_starts;
 static uint32_t mismatch_logged_build;
 static uint32_t mismatch_logged_ver = 0xffffffffu;
-
-#define PROG(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
 
 static struct link_image_record img_rec;
 static bool img_valid;
@@ -192,7 +191,7 @@ static void step(uint8_t s, uint8_t percent)
 {
 	bool changed;
 
-	PROG(changed = prog.step != s || prog.percent != percent; prog.step = s; prog.percent = percent);
+	LOCKED(changed = prog.step != s || prog.percent != percent; prog.step = s; prog.percent = percent);
 	if (changed)
 		app_changed();
 }
@@ -271,7 +270,7 @@ static bool stm32_idle(const struct linkm_snapshot *s, uint32_t starts)
 		return s->incompatible_state == LINK_ST_IDLE;
 	if (!s->up)
 		return stm32_link_dead(s);
-	if (s->status_valid && s->st.state != LINK_ST_IDLE)
+	if (linkm_snap_running(s))
 		return false;
 	return s->starts == starts;
 }
@@ -308,14 +307,14 @@ static void run(uint32_t source, uint32_t starts)
 		goto fail;
 	evlog_esp(EV_UPDATE_OK, src_len, (uint32_t)((esp_timer_get_time() - t0) / 1000));
 	ESP_LOGI(TAG, "STM32 updated, %lu B", (unsigned long)src_len);
-	PROG(prog.state = UPD_DONE);
+	LOCKED(prog.state = UPD_DONE);
 	app_changed();
 	return;
 fail:
 	// After a failed erase or write BOOT0 stays high: the STM32 remains in the ROM bootloader, loads off
 	ESP_LOGE(TAG, "failed in %s: %s", stm32_update_step_str(prog.step), stm32_update_err_str(err));
 	evlog_esp(EV_UPDATE_FAIL, prog.step, err);
-	PROG(prog.state = UPD_FAILED; prog.err = err; prog.err_step = prog.step);
+	LOCKED(prog.state = UPD_FAILED; prog.err = err; prog.err_step = prog.step);
 	app_changed();
 }
 
@@ -352,13 +351,13 @@ static int request(const uint8_t *data, uint32_t len, uint32_t source)
 	linkm_get(&s);
 	if (!stm32_idle(&s, s.starts))
 		return s.up || s.incompatible ? UPD_ERR_CYCLE : UPD_ERR_LINK;
-	PROG(if (!busy) { busy = true; claimed = true; });
+	LOCKED(if (!busy) { busy = true; claimed = true; });
 	if (!claimed)
 		return UPD_ERR_BUSY;
 	req_starts = s.starts;
 	src = data;
 	src_len = len;
-	PROG(prog.state = UPD_RUNNING; prog.step = UPD_STEP_NONE; prog.percent = 0; prog.err = UPD_OK);
+	LOCKED(prog.state = UPD_RUNNING; prog.step = UPD_STEP_NONE; prog.percent = 0; prog.err = UPD_OK);
 	app_changed();
 	xTaskNotify(task, source, eSetValueWithOverwrite);
 	return UPD_OK;
@@ -371,10 +370,9 @@ int stm32_update_request(bool manual)
 	return request(img_start, img_rec.length, manual ? UPD_SRC_MANUAL : UPD_SRC_AUTO);
 }
 
-
 void stm32_update_progress(struct stm32_upd_progress *p)
 {
-	PROG(*p = prog);
+	LOCKED(*p = prog);
 }
 
 bool stm32_update_busy(void)

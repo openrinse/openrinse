@@ -44,8 +44,7 @@ static int64_t fade_end_us;
 static volatile bool alive;
 static bool remote_key;
 static volatile enum standby standby;
-static volatile bool standby_req, wake_req, pattern_req;
-static volatile bool standby_allowed;
+static volatile bool wake_req;
 
 // ---- navigation ----
 
@@ -128,7 +127,7 @@ static void track(const struct app_state *s)
 	for (size_t i = 0; i < sizeof(state_screens) / sizeof(state_screens[0]); i++)
 		if (state_screens[i]->track)
 			state_screens[i]->track(s);
-	if (s->link.status_valid && s->link.st.state != LINK_ST_IDLE)
+	if (linkm_snap_running(&s->link))
 		nav_home();
 }
 
@@ -316,7 +315,6 @@ static void standby_update(const struct screen *scr, const struct app_state *s, 
 	// STM32 resets are not a wake source: the panel is re-initialised in the background (panel_reinit)
 	bool event = inputs != inputs_were || s->link.stats.losses != losses;
 	int64_t timeout_us = settings_get(SET_STANDBY_S) * 1000000LL;
-	bool req = standby_req;
 
 	inputs_were = inputs;
 	losses = s->link.stats.losses;
@@ -325,9 +323,7 @@ static void standby_update(const struct screen *scr, const struct app_state *s, 
 		active_us = now;
 		standby_exit();
 	}
-	if (req)
-		standby_req = false;
-	if (standby == SB_AWAKE && scr->standby && (req || (timeout_us && now - active_us >= timeout_us)))
+	if (standby == SB_AWAKE && scr->standby && timeout_us && now - active_us >= timeout_us)
 		standby_enter();
 	if (standby == SB_FADING && now >= fade_end_us)
 		standby_dark();
@@ -356,10 +352,6 @@ static void tick(lv_timer_t *t)
 		// in standby a button only wakes, the touch key also acts
 		if (dark && k != KEY_TOUCH)
 			continue;
-		if (pattern_req) {
-			pattern_req = false;
-			continue;
-		}
 		scr = current(&st);
 		if ((k & KEY_REMOTE) && (k & ~KEY_REMOTE) == KEY_OK && scr->local_ok) {
 			lay_msg("%s", str(S_CONFIRM_LOCAL));
@@ -373,10 +365,8 @@ static void tick(lv_timer_t *t)
 	lay_begin(&st);
 	scr->render(&st);
 	lay_end();
-	lay_pattern(pattern_req);
-	standby_update(scr, &st, input || pattern_req);
+	standby_update(scr, &st, input);
 	lights_interior_update(&st, st.link.up && ui_cmd_pending() == CMD_COUNT);
-	standby_allowed = scr->standby;
 	alive = true;
 }
 
@@ -410,39 +400,6 @@ void ui_start(void)
 bool ui_running(void)
 {
 	return alive;
-}
-
-void ui_status(char *buf, size_t len)
-{
-	char in[160];
-	lv_mem_monitor_t mon = { 0 };
-	uint32_t last, max, count;
-
-	input_status(in, sizeof(in));
-	if (lvgl_port_lock(100)) {
-		lv_mem_monitor(&mon);
-		lvgl_port_unlock();
-	}
-	display_refr_stats(&last, &max, &count);
-	snprintf(buf, len, "ui alive=%d standby=%s lv_mem=%u free=%u max_used=%u refr_us=%lu max=%lu count=%lu %s\n",
-		 alive, ui_standby_state(), (unsigned)mon.total_size, (unsigned)mon.free_size, (unsigned)mon.max_used,
-		 (unsigned long)last, (unsigned long)max, (unsigned long)count, in);
-}
-
-bool ui_standby(void)
-{
-	if (!alive || !standby_allowed)
-		return false;
-	standby_req = true;
-	return true;
-}
-
-bool ui_pattern(bool on)
-{
-	if (!alive)
-		return false;
-	pattern_req = on;
-	return true;
 }
 
 bool ui_wake(void)

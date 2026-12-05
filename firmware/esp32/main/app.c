@@ -38,9 +38,7 @@ void app_get(struct app_state *s)
 	s->seq = get_seq();
 	linkm_get(&s->link);
 	stm32_update_progress(&s->upd);
-	cmd_last(&s->last_cmd);
 	s->cart_valid = cart_last(&s->cart);
-	s->settings_seq = settings_seq();
 	s->ip = wifi_ip_addr();
 	s->wifi_up = s->ip != 0;
 	s->wifi_state = wifi_state();
@@ -49,7 +47,6 @@ void app_get(struct app_state *s)
 	s->time_valid = wallclock_valid();
 	s->password_set = auth_is_set();
 	s->fault_acked = fault_acked;
-	update_brief(&s->update);
 	confirm_get(&s->confirm);
 	s->pump_warnings = pumps_warnings();
 	s->pump_warning_seq = pumps_warning_seq();

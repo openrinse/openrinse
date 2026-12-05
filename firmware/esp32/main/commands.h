@@ -1,4 +1,4 @@
-// Command layer: the single entry for machine commands from the device UI, control port, web UI and MQTT.
+// Command layer: the single entry for machine commands from the device UI, web UI and MQTT.
 // Permission rules are applied here; commands run one at a time in the commands task (link transactions, cassette
 // EEPROM access, recipe upload).
 //
@@ -23,7 +23,6 @@
 // Stored in the event log: append only
 enum cmd_src {
 	CMD_SRC_DEVICE,
-	CMD_SRC_CONTROL,		// TCP control port
 	CMD_SRC_WEB,
 	CMD_SRC_MQTT,
 };
@@ -89,18 +88,14 @@ struct cmd_done {
 void cmd_init(void);
 
 // Checks the rules and queues the command; does not block. Returns CMD_OK and the ticket, or the refusal. The
-// result is reported through cmd_last().
+// result is reported through cmd_last_src().
 int cmd_submit(const struct cmd_req *rq, enum cmd_src src, uint32_t *ticket);
 
 // Submits and waits for the result (network tasks only)
 int cmd_run(const struct cmd_req *rq, enum cmd_src src, int timeout_ms, struct cmd_done *out);
 
-// Last completed command of any source; ticket 0 before the first
-void cmd_last(struct cmd_done *d);
 // Last completed command of one source: not replaced by commands of other sources
 void cmd_last_src(enum cmd_src src, struct cmd_done *d);
-// A command is queued or executing
-bool cmd_busy(void);
 
 // ok, result, link and cassette fields of a command result (HTTP API, MQTT)
 struct cJSON;

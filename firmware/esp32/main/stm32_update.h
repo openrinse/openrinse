@@ -4,8 +4,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "sdkconfig.h"
-
 #include "link_image.h"
 #include "link_msg.h"
 

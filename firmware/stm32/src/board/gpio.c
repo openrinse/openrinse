@@ -12,7 +12,6 @@
 #define AUX1_PIN		PIN(7)		// PB7, EXTI in edgecap.c
 #define UV_DETECT_PIN		PIN(7)		// PF7
 
-
 // Not connected or function unknown; driven low as by the stock firmware
 #define UNUSED_PA		(PIN(5) | PIN(8) | PIN(11))
 #define UNUSED_PB		(PIN(3) | PIN(4) | PIN(5) | PIN(10) | PIN(11) | PIN(13) | PIN(14) | PIN(15))

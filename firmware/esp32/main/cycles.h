@@ -1,4 +1,4 @@
-// Wash cycles offered on the device and the control port. Fixed cycles are built into the STM32; custom cycles are
+// Wash cycles offered on the device and the network APIs. Fixed cycles are built into the STM32; custom cycles are
 // built here from the stock time and temperature presets and uploaded. No ESP-IDF dependencies (host tested).
 #pragma once
 
@@ -25,7 +25,7 @@ enum cycle_id {
 
 struct cycle_def {
 	const char *name;
-	const char *key;	// control port
+	const char *key;	// API name
 	uint8_t recipe;		// LINK_RCP_UPLOADED for custom
 	uint16_t duration_s;	// fixed cycles: nominal, without prime or purge
 	uint8_t max_temp_c;
@@ -48,7 +48,7 @@ const struct cycle_def *cycle_get(uint8_t id);
 int cycle_find(const char *key);
 // Fixed cycle name for a STATUS recipe id; "Custom" for uploaded recipes
 const char *cycle_recipe_name(uint8_t recipe);
-// Stable name for APIs (control port key)
+// Stable name for APIs
 const char *cycle_recipe_key(uint8_t recipe);
 
 bool custom_valid(uint8_t minutes, uint8_t temp_c);

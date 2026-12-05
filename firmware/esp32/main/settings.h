@@ -1,5 +1,5 @@
 // Settings schema and storage. One table describes every setting (name, type, default, range, access); the device
-// UI, control port, web UI and MQTT use it instead of setting-specific code.
+// UI, web UI and MQTT use it instead of setting-specific code.
 //
 // Values are held in RAM and returned without blocking. A change updates RAM at once and is written to NVS by the
 // settings task; a failed write is logged (EV_CONFIG_STORE_FAIL) and counted in settings_store_errors().
@@ -62,7 +62,7 @@ enum setting_type {
 
 // Access flags
 #define SETTING_DEVICE		0x01	// shown and changed on the device settings screen
-#define SETTING_REMOTE		0x02	// changed by network sources (control port, web UI, MQTT)
+#define SETTING_REMOTE		0x02	// changed by network sources (web UI, MQTT)
 #define SETTING_CONFIRM		0x04	// network change waits for a button press on the device
 #define SETTING_BOOT		0x08	// takes effect at the next boot
 #define SETTING_INTERNAL	0x10	// not listed, not changed by name
@@ -83,7 +83,7 @@ enum setting_src {
 };
 
 struct setting_def {
-	const char *name;		// control port, web UI, MQTT
+	const char *name;		// web UI, MQTT
 	const char *nvs_key;		// <= 15 characters; kept when a name changes
 	enum setting_type type;
 	uint8_t access;
@@ -122,7 +122,7 @@ int settings_set(enum setting_id id, uint32_t value, enum setting_src src);
 void settings_get_str(enum setting_id id, char *buf, size_t len);
 int settings_set_str(enum setting_id id, const char *value, enum setting_src src);
 
-// Text form used by the control port, web UI and MQTT; settings_parse validates and sets. A network change of a
+// Text form used by the web UI and MQTT; settings_parse validates and sets. A network change of a
 // SETTING_CONFIRM setting returns SETTINGS_ERR_CONFIRM and is applied after the button press (confirm.h);
 // SET_UPDATE_CONFIRM to on and SET_REMOTE_START to off are applied directly.
 int settings_parse(enum setting_id id, const char *text, enum setting_src src);

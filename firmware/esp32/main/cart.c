@@ -216,7 +216,6 @@ static uint8_t cassette_flags(const struct cart_info *ci)
 	return f;
 }
 
-
 static void log_flags(uint8_t flags, uint8_t count)
 {
 	if (flags & LINK_START_PRIME)
@@ -367,7 +366,6 @@ const char *cart_res_str(enum cart_res res)
 		[CART_ERR_TYPE]		= "Unknown cassette type",
 		[CART_ERR_WRITE]	= "Cassette write failed",
 		[CART_ERR_VERIFY]	= "Cassette verify failed",
-		[CART_ERR_BUSY]		= "Busy",
 		[CART_ERR_RECIPE]	= "Invalid cycle",
 	};
 

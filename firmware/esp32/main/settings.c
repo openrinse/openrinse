@@ -14,6 +14,7 @@
 #include "confirm.h"
 #include "cycles.h"
 #include "evlog.h"
+#include "lock.h"
 #include "rtttl.h"
 #include "mqtt_ha.h"
 #include "settings.h"
@@ -231,8 +232,6 @@ static uint32_t dirty;
 static uint32_t seq;
 static uint32_t store_errors;
 static TaskHandle_t task;
-
-#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
 
 static bool valid_id(enum setting_id id)
 {

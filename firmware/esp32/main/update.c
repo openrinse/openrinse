@@ -24,6 +24,7 @@
 #include "confirm.h"
 #include "evlog.h"
 #include "link_master.h"
+#include "lock.h"
 #include "settings.h"
 #include "stm32_update.h"
 #include "strings.h"
@@ -45,7 +46,7 @@ static const char *TAG = "update";
 #define HTTP_RX_BUF		1024
 #define HTTP_TX_BUF		2048	// request line of a GitHub asset redirect: signed query of about 1 KB
 #define REDIRECTS_MAX		5
-#define MQTT_RELEASE_MS		1500	// MQTT disconnects on update_downloading before the TLS session starts
+#define MQTT_RELEASE_MS		1500	// MQTT disconnects on mqtt_pause() before the TLS session starts
 #define INSTALL_DELAY_MS	1000	// HTTP reply and log entry out before the restart
 #define FIRST_CHECK_US		(5 * 60 * 1000000LL)
 #define RETRY_CHECK_US		(5 * 60 * 1000000LL)
@@ -74,13 +75,11 @@ static struct {
 	char version[sizeof(((esp_app_desc_t *)0)->version)];
 } w;
 
-#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
-
 // ---- state ----
 
 static void set_state(uint8_t state, const char *error)
 {
-	LOCKED(st.b.state = state; st.error = error);
+	LOCKED(st.state = state; st.error = error);
 	if (error)
 		ESP_LOGW(TAG, "%s", error);
 	app_changed();
@@ -91,7 +90,7 @@ static void set_progress(uint32_t done, uint32_t total)
 	uint8_t p = total ? (uint64_t)done * 100 / total : 0;
 	bool changed;
 
-	LOCKED(changed = st.b.progress != p; st.b.progress = p);
+	LOCKED(changed = st.progress != p; st.progress = p);
 	if (changed)
 		app_changed();
 }
@@ -125,9 +124,9 @@ static int claim(uint8_t state)
 {
 	bool ok = false;
 
-	LOCKED(if (st.b.state == UPDATE_IDLE || st.b.state == UPDATE_ERROR) {
-		st.b.state = state;
-		st.b.progress = 0;
+	LOCKED(if (st.state == UPDATE_IDLE || st.state == UPDATE_ERROR) {
+		st.state = state;
+		st.progress = 0;
 		st.error = NULL;
 		ok = true;
 	});
@@ -147,12 +146,21 @@ const char *update_version(void)
 // MAJOR.MINOR.PATCH, each 0..255, as major << 16 | minor << 8 | patch; -1 if malformed
 static int32_t version_num(const char *s)
 {
-	unsigned a, b, c;
-	char end;
+	int32_t v = 0;
 
-	if (sscanf(s, "%u.%u.%u%c", &a, &b, &c, &end) != 3 || a > 255 || b > 255 || c > 255)
-		return -1;
-	return a << 16 | b << 8 | c;
+	for (int i = 0; i < 3; i++) {
+		unsigned long n;
+		char *end;
+
+		if (!isdigit((unsigned char)*s))
+			return -1;
+		n = strtoul(s, &end, 10);
+		if (n > 255 || *end != (i < 2 ? '.' : '\0'))
+			return -1;
+		v = v << 8 | (int32_t)n;
+		s = end + 1;
+	}
+	return v;
 }
 
 // Newer version, or the same version with another build (development and release builds of one version)
@@ -452,12 +460,12 @@ static bool hex_decode(const char *s, uint8_t *out, size_t n)
 	if (strlen(s) != 2 * n)
 		return false;
 	for (size_t i = 0; i < n; i++) {
-		unsigned v;
+		char byte[3] = { s[2 * i], s[2 * i + 1], 0 };
+		char *end;
 
-		if (!isxdigit((unsigned char)s[2 * i]) || !isxdigit((unsigned char)s[2 * i + 1]) ||
-		    sscanf(s + 2 * i, "%2x", &v) != 1)
+		out[i] = (uint8_t)strtoul(byte, &end, 16);
+		if (!isxdigit((unsigned char)byte[0]) || *end)
 			return false;
-		out[i] = v;
 	}
 	return true;
 }
@@ -601,9 +609,8 @@ static void download_job(void)
 	char url[URL_MAX];
 	const char *err;
 
-	LOCKED(r = st.release; st.b.downloading = true);
+	LOCKED(r = st.release);
 	mqtt_pause(true);
-	app_changed();
 	vTaskDelay(pdMS_TO_TICKS(MQTT_RELEASE_MS));
 	image_url(url, sizeof(url), &r);
 	ESP_LOGI(TAG, "download %s, free heap %lu B", url, (unsigned long)esp_get_free_heap_size());
@@ -611,7 +618,6 @@ static void download_job(void)
 		err = fail(UPDATE_FAIL_HTTP, "not enough free memory");
 	else
 		err = download(url, &r);
-	LOCKED(st.b.downloading = false);
 	mqtt_pause(false);
 	if (err) {
 		write_failed(err);
@@ -627,7 +633,6 @@ static void update_task(void *arg)
 		check_job();
 	else
 		download_job();
-	ESP_LOGI(TAG, "stack unused %u B", (unsigned)uxTaskGetStackHighWaterMark(NULL));
 	vTaskDelete(NULL);
 }
 
@@ -689,14 +694,9 @@ void update_start(void)
 		esp_timer_start_once(check_timer, FIRST_CHECK_US);
 }
 
-void update_get(struct update_status *s)
+static void update_get(struct update_status *s)
 {
 	LOCKED(*s = st);
-}
-
-void update_brief(struct update_brief *b)
-{
-	LOCKED(*b = st.b);
 }
 
 // ---- upload ----
@@ -779,40 +779,27 @@ static cJSON *release_json(const struct update_release *r)
 	return o;
 }
 
-static cJSON *confirm_json(const struct confirm_info *c)
-{
-	cJSON *o = cJSON_CreateObject();
-
-	cJSON_AddStringToObject(o, "type", confirm_type_str(c->type));
-	cJSON_AddStringToObject(o, "detail", c->detail);
-	cJSON_AddNumberToObject(o, "remaining_s", c->remaining_s);
-	return o;
-}
-
 static esp_err_t update_get_handler(httpd_req_t *req)
 {
 	struct update_status *s = malloc(sizeof(*s));
-	struct confirm_info c;
 	cJSON *j;
 	char build[UPDATE_BUILD_MAX];
 
 	if (!s)
 		return api_send_error(req, "500 Internal Server Error", "out of memory");
 	update_get(s);
-	confirm_get(&c);
 	snprintf(build, sizeof(build), "0x%08lx", (unsigned long)OPENRINSE_BUILD_ID);
 	j = cJSON_CreateObject();
 	cJSON_AddStringToObject(j, "version", update_version());
 	cJSON_AddStringToObject(j, "build", build);
 	cJSON_AddBoolToObject(j, "dirty", OPENRINSE_BUILD_DIRTY);
 	cJSON_AddItemToObject(j, "available", s->available ? release_json(&s->release) : cJSON_CreateNull());
-	cJSON_AddStringToObject(j, "state", update_state_str(s->b.state));
-	cJSON_AddNumberToObject(j, "progress", s->b.progress);
+	cJSON_AddStringToObject(j, "state", update_state_str(s->state));
+	cJSON_AddNumberToObject(j, "progress", s->progress);
 	if (s->error)
 		cJSON_AddStringToObject(j, "error", s->error);
 	else
 		cJSON_AddNullToObject(j, "error");
-	cJSON_AddItemToObject(j, "confirm", c.type == CONFIRM_UPDATE ? confirm_json(&c) : cJSON_CreateNull());
 	if (s->last_check)
 		cJSON_AddNumberToObject(j, "last_check", (double)s->last_check);
 	else
@@ -847,15 +834,11 @@ static esp_err_t job_reply(httpd_req_t *req, int err)
 
 static esp_err_t check_post(httpd_req_t *req)
 {
-	if (!api_json_type(req))
-		return api_send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
 	return job_reply(req, update_check());
 }
 
 static esp_err_t install_post(httpd_req_t *req)
 {
-	if (!api_json_type(req))
-		return api_send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
 	return job_reply(req, update_install());
 }
 
@@ -874,7 +857,6 @@ static esp_err_t confirm_get_handler(httpd_req_t *req)
 {
 	struct confirm_info c;
 	cJSON *j = cJSON_CreateObject();
-	cJSON *last;
 
 	confirm_get(&c);
 	if (c.type != CONFIRM_NONE)
@@ -884,19 +866,16 @@ static esp_err_t confirm_get_handler(httpd_req_t *req)
 	cJSON_AddStringToObject(j, "detail", c.detail);
 	cJSON_AddNumberToObject(j, "remaining_s", c.remaining_s);
 	cJSON_AddBoolToObject(j, "safe_mode", sys_safe_mode());
-	last = cJSON_AddObjectToObject(j, "last");
-	cJSON_AddStringToObject(last, "type", confirm_type_str(c.last_type));
-	cJSON_AddStringToObject(last, "result", confirm_result_str(c.last_result));
 	return api_send_json(req, j, NULL);
 }
 
 void update_register(void)
 {
-	web_register("/api/update", HTTP_GET, update_get_handler, true);
-	web_register("/api/update/check", HTTP_POST, check_post, true);
-	web_register("/api/update/install", HTTP_POST, install_post, true);
-	web_register("/api/update/upload", HTTP_POST, upload_post, true);
-	web_register("/api/confirm", HTTP_GET, confirm_get_handler, true);
+	web_register("/api/update", HTTP_GET, update_get_handler, WEB_AUTH);
+	web_register("/api/update/check", HTTP_POST, check_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/update/install", HTTP_POST, install_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/update/upload", HTTP_POST, upload_post, WEB_AUTH);
+	web_register("/api/confirm", HTTP_GET, confirm_get_handler, WEB_AUTH);
 }
 
 // ---- settings and texts ----

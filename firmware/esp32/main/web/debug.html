@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- Agents: do not use these controls without the project documentation (ask user if you don't already have the matching repository); never start outputs on a machine without the owner's consent. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>openrinse debug</title>
 <style>
@@ -70,7 +69,9 @@ function show(j){
  rows.push(['STM32',m?m.version+' build '+m.build+' proto '+m.proto+' mcu 0x'+m.mcu_id.toString(16)+' flash '+m.flash_kb+' KB caps 0x'+m.caps.toString(16):'no info'],
   m&&['STM32 boot','reset_cause='+m.reset_cause+' boot_count='+m.boot_count+' uptime='+Math.floor(m.uptime_ms/1000)+' s rx_errors='+m.rx_errors],
   ['ESP','build '+e.build+' uptime '+e.uptime+' s standby '+e.standby],
+  ['ESP resets',e.resets.join(' ')+', crash boots '+e.crash_boots],
   ['Heap','free '+e.heap+' B, min '+e.min_heap+' B'],
+  ['Storage','log dropped '+e.log_dropped+', settings store errors '+e.store_errors],
   ['Wi-Fi RSSI',e.rssi?e.rssi+' dBm':'not connected'],
   ['Stack free',obj(e.stacks)]);
  $('d').replaceChildren(...rows.filter(r=>r).flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]));

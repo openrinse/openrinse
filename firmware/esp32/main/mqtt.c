@@ -15,6 +15,7 @@
 #include "commands.h"
 #include "cycles.h"
 #include "evlog.h"
+#include "lock.h"
 #include "mqtt.h"
 #include "mqtt_ha.h"
 #include "settings.h"
@@ -57,7 +58,6 @@ struct pending {
 };
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
-#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
 
 // Shared with the esp-mqtt task and readers: under lock
 static enum mqtt_state state;
@@ -366,7 +366,7 @@ static void select_cycle(const char *name)
 	int c = mqtt_ha_cycle_find(name);
 
 	linkm_get(&s);
-	if (s.status_valid && s.st.state != LINK_ST_IDLE) {
+	if (linkm_snap_running(&s)) {
 		publish_cycle();
 		cmd_result("cycle", CMD_ERR_STATE, NULL, -1);
 		return;
@@ -470,7 +470,7 @@ static void check_pending(void)
 	pending.ticket = 0;
 }
 
-// remote_start is changed on the device or the control port only: MQTT must not unlock its own starts
+// MQTT must not unlock its own starts: remote_start is refused
 static void set_setting(const char *name, const char *value)
 {
 	int sid = settings_find(name);

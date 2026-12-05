@@ -10,6 +10,7 @@
 #include "confirm.h"
 #include "evlog.h"
 #include "link_master.h"
+#include "lock.h"
 
 static const char *TAG = "confirm";
 
@@ -23,8 +24,6 @@ static int64_t deadline_us;
 static int8_t decision = DECISION_NONE;
 static confirm_fn done_fn;
 static void *done_arg;
-
-#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
 
 static uint8_t wait_result(void)
 {
@@ -50,7 +49,7 @@ static void confirm_task(void *arg)
 	void *fn_arg;
 
 	LOCKED(type = info.type; fn = done_fn; fn_arg = done_arg;
-	       info.type = CONFIRM_NONE; info.detail[0] = 0; info.last_type = type; info.last_result = res);
+	       info.type = CONFIRM_NONE; info.detail[0] = 0; info.last_result = res);
 	evlog_esp(EV_CONFIRM, type, res);
 	ESP_LOGI(TAG, "%s: %s", confirm_type_str(type), confirm_result_str(res));
 	app_changed();
@@ -110,7 +109,7 @@ const char *confirm_type_str(int type)
 const char *confirm_result_str(int result)
 {
 	static const char *const names[] = {
-		[CONFIRM_IDLE] = "idle", [CONFIRM_PENDING] = "pending", [CONFIRM_CONFIRMED] = "confirmed",
+		[CONFIRM_IDLE] = "idle", [CONFIRM_CONFIRMED] = "confirmed",
 		[CONFIRM_REJECTED] = "rejected", [CONFIRM_EXPIRED] = "expired", [CONFIRM_CANCELLED] = "cancelled",
 	};
 

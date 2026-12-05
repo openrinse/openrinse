@@ -13,6 +13,7 @@
 #include "app.h"
 #include "status.h"
 #include "debug.h"
+#include "evlog.h"
 #include "link_master.h"
 #include "settings.h"
 #include "sys.h"
@@ -93,7 +94,6 @@ static void add_link(cJSON *j, const struct linkm_snapshot *s)
 	cJSON *o = cJSON_AddObjectToObject(j, "link");
 
 	cJSON_AddBoolToObject(o, "up", s->up);
-	cJSON_AddBoolToObject(o, "ever_up", s->ever_up);
 	cJSON_AddBoolToObject(o, "suspended", s->suspended);
 	cJSON_AddBoolToObject(o, "incompatible", s->incompatible);
 	cJSON_AddNumberToObject(o, "down_ms", s->down_ms);
@@ -173,10 +173,13 @@ static void add_stack(const char *name, unsigned free_b, void *arg)
 static void add_esp(cJSON *j)
 {
 	struct wifi_info wi;
+	uint8_t resets[SYS_RESET_HIST_LEN];
 	char buf[24];
 	cJSON *o = cJSON_AddObjectToObject(j, "esp");
+	cJSON *r;
 
 	wifi_info(&wi);
+	sys_reset_history(resets);
 	status_build(buf, sizeof(buf));
 	cJSON_AddStringToObject(o, "build", buf);
 	cJSON_AddNumberToObject(o, "uptime", (double)(esp_timer_get_time() / 1000000));
@@ -184,6 +187,12 @@ static void add_esp(cJSON *j)
 	cJSON_AddNumberToObject(o, "min_heap", esp_get_minimum_free_heap_size());
 	cJSON_AddNumberToObject(o, "rssi", wi.rssi);
 	cJSON_AddStringToObject(o, "standby", ui_standby_state());
+	r = cJSON_AddArrayToObject(o, "resets");
+	for (int i = 0; i < SYS_RESET_HIST_LEN; i++)
+		cJSON_AddItemToArray(r, cJSON_CreateNumber(resets[i]));
+	cJSON_AddNumberToObject(o, "crash_boots", sys_crash_boots());
+	cJSON_AddNumberToObject(o, "log_dropped", evlog_dropped());
+	cJSON_AddNumberToObject(o, "store_errors", settings_store_errors());
 	sys_stacks(add_stack, cJSON_AddObjectToObject(o, "stacks"));
 }
 
@@ -202,11 +211,6 @@ static esp_err_t debug_get(httpd_req_t *req)
 }
 
 // ---- controls ----
-
-static esp_err_t refuse_type(httpd_req_t *req)
-{
-	return api_send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
-}
 
 static esp_err_t refuse_remote(httpd_req_t *req)
 {
@@ -263,8 +267,6 @@ static esp_err_t service_post(httpd_req_t *req)
 	bool ok;
 	int res;
 
-	if (!api_json_type(req))
-		return refuse_type(req);
 	b = api_recv_json(req);
 	ok = b && parse_service(b, &sv);
 	cJSON_Delete(b);
@@ -287,8 +289,6 @@ static esp_err_t key_post(httpd_req_t *req)
 	cJSON *b, *j;
 	int id;
 
-	if (!api_json_type(req))
-		return refuse_type(req);
 	if (!settings_get(SET_REMOTE_START))
 		return refuse_remote(req);
 	b = api_recv_json(req);
@@ -305,9 +305,9 @@ static esp_err_t key_post(httpd_req_t *req)
 
 void debug_register(void)
 {
-	web_register("/debug", HTTP_GET, page_get, true);
-	web_register("/api/frame", HTTP_GET, frame_get, true);
-	web_register("/api/debug", HTTP_GET, debug_get, true);
-	web_register("/api/service", HTTP_POST, service_post, true);
-	web_register("/api/key", HTTP_POST, key_post, true);
+	web_register("/debug", HTTP_GET, page_get, WEB_AUTH);
+	web_register("/api/frame", HTTP_GET, frame_get, WEB_AUTH);
+	web_register("/api/debug", HTTP_GET, debug_get, WEB_AUTH);
+	web_register("/api/service", HTTP_POST, service_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/key", HTTP_POST, key_post, WEB_AUTH | WEB_JSON);
 }

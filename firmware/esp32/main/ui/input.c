@@ -1,4 +1,3 @@
-#include <stdio.h>
 
 #include "driver/gpio.h"
 #include "driver/touch_sens.h"
@@ -27,13 +26,10 @@ static const char *TAG = "ui";
 static const int btn_pin[BTN_COUNT] = { PIN_BTN_PREV, PIN_BTN_NEXT, PIN_BTN_OK };
 static int btn_idle[BTN_COUNT];
 static volatile bool btn_down[BTN_COUNT];
-static volatile unsigned btn_presses[BTN_COUNT];
 
 static touch_sensor_handle_t touch;
 static touch_channel_handle_t touch_ch;
 static uint32_t touch_base;
-static volatile uint32_t touch_smooth;
-static volatile unsigned touch_events;
 static volatile uint32_t user_inputs;
 
 static QueueHandle_t key_q;
@@ -127,7 +123,6 @@ static void input_task(void *arg)
 			bool down = gpio_get_level(btn_pin[i]) != btn_idle[i];
 
 			if (down && !btn_down[i]) {
-				btn_presses[i]++;
 				key_event(i);
 				user_inputs++;
 			}
@@ -137,10 +132,8 @@ static void input_task(void *arg)
 		if (prev_held == HOLD_BACK_MS / INPUT_PERIOD_MS)
 			key_event(KEY_BACK);
 		touch_channel_read_data(touch_ch, TOUCH_CHAN_DATA_TYPE_SMOOTH, &smooth);
-		touch_smooth = smooth;
 		touch_run = touch_active(smooth) ? touch_run + 1 : 0;
 		if (touch_run == TOUCH_DEBOUNCE_SAMPLES && !was_touched) {
-			touch_events++;
 			was_touched = true;
 			if (touch_accept())
 				key_event(KEY_TOUCH);
@@ -178,11 +171,4 @@ bool input_key(uint8_t *key)
 uint32_t input_count(void)
 {
 	return user_inputs;
-}
-
-void input_status(char *buf, size_t len)
-{
-	snprintf(buf, len, "buttons prev=%u next=%u ok=%u idle=%d%d%d touch=%lu base=%lu events=%u",
-		 btn_presses[KEY_PREV], btn_presses[KEY_NEXT], btn_presses[KEY_OK], btn_idle[0], btn_idle[1],
-		 btn_idle[2], (unsigned long)touch_smooth, (unsigned long)touch_base, touch_events);
 }

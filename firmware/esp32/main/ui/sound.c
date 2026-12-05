@@ -102,7 +102,6 @@ static bool wait(uint32_t ms, int m)
 	return false;
 }
 
-
 // Text of melody m in text[]; false: none
 static bool load(int m)
 {

@@ -276,7 +276,6 @@ static const char *const esp_names[] = {
 	[EV_CONFIG]		= "CONFIG",
 	[EV_REMOTE_REFUSED]	= "REMOTE_REFUSED",
 	[EV_CART_USE]		= "CART_USE",
-	[EV_CART_RESTORE]	= "CART_RESTORE",
 	[EV_CART_NO_DOSE]	= "CART_NO_DOSE",
 	[EV_CART_REWIND]	= "CART_REWIND",
 	[EV_CART_PRIME]		= "CART_PRIME",
@@ -315,8 +314,8 @@ static const char *const stm_names[] = {
 
 #define NAME(tab, i)	((i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")
 
-// Local wall time, or uptime for records written without valid time
-void evlog_time(const struct evlog_rec *r, char *buf, size_t len)
+// time=<local ISO time>, unix=<s> without time zone data, or t=<uptime s>
+static void evlog_time(const struct evlog_rec *r, char *buf, size_t len)
 {
 	struct tm tm;
 
@@ -331,7 +330,7 @@ void evlog_time(const struct evlog_rec *r, char *buf, size_t len)
 
 size_t evlog_format(const struct evlog_rec *r, char *buf, size_t len)
 {
-	char t[32];
+	char t[64];
 	int n;
 
 	evlog_time(r, t, sizeof(t));

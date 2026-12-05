@@ -5,7 +5,7 @@ set(WEB_DIR ${CMAKE_CURRENT_LIST_DIR}/web)
 set(WEB_GZ_DIR ${CMAKE_BINARY_DIR}/web)
 set(WEB_PAGES index.html debug.html)
 
-set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "ctrl.c" "cycles.c" "debug.c" "dns.c" "evlog.c"
+set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "cycles.c" "debug.c" "dns.c" "evlog.c"
 	"link_master.c" "net.c" "portal.c" "pumps.c" "rtttl.c" "settings.c" "status.c" "mqtt.c" "mqtt_ha.c" "confirm.c" "stm32.c"
 	"stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/fonts/font_body.c" "ui/fonts/font_display.c"
 	"ui/fonts/font_headline.c" "ui/fonts/font_hero.c" "ui/fonts/font_icon.c" "ui/fonts/font_label.c" "ui/fonts/font_small.c" "ui/fonts/font_title.c"

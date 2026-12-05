@@ -21,7 +21,6 @@
 #include "wallclock.h"
 #include "wifi.h"
 
-
 static const char *TAG = "wifi";
 
 #define FAILURES_PORTAL		10
@@ -382,7 +381,6 @@ static void wifi_task(void *arg)
 }
 
 // ---- start ----
-
 
 static void mdns_start(void)
 {

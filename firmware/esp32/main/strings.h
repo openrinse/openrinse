@@ -47,7 +47,7 @@ enum str_id {
 	S_SET_TZ,
 	S_SET_TZ_HINT,
 	S_SET_NTP,
-	S_SET_NTP_HINT,			// "Empty: server from DHCP. Example: time.cloudflare.com"
+	S_SET_NTP_HINT,
 	S_SET_MQTT_URI,
 	S_SET_MQTT_URI_HINT,
 	S_SET_MQTT_USER,
@@ -240,9 +240,6 @@ enum str_id {
 	S_CONFIRM_DONE,
 	S_CONFIRM_REJECTED,
 	S_UPDATE_VERSION,
-
-	// viewport test pattern
-	S_PATTERN,
 
 	S_COUNT
 };

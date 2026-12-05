@@ -4,8 +4,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "sdkconfig.h"
-
 #include "cycles.h"
 #include "link_msg.h"
 
@@ -35,7 +33,6 @@ enum cart_res {
 	CART_ERR_TYPE,
 	CART_ERR_WRITE,
 	CART_ERR_VERIFY,
-	CART_ERR_BUSY,
 	CART_ERR_RECIPE,
 };
 

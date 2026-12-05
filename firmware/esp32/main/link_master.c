@@ -535,7 +535,7 @@ bool linkm_cycle_running(void)
 {
 	bool running;
 
-	SNAP(running = snap.status_valid && snap.st.state != LINK_ST_IDLE);
+	SNAP(running = linkm_snap_running(&snap));
 	return running;
 }
 

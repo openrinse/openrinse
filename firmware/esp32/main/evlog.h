@@ -34,7 +34,6 @@ enum evlog_esp {
 	EV_CONFIG,		// a: enum evlog_setting << 24 | value (string: length), b: enum setting_src
 	EV_REMOTE_REFUSED,	// network start refused, remote_start off; a: enum cycle_id
 	EV_CART_USE,		// cassette counter decremented at cycle start; a: count after, b: count before
-	EV_CART_RESTORE,	// start refused after the decrement, counter written back; a: count, b: write result
 	EV_CART_NO_DOSE,	// cycle started without dosing; a: 0 cassette empty, 1 no cassette
 	EV_CART_REWIND,		// a: count, b: enum cmd_src
 	EV_CART_PRIME,		// new cassette, prime requested; a: count before the cycle
@@ -97,12 +96,11 @@ struct evlog_rec {
 	uint8_t code;
 	uint8_t stm_phase;
 	uint8_t stm_boot;
-	uint16_t flags;			// EVLOG_TIME_UNIX, EVLOG_FORMAT_MASK
+	uint16_t flags;			// EVLOG_TIME_UNIX
 	uint16_t crc;
 };
 
 #define EVLOG_TIME_UNIX		(1u << 15)	// valid wall time when the record was written
-#define EVLOG_FORMAT_MASK	(0xfu << 8)	// record layout version, 0
 
 void evlog_init(void);
 uint16_t evlog_esp_boot(void);
@@ -114,7 +112,5 @@ void evlog_stm32(const struct link_log_entry *e, uint16_t idx);
 
 // Calls fn for the newest n records, oldest first
 void evlog_each_latest(unsigned n, void (*fn)(const struct evlog_rec *r, void *arg), void *arg);
-// time=<local ISO time>, unix=<s> without time zone data, or t=<uptime s>
-void evlog_time(const struct evlog_rec *r, char *buf, size_t len);
 size_t evlog_format(const struct evlog_rec *r, char *buf, size_t len);
 uint32_t evlog_dropped(void);

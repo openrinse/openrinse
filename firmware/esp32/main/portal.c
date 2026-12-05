@@ -283,10 +283,10 @@ void portal_register(void)
 		"/generate_204", "/hotspot-detect.html", "/connecttest.txt", "/ncsi.txt",
 	};
 
-	web_register("/setup", HTTP_GET, setup_get, false);
-	web_register("/setup", HTTP_POST, setup_post, false);
-	web_register("/setup/scan", HTTP_GET, scan_get, false);
+	web_register("/setup", HTTP_GET, setup_get, 0);
+	web_register("/setup", HTTP_POST, setup_post, 0);
+	web_register("/setup/scan", HTTP_GET, scan_get, 0);
 	for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); i++)
-		web_register(probes[i], HTTP_GET, redirect_or_404, false);
+		web_register(probes[i], HTTP_GET, redirect_or_404, 0);
 	httpd_register_err_handler(web_server(), HTTPD_404_NOT_FOUND, not_found);
 }

@@ -1,4 +1,4 @@
-// Web, API and control port password: PBKDF2-HMAC-SHA256 hash in NVS
+// Web and API password: PBKDF2-HMAC-SHA256 hash in NVS
 #pragma once
 
 #include <stdbool.h>

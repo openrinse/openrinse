@@ -68,7 +68,6 @@ void hw_watchdog_kick(void)
 	IWDG->KR = IWDG_KEY_RELOAD;
 }
 
-
 void hw_init(void)
 {
 	board_reset_cause_init();

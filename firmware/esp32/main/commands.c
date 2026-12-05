@@ -12,6 +12,7 @@
 #include "commands.h"
 #include "evlog.h"
 #include "link_master.h"
+#include "lock.h"
 #include "settings.h"
 #include "stm32_update.h"
 #include "update.h"
@@ -33,17 +34,8 @@ struct item {
 static QueueHandle_t q;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t next_ticket;
-static unsigned pending;
-static struct cmd_done last;
 static struct cmd_done last_src[SRC_COUNT];
 static struct cmd_done ring[DONE_RING];
-
-#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
-
-static bool cycle_running(const struct linkm_snapshot *s)
-{
-	return s->status_valid && s->st.state != LINK_ST_IDLE;
-}
 
 static int check(const struct cmd_req *rq, enum cmd_src src)
 {
@@ -63,7 +55,7 @@ static int check(const struct cmd_req *rq, enum cmd_src src)
 		return CMD_ERR_STATE;
 	linkm_get(&s);
 	if (rq->type == CMD_STM32_UPDATE || rq->type == CMD_REBOOT || rq->type == CMD_FW_SWITCH)
-		return cycle_running(&s) ? CMD_ERR_STATE : CMD_OK;
+		return linkm_snap_running(&s) ? CMD_ERR_STATE : CMD_OK;
 	return s.incompatible ? CMD_ERR_INCOMPATIBLE : CMD_OK;
 }
 
@@ -180,7 +172,7 @@ static void execute(const struct item *it, struct cmd_done *d)
 
 static void publish(const struct cmd_done *d)
 {
-	LOCKED(last = *d; last_src[d->src] = *d; ring[d->ticket % DONE_RING] = *d; pending--);
+	LOCKED(last_src[d->src] = *d; ring[d->ticket % DONE_RING] = *d);
 	app_changed();
 }
 
@@ -242,11 +234,9 @@ int cmd_submit(const struct cmd_req *rq, enum cmd_src src, uint32_t *ticket)
 	res = check(rq, src);
 	if (res != CMD_OK)
 		return res;
-	LOCKED(it.ticket = ++next_ticket; if (!it.ticket) it.ticket = ++next_ticket; pending++);
-	if (xQueueSend(q, &it, 0) != pdTRUE) {
-		LOCKED(pending--);
+	LOCKED(it.ticket = ++next_ticket; if (!it.ticket) it.ticket = ++next_ticket);
+	if (xQueueSend(q, &it, 0) != pdTRUE)
 		return CMD_ERR_BUSY;
-	}
 	if (ticket)
 		*ticket = it.ticket;
 	return CMD_OK;
@@ -285,11 +275,6 @@ int cmd_run(const struct cmd_req *rq, enum cmd_src src, int timeout_ms, struct c
 	return CMD_ERR_TIMEOUT;
 }
 
-void cmd_last(struct cmd_done *d)
-{
-	LOCKED(*d = last);
-}
-
 void cmd_last_src(enum cmd_src src, struct cmd_done *d)
 {
 	if ((unsigned)src >= SRC_COUNT) {
@@ -297,14 +282,6 @@ void cmd_last_src(enum cmd_src src, struct cmd_done *d)
 		return;
 	}
 	LOCKED(*d = last_src[src]);
-}
-
-bool cmd_busy(void)
-{
-	unsigned n;
-
-	LOCKED(n = pending);
-	return n != 0;
 }
 
 void cmd_result_json(struct cJSON *j, int res, const struct cmd_done *d)

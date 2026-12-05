@@ -9,7 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-
 enum update_state {
 	UPDATE_IDLE,
 	UPDATE_CHECKING,
@@ -65,14 +64,9 @@ struct update_release {
 	char notes[UPDATE_NOTES_MAX];
 };
 
-struct update_brief {
+struct update_status {
 	uint8_t state;			// enum update_state
 	uint8_t progress;		// percent written
-	bool downloading;		// download with its TLS session; MQTT stays disconnected while set
-};
-
-struct update_status {
-	struct update_brief b;
 	bool available;			// release is newer than the running image
 	const char *error;		// last error or rejection, NULL if none
 	int64_t last_check;		// Unix time of the last successful check; 0: none or no wall time
@@ -81,11 +75,9 @@ struct update_status {
 
 // Periodic check: first after 5 min, then every 24 h with update_check on
 void update_start(void);
-// REST routes and POST /ota; called by web_start()
+// REST routes; called by web_start()
 void update_register(void);
 
-void update_get(struct update_status *s);
-void update_brief(struct update_brief *b);
 int update_check(void);
 // Downloads the checked release; installs after confirmation
 int update_install(void);

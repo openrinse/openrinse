@@ -228,8 +228,6 @@ static const char *const table[S_COUNT] = {
 	[S_CONFIRM_DONE]			= "Confirmed",
 	[S_CONFIRM_REJECTED]			= "Rejected",
 	[S_UPDATE_VERSION]			= "%s \xe2\x86\x92 %s",
-
-	[S_PATTERN]				= "320 x 240\nlines at inset 0..19 px\nred 0, 10   blue 5, 15",
 };
 
 const char *str(enum str_id id)

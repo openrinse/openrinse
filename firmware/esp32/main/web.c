@@ -35,7 +35,7 @@ static struct {
 
 struct route {
 	web_handler_t handler;
-	bool auth;
+	unsigned flags;
 };
 
 static struct route routes[WEB_ROUTES_MAX];
@@ -150,6 +150,15 @@ bool web_recv(httpd_req_t *req, char *buf, int len)
 	return true;
 }
 
+// Cross-site form posts cannot set this type without a CORS preflight, which is not answered
+static bool json_type(httpd_req_t *req)
+{
+	char t[32] = "";
+
+	return httpd_req_get_hdr_value_str(req, "Content-Type", t, sizeof(t)) != ESP_ERR_NOT_FOUND &&
+	       !strncmp(t, "application/json", 16);
+}
+
 static esp_err_t dispatch(httpd_req_t *req)
 {
 	const struct route *r = req->user_ctx;
@@ -157,15 +166,17 @@ static esp_err_t dispatch(httpd_req_t *req)
 	httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
 	httpd_resp_set_hdr(req, "Content-Security-Policy", "frame-ancestors 'none'");
 	httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
-	if (r->auth && !web_authorised(req)) {
+	if ((r->flags & WEB_AUTH) && !web_authorised(req)) {
 		httpd_resp_set_status(req, "401 Unauthorized");
 		httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"openrinse\"");
 		return httpd_resp_sendstr(req, "authorisation required\n");
 	}
+	if ((r->flags & WEB_JSON) && !json_type(req))
+		return api_send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
 	return r->handler(req);
 }
 
-void web_register(const char *uri, httpd_method_t method, web_handler_t handler, bool auth)
+void web_register(const char *uri, httpd_method_t method, web_handler_t handler, unsigned flags)
 {
 	httpd_uri_t u = { .uri = uri, .method = method, .handler = dispatch };
 	struct route *r;
@@ -176,7 +187,7 @@ void web_register(const char *uri, httpd_method_t method, web_handler_t handler,
 	}
 	r = &routes[route_count++];
 	r->handler = handler;
-	r->auth = auth;
+	r->flags = flags;
 	u.user_ctx = r;
 	if (httpd_register_uri_handler(srv, &u) != ESP_OK)
 		ESP_LOGE(TAG, "register %s failed", uri);

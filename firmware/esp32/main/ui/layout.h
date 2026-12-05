@@ -82,7 +82,6 @@ void lay_options(unsigned sel, enum str_id a, enum str_id b);
 // Replaces the key bar for 3 s
 __attribute__((format(printf, 1, 2)))
 void lay_msg(const char *fmt, ...);
-void lay_pattern(bool on);
 
 void fmt_duration(char *buf, size_t len, unsigned s);
 void fmt_time(char *buf, size_t len, unsigned s);

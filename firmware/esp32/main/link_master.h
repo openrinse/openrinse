@@ -51,6 +51,10 @@ struct linkm_snapshot {
 void linkm_start(void);
 void linkm_get(struct linkm_snapshot *s);
 // Last STATUS shows a cycle (state other than IDLE)
+static inline bool linkm_snap_running(const struct linkm_snapshot *s)
+{
+	return s->status_valid && s->st.state != LINK_ST_IDLE;
+}
 bool linkm_cycle_running(void);
 // The power-loss notice is acknowledged (or a drain started)
 void linkm_power_lost_clear(void);

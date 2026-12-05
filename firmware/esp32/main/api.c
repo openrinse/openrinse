@@ -40,7 +40,7 @@ static const char *const src_names[] = { "esp", "stm32" };
 
 // ---- request and response helpers ----
 
-static esp_err_t send_json(httpd_req_t *req, cJSON *j, const char *status)
+esp_err_t api_send_json(httpd_req_t *req, cJSON *j, const char *status)
 {
 	char *s = cJSON_PrintUnformatted(j);
 	esp_err_t err;
@@ -56,26 +56,17 @@ static esp_err_t send_json(httpd_req_t *req, cJSON *j, const char *status)
 	return err;
 }
 
-static esp_err_t send_error(httpd_req_t *req, const char *status, const char *msg)
+esp_err_t api_send_error(httpd_req_t *req, const char *status, const char *msg)
 {
 	cJSON *j = cJSON_CreateObject();
 
 	cJSON_AddBoolToObject(j, "ok", false);
 	cJSON_AddStringToObject(j, "error", msg);
-	return send_json(req, j, status);
-}
-
-// Cross-site form posts cannot set this type without a CORS preflight, which is not answered
-static bool json_type(httpd_req_t *req)
-{
-	char t[32] = "";
-
-	return httpd_req_get_hdr_value_str(req, "Content-Type", t, sizeof(t)) != ESP_ERR_NOT_FOUND &&
-	       !strncmp(t, "application/json", 16);
+	return api_send_json(req, j, status);
 }
 
 // NULL for an empty, oversized or malformed body
-static cJSON *recv_json(httpd_req_t *req)
+cJSON *api_recv_json(httpd_req_t *req)
 {
 	int len = req->content_len;
 	cJSON *j = NULL;
@@ -124,26 +115,6 @@ static esp_err_t stream_end(struct stream *st)
 	return httpd_resp_sendstr_chunk(st->req, NULL);
 }
 
-esp_err_t api_send_json(httpd_req_t *req, cJSON *j, const char *status)
-{
-	return send_json(req, j, status);
-}
-
-esp_err_t api_send_error(httpd_req_t *req, const char *status, const char *msg)
-{
-	return send_error(req, status, msg);
-}
-
-bool api_json_type(httpd_req_t *req)
-{
-	return json_type(req);
-}
-
-cJSON *api_recv_json(httpd_req_t *req)
-{
-	return recv_json(req);
-}
-
 static int query_int(httpd_req_t *req, const char *key, int def)
 {
 	char q[48], v[12];
@@ -163,7 +134,7 @@ static esp_err_t status_get(httpd_req_t *req)
 
 	app_get(&a);
 	status_json(j, &a);
-	return send_json(req, j, NULL);
+	return api_send_json(req, j, NULL);
 }
 
 // ---- commands ----
@@ -189,7 +160,7 @@ static const char *http_status(int res)
 static esp_err_t send_result(httpd_req_t *req, int res, const struct cmd_done *d, cJSON *j)
 {
 	cmd_result_json(j, res, d);
-	return send_json(req, j, http_status(res));
+	return api_send_json(req, j, http_status(res));
 }
 
 static const struct {
@@ -209,15 +180,13 @@ static esp_err_t command_post(httpd_req_t *req)
 	size_t n = strcspn(name, "?");
 	struct cmd_done d;
 
-	if (!json_type(req))
-		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
 	for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
 		struct cmd_req rq = { .type = commands[i].type };
 
 		if (strlen(commands[i].name) == n && !strncmp(name, commands[i].name, n))
 			return send_result(req, cmd_run(&rq, CMD_SRC_WEB, CMD_WAIT_MS, &d), &d, cJSON_CreateObject());
 	}
-	return send_error(req, "404 Not Found", "unknown command");
+	return api_send_error(req, "404 Not Found", "unknown command");
 }
 
 // 0..255; -1 if missing or out of range
@@ -269,13 +238,11 @@ static esp_err_t start_post(httpd_req_t *req)
 	bool ok;
 	int res;
 
-	if (!json_type(req))
-		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
-	b = recv_json(req);
+	b = api_recv_json(req);
 	ok = b && parse_start(b, &rq);
 	cJSON_Delete(b);
 	if (!ok)
-		return send_error(req, "400 Bad Request",
+		return api_send_error(req, "400 Bad Request",
 				  "body {\"cycle\": key, \"minutes\": n, \"temp\": n (custom), \"fill\": \"nv\"|\"yv\"}");
 	res = cmd_run(&rq, CMD_SRC_WEB, CMD_WAIT_MS, &d);
 	j = cJSON_CreateObject();
@@ -316,7 +283,7 @@ static esp_err_t pumps_get_handler(httpd_req_t *req)
 		}
 		cJSON_AddItemToArray(arr, o);
 	}
-	return send_json(req, j, NULL);
+	return api_send_json(req, j, NULL);
 }
 
 // ---- cassette ----
@@ -337,7 +304,7 @@ static esp_err_t cassette_get(httpd_req_t *req)
 	app_get(&a);
 	j = a.cart_valid ? status_cart_json(&a.cart) : cJSON_CreateObject();
 	cJSON_AddBoolToObject(j, "valid", a.cart_valid);
-	return send_json(req, j, NULL);
+	return api_send_json(req, j, NULL);
 }
 
 static esp_err_t rewind_post(httpd_req_t *req)
@@ -347,8 +314,6 @@ static esp_err_t rewind_post(httpd_req_t *req)
 	cJSON *j;
 	int res;
 
-	if (!json_type(req))
-		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
 	res = cmd_run(&rq, CMD_SRC_WEB, CMD_WAIT_MS, &d);
 	j = cJSON_CreateObject();
 	if (res == CMD_OK)
@@ -364,17 +329,15 @@ static esp_err_t sound_post(httpd_req_t *req)
 	cJSON *b, *m, *j;
 	bool ok;
 
-	if (!json_type(req))
-		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
-	b = recv_json(req);
+	b = api_recv_json(req);
 	m = cJSON_GetObjectItem(b, "melody");
 	ok = cJSON_IsString(m) && ui_sound(m->valuestring);
 	cJSON_Delete(b);
 	if (!ok)
-		return send_error(req, "400 Bad Request", "body {\"melody\": start|finish|fault|attention|<rtttl>}");
+		return api_send_error(req, "400 Bad Request", "body {\"melody\": start|finish|fault|attention|<rtttl>}");
 	j = cJSON_CreateObject();
 	cJSON_AddStringToObject(j, "result", "OK");
-	return send_json(req, j, NULL);
+	return api_send_json(req, j, NULL);
 }
 
 // ---- settings ----
@@ -451,12 +414,10 @@ static esp_err_t settings_post(httpd_req_t *req)
 	cJSON *b, *it, *out;
 	bool all_ok = true, confirm = false;
 
-	if (!json_type(req))
-		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
-	b = recv_json(req);
+	b = api_recv_json(req);
 	if (!cJSON_IsObject(b)) {
 		cJSON_Delete(b);
-		return send_error(req, "400 Bad Request", "body {\"<name>\": \"<text>\", ...}");
+		return api_send_error(req, "400 Bad Request", "body {\"<name>\": \"<text>\", ...}");
 	}
 	out = cJSON_CreateObject();
 	cJSON_ArrayForEach(it, b) {
@@ -469,7 +430,7 @@ static esp_err_t settings_post(httpd_req_t *req)
 		cJSON_AddStringToObject(out, it->string, settings_err_str(err));
 	}
 	cJSON_Delete(b);
-	return send_json(req, out, !all_ok ? "400 Bad Request" : confirm ? "202 Accepted" : NULL);
+	return api_send_json(req, out, !all_ok ? "400 Bad Request" : confirm ? "202 Accepted" : NULL);
 }
 
 // ---- password ----
@@ -481,9 +442,7 @@ static esp_err_t password_post(httpd_req_t *req)
 	const char *err = NULL;
 	size_t n;
 
-	if (!json_type(req))
-		return send_error(req, "415 Unsupported Media Type", "Content-Type application/json required");
-	b = recv_json(req);
+	b = api_recv_json(req);
 	p = cJSON_GetObjectItem(b, "password");
 	if (!cJSON_IsString(p)) {
 		err = "body {\"password\": \"<new>\"}, empty removes it";
@@ -498,11 +457,11 @@ static esp_err_t password_post(httpd_req_t *req)
 		mbedtls_platform_zeroize(p->valuestring, strlen(p->valuestring));
 	cJSON_Delete(b);
 	if (err)
-		return send_error(req, "400 Bad Request", err);
+		return api_send_error(req, "400 Bad Request", err);
 	b = cJSON_CreateObject();
 	cJSON_AddBoolToObject(b, "ok", true);
 	cJSON_AddBoolToObject(b, "password_set", auth_is_set());
-	return send_json(req, b, NULL);
+	return api_send_json(req, b, NULL);
 }
 
 // ---- log ----
@@ -555,22 +514,22 @@ static esp_err_t page_get(httpd_req_t *req)
 
 void api_register(void)
 {
-	web_register("/", HTTP_GET, page_get, true);
-	web_register("/api/status", HTTP_GET, status_get, true);
-	web_register("/api/start", HTTP_POST, start_post, true);
+	web_register("/", HTTP_GET, page_get, WEB_AUTH);
+	web_register("/api/status", HTTP_GET, status_get, WEB_AUTH);
+	web_register("/api/start", HTTP_POST, start_post, WEB_AUTH | WEB_JSON);
 	for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
 		static char uris[sizeof(commands) / sizeof(commands[0])][16];
 
 		snprintf(uris[i], sizeof(uris[i]), "/api/%s", commands[i].name);
-		web_register(uris[i], HTTP_POST, command_post, true);
+		web_register(uris[i], HTTP_POST, command_post, WEB_AUTH | WEB_JSON);
 	}
-	web_register("/api/settings", HTTP_GET, settings_get_handler, true);
-	web_register("/api/settings", HTTP_POST, settings_post, true);
-	web_register("/api/log", HTTP_GET, log_get, true);
-	web_register("/api/password", HTTP_POST, password_post, true);
-	web_register("/api/cassette", HTTP_GET, cassette_get, true);
-	web_register("/api/cassette/rewind", HTTP_POST, rewind_post, true);
-	web_register("/api/sound", HTTP_POST, sound_post, true);
-	web_register("/api/pumps", HTTP_GET, pumps_get_handler, true);
+	web_register("/api/settings", HTTP_GET, settings_get_handler, WEB_AUTH);
+	web_register("/api/settings", HTTP_POST, settings_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/log", HTTP_GET, log_get, WEB_AUTH);
+	web_register("/api/password", HTTP_POST, password_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/cassette", HTTP_GET, cassette_get, WEB_AUTH);
+	web_register("/api/cassette/rewind", HTTP_POST, rewind_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/sound", HTTP_POST, sound_post, WEB_AUTH | WEB_JSON);
+	web_register("/api/pumps", HTTP_GET, pumps_get_handler, WEB_AUTH);
 	debug_register();
 }

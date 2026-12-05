@@ -51,8 +51,6 @@
 #define NOTCH_W			10
 #define NOTCH_H			5
 
-#define PATTERN_LINES		20
-
 struct role_col {
 	uint32_t fg, cont, on_cont;
 };
@@ -104,10 +102,8 @@ static int32_t text_x;		// text column: right of the title icon
 static lv_obj_t *chip_row;
 static lv_obj_t *wave, *dots;
 static lv_obj_t *keybar, *key_left, *key_right, *btn[2], *btn_txt[2], *snack, *snack_txt;
-static lv_obj_t *pattern;
 static char msg[48];
 static int64_t msg_until;
-
 
 static void visible(lv_obj_t *o, bool show)
 {
@@ -211,7 +207,6 @@ static void status_bar(const struct app_state *s)
 		text_colour(sb.cass_count, c);
 	}
 }
-
 
 // ---- frame ----
 
@@ -713,7 +708,6 @@ static void status_bar_build(lv_obj_t *scr)
 	lv_obj_add_flag(sb.cass_notch, LV_OBJ_FLAG_HIDDEN);
 }
 
-
 static void text_build(lv_obj_t *scr)
 {
 	txt[SL_OVER] = line_label(scr, &font_label, COL_ON_SURFACE_VAR, Y_OVER);
@@ -851,6 +845,7 @@ void lay_build(void)
 	lv_obj_t *scr = lv_screen_active();
 
 	lv_obj_set_style_bg_color(scr, lv_color_hex(COL_SURFACE), 0);
+	lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 	lv_obj_set_style_text_color(scr, lv_color_hex(COL_ON_SURFACE), 0);
 	lv_obj_set_style_pad_top(scr, PAD_TOP, 0);
 	lv_obj_set_style_pad_bottom(scr, PAD_BOTTOM, 0);
@@ -863,65 +858,6 @@ void lay_build(void)
 	tags_build(scr);
 	progress_build(scr);
 	keybar_build(scr);
-}
-
-// ---- viewport test pattern ----
-
-static lv_color_t pattern_colour(int i)
-{
-	if (i % 10 == 0)
-		return lv_color_hex(0xff0000);
-	if (i % 10 == 5)
-		return lv_color_hex(0x0000ff);
-	return lv_color_hex(i % 2 ? 0xffffff : 0x000000);
-}
-
-// 1 px outlines at insets 0..19 (red at 0 and 10, blue at 5 and 15, otherwise black/white alternating), centre
-// cross. A photo of the panel shows which insets the bezel hides.
-static void pattern_build(void)
-{
-	lv_obj_t *l;
-
-	pattern = lv_obj_create(lv_layer_top());
-	lv_obj_remove_style_all(pattern);
-	lv_obj_set_size(pattern, LCD_H_RES, LCD_V_RES);
-	lv_obj_set_style_bg_color(pattern, lv_color_hex(0x808080), 0);
-	lv_obj_set_style_bg_opa(pattern, LV_OPA_COVER, 0);
-	for (int i = 0; i < PATTERN_LINES; i++) {
-		lv_obj_t *r = lv_obj_create(pattern);
-
-		lv_obj_remove_style_all(r);
-		lv_obj_set_pos(r, i, i);
-		lv_obj_set_size(r, LCD_H_RES - 2 * i, LCD_V_RES - 2 * i);
-		lv_obj_set_style_border_width(r, 1, 0);
-		lv_obj_set_style_border_color(r, pattern_colour(i), 0);
-		lv_obj_set_style_border_opa(r, LV_OPA_COVER, 0);
-	}
-	for (int v = 0; v < 2; v++) {
-		lv_obj_t *c = lv_obj_create(pattern);
-
-		lv_obj_remove_style_all(c);
-		lv_obj_set_style_bg_color(c, lv_color_hex(0x000000), 0);
-		lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-		lv_obj_set_size(c, v ? 1 : 41, v ? 41 : 1);
-		lv_obj_set_pos(c, v ? LCD_H_RES / 2 : LCD_H_RES / 2 - 20, v ? LCD_V_RES / 2 - 20 : LCD_V_RES / 2);
-	}
-	l = lv_label_create(pattern);
-	lv_obj_set_style_text_font(l, &font_label, 0);
-	lv_obj_set_style_text_color(l, lv_color_hex(0x000000), 0);
-	lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-	lv_label_set_text(l, str(S_PATTERN));
-	lv_obj_align(l, LV_ALIGN_CENTER, 0, 50);
-}
-
-void lay_pattern(bool on)
-{
-	if (on && !pattern) {
-		pattern_build();
-	} else if (!on && pattern) {
-		lv_obj_delete(pattern);
-		pattern = NULL;
-	}
 }
 
 // ---- text formatting ----

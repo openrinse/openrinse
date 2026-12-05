@@ -2,7 +2,6 @@
 
 #include "esp_log.h"
 #include "esp_random.h"
-#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/constant_time.h"
@@ -13,6 +12,7 @@
 #include "app.h"
 #include "auth.h"
 #include "evlog.h"
+#include "lock.h"
 
 static const char *TAG = "auth";
 
@@ -33,14 +33,10 @@ static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static struct stored pw;
 static bool is_set;
 static uint32_t seq;
-static bool timed;
-
-#define LOCKED(stmt)	do { taskENTER_CRITICAL(&lock); stmt; taskEXIT_CRITICAL(&lock); } while (0)
 
 static bool derive(const char *pass, const struct stored *p, uint8_t out[HASH_LEN])
 {
 	psa_key_derivation_operation_t op = PSA_KEY_DERIVATION_OPERATION_INIT;
-	int64_t t0 = esp_timer_get_time();
 	bool ok;
 
 	ok = psa_key_derivation_setup(&op, PSA_ALG_PBKDF2_HMAC(PSA_ALG_SHA_256)) == PSA_SUCCESS &&
@@ -50,11 +46,6 @@ static bool derive(const char *pass, const struct stored *p, uint8_t out[HASH_LE
 					    strlen(pass)) == PSA_SUCCESS &&
 	     psa_key_derivation_output_bytes(&op, out, HASH_LEN) == PSA_SUCCESS;
 	psa_key_derivation_abort(&op);
-	if (!timed) {
-		timed = true;
-		ESP_LOGI(TAG, "PBKDF2 %lu iterations: %lld ms", (unsigned long)p->iterations,
-			 (esp_timer_get_time() - t0) / 1000);
-	}
 	return ok;
 }
 

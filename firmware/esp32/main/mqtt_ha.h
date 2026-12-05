@@ -29,7 +29,6 @@ int mqtt_ha_config(unsigned i, const struct mqtt_dev *d, char *buf, size_t len);
 // Entity i uses the cycle select options (rebuilt when hidden cycles change)
 bool mqtt_ha_uses_cycles(unsigned i);
 
-
 struct mqtt_machine {
 	bool valid;			// link up, status valid
 	uint8_t state;			// enum link_state
