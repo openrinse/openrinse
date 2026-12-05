@@ -7,13 +7,12 @@
 #include "hw.h"
 #include "recipe.h"
 
-// Values marked TBD are conservative initial choices
 #define HEAT_PRIME_MS		2000u			// wash pump on-time in the phase before heating
 #define TEMP_MAX_DC		800			// 80 °C
 #define TEMP_ABOVE_SP_DC	100			// setpoint + 10 K
 #define TEMP_REARM_DC		50			// over-temperature fault re-armed 5 K below limit
-#define RISE_WINDOW_MS		300000u			// TBD: 5 min continuous heating ...
-#define RISE_MIN_DC		20			// TBD: ... must raise the water by 2 K
+#define RISE_WINDOW_MS		300000u			// 5 min continuous heating ...
+#define RISE_MIN_DC		20			// ... must raise the water by 2 K
 #define PHASE_MARGIN_MS		10000u
 #define CYCLE_MAX_MS		(LINK_CYCLE_MAX_S * 1000u)
 #define VALVE_MAX_MS		(VALVE_FILL_MS + 5000u)	// a fill that ends on time raises no fault
