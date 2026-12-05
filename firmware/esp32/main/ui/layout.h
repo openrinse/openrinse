@@ -9,7 +9,7 @@
 #include "app.h"
 #include "cycles.h"
 #include "fonts.h"
-#include "strings.h"
+#include "uistrings.h"
 
 // Material 3 light scheme, warm neutral surfaces. Light: dark colours suffer most from the panel viewing angle
 #define COL_SURFACE		0xebe7e0

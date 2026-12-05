@@ -27,7 +27,7 @@
 #include "lock.h"
 #include "settings.h"
 #include "stm32_update.h"
-#include "strings.h"
+#include "uistrings.h"
 #include "sys.h"
 #include "mqtt.h"
 #include "update.h"

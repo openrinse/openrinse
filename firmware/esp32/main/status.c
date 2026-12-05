@@ -11,7 +11,7 @@
 #include "settings.h"
 #include "pumps.h"
 #include "status.h"
-#include "strings.h"
+#include "uistrings.h"
 #include "wallclock.h"
 
 #define NAME(tab, i)	((unsigned)(i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")

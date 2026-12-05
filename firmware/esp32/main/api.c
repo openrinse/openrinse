@@ -16,7 +16,7 @@
 #include "settings.h"
 #include "status.h"
 #include "pumps.h"
-#include "strings.h"
+#include "uistrings.h"
 #include "ui.h"
 #include "update.h"
 #include "web.h"

@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 #include "link_msg.h"
-#include "strings.h"
+#include "uistrings.h"
 
 static const char *const table[S_COUNT] = {
 	[S_NONE]				= "",

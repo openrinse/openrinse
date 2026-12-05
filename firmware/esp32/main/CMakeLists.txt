@@ -7,7 +7,7 @@ set(WEB_PAGES index.html debug.html)
 
 set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "cycles.c" "debug.c" "dns.c" "evlog.c"
 	"link_master.c" "net.c" "portal.c" "pumps.c" "rtttl.c" "settings.c" "status.c" "mqtt.c" "mqtt_ha.c" "confirm.c" "stm32.c"
-	"stm32_update.c" "strings.c" "ui.c" "ui/display.c" "ui/fonts/font_body.c" "ui/fonts/font_display.c"
+	"stm32_update.c" "uistrings.c" "ui.c" "ui/display.c" "ui/fonts/font_body.c" "ui/fonts/font_display.c"
 	"ui/fonts/font_headline.c" "ui/fonts/font_hero.c" "ui/fonts/font_icon.c" "ui/fonts/font_label.c" "ui/fonts/font_small.c" "ui/fonts/font_title.c"
 	"ui/input.c" "ui/layout.c" "ui/lights.c" "ui/scr_cassette.c" "ui/scr_confirm.c" "ui/scr_custom.c"
 	"ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c" "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_pump.c"
@@ -34,9 +34,7 @@ add_custom_target(build_id
 	BYPRODUCTS ${BUILD_ID_DIR}/build_id.h
 	VERBATIM)
 add_dependencies(${COMPONENT_LIB} build_id)
-# -iquote: strings.h on an -I path would shadow the C library <strings.h>
-target_compile_options(${COMPONENT_LIB} PRIVATE -iquote ${CMAKE_CURRENT_LIST_DIR})
-target_include_directories(${COMPONENT_LIB} PRIVATE ${BUILD_ID_DIR})
+target_include_directories(${COMPONENT_LIB} PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${BUILD_ID_DIR})
 
 if(EXISTS ${OPENRINSE_STM32_IMAGE})
 	file(SIZE ${OPENRINSE_STM32_IMAGE} img_size)

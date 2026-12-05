@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #include "cycles.h"
-#include "strings.h"
+#include "uistrings.h"
 
 enum setting_id {
 	SET_FILL,			// LINK_FILL_NV (manual) or LINK_FILL_YV (supply); default NV

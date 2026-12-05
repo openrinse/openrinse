@@ -1,4 +1,4 @@
-// User-facing texts of the device UI and of setting labels and hints, in one table (strings.c). Prepares
+// User-facing texts of the device UI and of setting labels and hints, in one table (uistrings.c). Prepares
 // translations: callers use ids, never literals. Log and API texts are not included.
 #pragma once
 
