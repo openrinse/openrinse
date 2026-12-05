@@ -1,0 +1,158 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Release builds (tags) use no caches: a release depends only on the git tree, the container image and the
+# toolchain archive. The binary hashes in the job summary of a tag build and of the main build of the same commit
+# must match (reproducible builds).
+env:
+  ARM_TOOLCHAIN_VERSION: 14.2.rel1
+  ARM_TOOLCHAIN_SHA256: 62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823
+
+jobs:
+  stm32-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: host tests (ASan, UBSan)
+        run: |
+          cmake -S firmware/stm32/test -B build-test
+          cmake --build build-test -j
+          ./build-test/core_test
+
+  installer-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: tests
+        working-directory: installer
+        run: |
+          for f in js/*.js tools/*.mjs; do node --check "$f"; done
+          node --test
+
+  stm32-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: cache toolchain
+        id: toolchain
+        if: github.ref_type != 'tag'
+        uses: actions/cache@v6
+        with:
+          path: ~/arm-gnu
+          key: arm-gnu-${{ runner.os }}-${{ runner.arch }}-${{ env.ARM_TOOLCHAIN_VERSION }}-${{ env.ARM_TOOLCHAIN_SHA256 }}
+      - name: install toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          name=arm-gnu-toolchain-${ARM_TOOLCHAIN_VERSION}-x86_64-arm-none-eabi
+          url=https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TOOLCHAIN_VERSION}/binrel/${name}.tar.xz
+          mkdir -p ~/arm-gnu
+          cd ~/arm-gnu
+          curl -fsSLO "$url"
+          echo "$ARM_TOOLCHAIN_SHA256  ${name}.tar.xz" | sha256sum -c -
+          tar -xJf "${name}.tar.xz"
+          rm "${name}.tar.xz"
+          mv "${name}" toolchain
+      - name: build
+        run: |
+          tc=-DARM_TOOLCHAIN_DIR=$HOME/arm-gnu/toolchain
+          cmake -S firmware/stm32 -B firmware/stm32/build $tc
+          cmake --build firmware/stm32/build -j
+          cmake -S firmware/stm32 -B firmware/stm32/build-bringup $tc -DOPENRINSE_BRINGUP=ON
+          cmake --build firmware/stm32/build-bringup -j
+          sha256sum firmware/stm32/build/openrinse.bin | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stm32
+          retention-days: 14
+          path: |
+            firmware/stm32/build/openrinse.bin
+            firmware/stm32/build/openrinse.elf
+            firmware/stm32/build/openrinse.map
+            firmware/stm32/build-bringup/openrinse-bringup.bin
+
+  esp32-build:
+    needs: stm32-build
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v6.0.1@sha256:efc19fae2f52fc6873630c668da26aa834139a063b5fb73a46ebc0dbd217b587
+    env:
+      # IDF regenerates its specs file on every configure: mtime checks would never hit
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 300M
+      IDF_CCACHE_ENABLE: ${{ github.ref_type == 'tag' && '0' || '1' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: stm32
+          path: firmware/stm32
+      - name: restore ccache
+        id: ccache
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ccache
+          key: ccache-idf-efc19fae-${{ hashFiles('firmware/esp32/sdkconfig.defaults', 'firmware/esp32/dependencies.lock', 'firmware/stubby/sdkconfig.defaults') }}
+          restore-keys: ccache-idf-efc19fae-
+      - name: build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          cd firmware/esp32
+          idf.py -DOPENRINSE_STM32_IMAGE="$GITHUB_WORKSPACE/firmware/stm32/build/openrinse.bin" \
+            -DOPENRINSE_STM32_IMAGE_REQUIRED=ON build
+      - name: stubby
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          cd firmware/stubby
+          idf.py build
+      - name: manifest check
+        shell: bash
+        run: |
+          python3 firmware/esp32/tools/manifest.py firmware/esp32/build/openrinse_esp32.bin \
+            firmware/esp32/build/build_id/build_id.h firmware/stm32/build/openrinse.bin /tmp/manifest.json \
+            --version "$(head -n1 firmware/VERSION | tr -d '[:space:]')"
+          sha256sum firmware/esp32/build/openrinse_esp32.bin firmware/esp32/build/bootloader/bootloader.bin \
+            firmware/stubby/build/stubby.bin | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+      - name: save ccache
+        if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: esp32
+          retention-days: 14
+          path: |
+            firmware/esp32/build/openrinse_esp32.bin
+            firmware/esp32/build/openrinse_esp32.elf
+            firmware/esp32/build/bootloader/bootloader.bin
+            firmware/esp32/build/partition_table/partition-table.bin
+            firmware/esp32/build/ota_data_initial.bin
+            firmware/esp32/build/build_id/build_id.h
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stubby
+          retention-days: 14
+          path: firmware/stubby/build/stubby.bin
