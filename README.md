@@ -1,4 +1,4 @@
-<p align="center"><img src="https://github.com/user-attachments/assets/13e05064-5933-401b-b3a7-087f8061281c" alt="openrinse" width="100%"></p>
+<p align="center"><img src="https://github.com/user-attachments/assets/f8bfe66d-7f39-4fea-800b-1fc0a12cfa2d" alt="openrinse" width="100%"></p>
 
 # openrinse
 
