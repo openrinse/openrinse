@@ -32,7 +32,7 @@ The openrinse installer will automatically create a backup, allowing you to rest
 
 All instructions are in the installer:
 
-<!-- link -->
+### https://openrinse.github.io/openrinse/
 
 ## Features
 
