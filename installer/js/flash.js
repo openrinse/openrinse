@@ -4,13 +4,13 @@ import { md5 } from "./md5.js";
 import { FLASH_DATA_MAX, Status, StubbyError, StubbyTimeout, Type, statusName } from "./stubby.js";
 
 export const SECTOR = 0x1000;
-export const NO_BAR = Object.freeze([255, 255]);
+const NO_BAR = Object.freeze([255, 255]);
 const ERASE_CHUNK = 0x100000;
 const READ_WINDOW = 32;
 const READ_RETRIES = 3;
 const ACK_RESEND = 0x01;
 
-export const STREAM_TIMEOUT_MS = Object.freeze({ frame: 3000, ack: 60000, verify: 120000 });
+const STREAM_TIMEOUT_MS = Object.freeze({ frame: 3000, ack: 60000, verify: 120000 });
 
 class StreamError extends StubbyError {}
 

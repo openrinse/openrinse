@@ -1,12 +1,12 @@
 // STM32F030R8 flash and option bytes through stubby (AN3155 commands executed by stubby)
 
 export const FLASH_BASE = 0x08000000;
-export const FLASH_SIZE = 0x10000;
-export const PAGE_SIZE = 0x400;
+const FLASH_SIZE = 0x10000;
+const PAGE_SIZE = 0x400;
 export const BLOCK = 256;
 export const OPTIONS_ADDR = 0x1ffff800;
-export const OPTIONS_LEN = 16;
-export const PRODUCT_ID = 0x440;
+const OPTIONS_LEN = 16;
+const PRODUCT_ID = 0x440;
 
 // RDP level 0, USER 0xff, DATA0/1 0xff, no write protection: state as shipped
 export const DEFAULT_OPTIONS = Uint8Array.from([
@@ -29,7 +29,7 @@ export function checkBootloader(info) {
   if (missing.length) throw new Error(`STM32 bootloader lacks ${missing.join(", ")}`);
 }
 
-export async function readMemory(client, address, length, onProgress = () => {}) {
+async function readMemory(client, address, length, onProgress = () => {}) {
   const out = new Uint8Array(length);
   for (let off = 0; off < length; off += BLOCK) {
     const n = Math.min(BLOCK, length - off);

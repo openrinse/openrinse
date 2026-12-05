@@ -9,7 +9,7 @@ export class CleanError extends Error {
   }
 }
 
-export function partitionsToErase(entries) {
+function partitionsToErase(entries) {
   return entries.filter(
     (e) => (e.type === PartType.DATA && e.subtype === DataSubtype.NVS) || e.label === "aws_credentials",
   );

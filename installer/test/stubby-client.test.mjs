@@ -85,11 +85,8 @@ test("request payloads", async () => {
   assert.deepEqual(Array.from(await c.stmRead(0x08000100, 4)), [1, 2, 3, 4]);
   await c.stmErase([0, 1]);
   assert.deepEqual(fake.requests.at(-1).payload, Uint8Array.from([2, 0, 0, 0, 1, 0]));
-  await c.stmErase("mass");
-  assert.deepEqual(fake.requests.at(-1).payload, Uint8Array.from([0xff, 0xff]));
   await assert.rejects(c.stmWrite(0x08000000, new Uint8Array(6)), RangeError);
   await assert.rejects(c.stmRead(0x08000000, 0), RangeError);
-  await c.espReset();
   await c.stmRun();
   await c.baud(921600);
   assert.deepEqual(fake.requests.at(-1).payload, Uint8Array.from([0x00, 0x10, 0x0e, 0x00]));

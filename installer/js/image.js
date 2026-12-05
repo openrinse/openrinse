@@ -9,8 +9,8 @@ const ENTRY_MAGIC = 0x50aa;
 const MD5_MAGIC = 0xebeb;
 
 export const PartType = Object.freeze({ APP: 0x00, DATA: 0x01 });
-export const DataSubtype = Object.freeze({ OTA: 0x00, PHY: 0x01, NVS: 0x02, COREDUMP: 0x03, NVS_KEYS: 0x04 });
-export const AppSubtype = Object.freeze({ FACTORY: 0x00, OTA_0: 0x10, OTA_MAX: 0x1f, TEST: 0x20 });
+export const DataSubtype = Object.freeze({ OTA: 0x00, NVS: 0x02 });
+const AppSubtype = Object.freeze({ FACTORY: 0x00, OTA_0: 0x10, OTA_MAX: 0x1f });
 
 const IMAGE_MAGIC = 0xe9;
 const IMAGE_HEADER_LEN = 24;
@@ -54,7 +54,6 @@ export function parsePartitionTable(flash, base = 0) {
         offset: u32(flash, o + 4),
         size: u32(flash, o + 8),
         label: cString(flash.subarray(o + 12, o + 28)),
-        flags: u32(flash, o + 28),
       });
       continue;
     }
@@ -74,7 +73,7 @@ export function parsePartitionTable(flash, base = 0) {
   return { entries, md5ok };
 }
 
-export function isOtaApp(e) {
+function isOtaApp(e) {
   return e.type === PartType.APP && e.subtype >= AppSubtype.OTA_0 && e.subtype <= AppSubtype.OTA_MAX;
 }
 

@@ -1,6 +1,6 @@
 // stubby host protocol
 
-export const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 2;
 export const FLASH_DATA_MAX = 1024;
 export const PAYLOAD_MAX = 4 + FLASH_DATA_MAX;
 const CRC_LEN = 2;
@@ -11,7 +11,6 @@ const COBS_MAX = RAW_MAX + Math.floor(RAW_MAX / 254) + 1;
 export const Type = Object.freeze({
   HELLO: 0x01,
   SCREEN: 0x02,
-  ESP_RESET: 0x03,
   BAUD: 0x04,
   STM_ENTER: 0x10,
   STM_READ: 0x11,
@@ -51,12 +50,9 @@ export function statusName(status) {
   return STATUS_NAMES[status] ?? `status ${status}`;
 }
 
-export const BAUD_RATES = Object.freeze([115200, 230400, 460800, 921600]);
-
-export const TIMEOUT_MS = Object.freeze({
+const TIMEOUT_MS = Object.freeze({
   [Type.HELLO]: 1000,
   [Type.SCREEN]: 1000,
-  [Type.ESP_RESET]: 1000,
   [Type.BAUD]: 1000,
   [Type.STM_ENTER]: 3000,
   [Type.STM_READ]: 2000,
@@ -307,10 +303,6 @@ export class StubbyClient {
     await this.request(Type.SCREEN, [style, progress, ...bytes.subarray(0, PAYLOAD_MAX - 2)]);
   }
 
-  async espReset() {
-    await this.request(Type.ESP_RESET);
-  }
-
   async stmEnter() {
     const p = await this.request(Type.STM_ENTER);
     if (p.length < 3) throw new StubbyError("stubby: STM_ENTER: short response");
@@ -330,12 +322,7 @@ export class StubbyClient {
     await this.request(Type.STM_WRITE, [...u32le(address), ...data]);
   }
 
-  // pages: array of page numbers, or "mass"
   async stmErase(pages) {
-    if (pages === "mass") {
-      await this.request(Type.STM_ERASE, u16le(0xffff));
-      return;
-    }
     if (!pages.length || pages.length > 64) throw new RangeError("STM_ERASE 1..64 pages");
     await this.request(Type.STM_ERASE, [...u16le(pages.length), ...pages.flatMap(u16le)]);
   }

@@ -13,14 +13,14 @@ test("vendored esptool-js 0.7.1 bundle unchanged", () => {
 test("esptool-js API used by js/esp.js and js/serial.js", async () => {
   const { ESPLoader, Transport } = await import(BUNDLE);
   const loaderApi = [
-    "connect", "readReg", "writeReg", "command", "checkCommand", "memBegin", "memBlock", "memFinish", "runStub",
-    "changeBaud", "readFlash", "flashMd5sum", "eraseFlash", "writeFlash", "detectFlashSize", "flashSizeBytes",
+    "connect", "readReg", "writeReg", "checkCommand", "memBegin", "memBlock", "memFinish", "detectFlashSize",
+    "flashSizeBytes",
   ];
   for (const m of loaderApi) assert.equal(typeof ESPLoader.prototype[m], "function", m);
-  for (const m of ["connect", "disconnect", "readLoop", "changeBaudrate", "flushInput", "read"])
+  for (const m of ["connect", "disconnect", "readLoop", "changeBaudrate", "flushInput"])
     assert.equal(typeof Transport.prototype[m], "function", m);
   const terminal = { clean() {}, write() {}, writeLine() {} };
   const loader = new ESPLoader({ transport: new Transport({ getInfo: () => ({}) }), baudrate: 115200, terminal });
   assert.equal(loader.ESP_RAM_BLOCK, 0x1800);
-  assert.equal(typeof loader.CHIP_ERASE_TIMEOUT, "number");
+  assert.ok("buffer" in loader.transport);
 });

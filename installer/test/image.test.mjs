@@ -20,7 +20,7 @@ test("partition table with MD5 entry", () => {
   const t = parsePartitionTable(flashImage());
   assert.equal(t.md5ok, true);
   assert.deepEqual(t.entries.map((e) => e.label), STOCK_LAYOUT.map((e) => e.label));
-  const aws = { label: "aws_credentials", type: 1, subtype: 2, offset: 0xe0000, size: 0x3000, flags: 0 };
+  const aws = { label: "aws_credentials", type: 1, subtype: 2, offset: 0xe0000, size: 0x3000 };
   assert.deepEqual(t.entries[7], aws);
 });
 

@@ -162,13 +162,6 @@ int stm32_boot_erase(const uint16_t *pages, size_t count)
 	return erase_send(f, n + 1);
 }
 
-int stm32_boot_mass_erase(void)
-{
-	static const uint8_t f[3] = { 0xff, 0xff, 0x00 };
-
-	return erase_send(f, sizeof(f));
-}
-
 int stm32_boot_write(uint32_t addr, const uint8_t *p, size_t len)
 {
 	uint8_t f[1 + STM32_BOOT_BLOCK + 1];

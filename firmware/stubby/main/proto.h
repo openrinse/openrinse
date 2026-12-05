@@ -11,7 +11,6 @@
 enum msg_type {
 	MSG_HELLO		= 0x01,
 	MSG_SCREEN		= 0x02,
-	MSG_ESP_RESET		= 0x03,
 	MSG_BAUD		= 0x04,
 	MSG_STM_ENTER		= 0x10,
 	MSG_STM_READ		= 0x11,

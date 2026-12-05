@@ -215,8 +215,6 @@ export class FakeStubby {
       case Type.SCREEN:
         this.screens.push({ style: p[0], progress: p[1], text: new TextDecoder().decode(p.subarray(2)) });
         return [Status.OK];
-      case Type.ESP_RESET:
-        return [Status.OK];
       case Type.BAUD:
         if (p.length !== 4) return [Status.BAD_REQUEST];
         this.baud = u32(p, 0);
@@ -268,12 +266,10 @@ export class FakeStubby {
       }
       case Type.STM_ERASE: {
         const count = u16(p, 0);
-        if (count === 0xffff) this.flash.fill(0xff);
-        else
-          for (let i = 0; i < count; i++) {
-            const page = u16(p, 2 + 2 * i);
-            this.flash.fill(0xff, page * 1024, (page + 1) * 1024);
-          }
+        for (let i = 0; i < count; i++) {
+          const page = u16(p, 2 + 2 * i);
+          this.flash.fill(0xff, page * 1024, (page + 1) * 1024);
+        }
         return [Status.OK];
       }
       case Type.STM_OPTIONS:

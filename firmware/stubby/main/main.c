@@ -8,7 +8,6 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "soc/rtc_cntl_reg.h"
 
 #include "build_id.h"
 #include "display.h"
@@ -30,7 +29,6 @@
 #define BAUD_CONFIRM_FRAMES	2
 
 #define POLL_MS			10
-#define RESET_DELAY_MS		50
 #define PANEL_REINIT_US		150000	// as firmware/esp32/main/ui/display.c
 
 static char version[48];
@@ -181,12 +179,10 @@ static int cmd_stm_erase(const uint8_t *p, size_t n)
 	if (n < 2)
 		return ST_BAD_REQUEST;
 	count = link_get_u16(p);
-	if (count == 0xffff ? n != 2 : count < 1 || count > STM32_BOOT_ERASE_MAX || n != 2 + 2u * count)
+	if (count < 1 || count > STM32_BOOT_ERASE_MAX || n != 2 + 2u * count)
 		return ST_BAD_REQUEST;
 	if (!stm_has(STM32_BOOT_CMD_EXT_ERASE))
 		return ST_UNSUPPORTED;
-	if (count == 0xffff)
-		return boot_status(stm32_boot_mass_erase());
 	for (unsigned i = 0; i < count; i++)
 		pages[i] = link_get_u16(p + 2 + 2 * i);
 	return boot_status(stm32_boot_erase(pages, count));
@@ -297,16 +293,6 @@ static int cmd_flash_md5(const uint8_t *p, size_t n)
 	return flash_md5(link_get_u32(p), link_get_u32(p + 4), out + 1);
 }
 
-// System reset: esp_restart() is a CPU reset, after which the ROM stays silent and does not re-enter download mode
-static void esp_reset(void)
-{
-	uart_wait_tx_done(HOST_UART, pdMS_TO_TICKS(100));
-	vTaskDelay(pdMS_TO_TICKS(RESET_DELAY_MS));
-	REG_WRITE(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_SW_SYS_RST);
-	for (;;)
-		;
-}
-
 static void request(uint8_t type, uint8_t seq, const uint8_t *p, size_t n)
 {
 	int st;
@@ -323,9 +309,6 @@ static void request(uint8_t type, uint8_t seq, const uint8_t *p, size_t n)
 		break;
 	case MSG_SCREEN:
 		st = cmd_screen(p, n);
-		break;
-	case MSG_ESP_RESET:
-		st = n ? ST_BAD_REQUEST : ST_OK;
 		break;
 	case MSG_BAUD:
 		st = cmd_baud(p, n);
@@ -373,8 +356,6 @@ static void request(uint8_t type, uint8_t seq, const uint8_t *p, size_t n)
 	host_send(type | MSG_RESPONSE, seq, out, 1 + out_len);
 	if (st != ST_OK)
 		return;
-	if (type == MSG_ESP_RESET)
-		esp_reset();
 	if (type == MSG_BAUD)
 		baud_set(link_get_u32(p));
 }

@@ -45,6 +45,5 @@ int stm32_boot_read(uint32_t addr, uint8_t *p, size_t len);
 int stm32_boot_write(uint32_t addr, const uint8_t *p, size_t len);
 // count 1..STM32_BOOT_ERASE_MAX
 int stm32_boot_erase(const uint16_t *pages, size_t count);
-int stm32_boot_mass_erase(void);
 // The bootloader resets the STM32 to load the new option bytes; returns after a new sync
 int stm32_boot_write_options(const uint8_t opt[STM32_BOOT_OPTIONS_LEN]);

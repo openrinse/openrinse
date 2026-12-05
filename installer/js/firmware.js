@@ -70,7 +70,7 @@ function isStm32Image(data) {
 }
 
 // CRC-32 as zlib crc32 over the image with the CRC field 0 (firmware/stm32/tools/image_record.py)
-export function stm32ImageCrc(data) {
+function stm32ImageCrc(data) {
   const copy = data.slice();
   copy.fill(0, STM32_RECORD_CRC, STM32_RECORD_CRC + 4);
   return crc32le(0, copy);
