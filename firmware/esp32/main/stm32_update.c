@@ -412,15 +412,12 @@ static void attempts_set(uint8_t n)
 	nvs_close(h);
 }
 
-// Embedded image written on a version mismatch, an incompatible protocol or a dead link. A plain mismatch waits
-// while the ESP image is pending: the embedded image may belong to an image that is rolled back.
-static void auto_update(bool repair)
+// Embedded image written on a version mismatch, an incompatible protocol or a dead link
+static void auto_update(void)
 {
 	unsigned n = attempts();
 
 	if (!img_valid || n >= AUTO_ATTEMPTS)
-		return;
-	if (!repair && !strcmp(sys_ota_state(), "pending"))
 		return;
 	if (stm32_update_request(false) == UPD_OK) {
 		attempts_set((uint8_t)(n + 1));
@@ -444,16 +441,7 @@ void stm32_update_on_info(const struct link_info *info)
 		mismatch_logged_build = info->build_id;
 		evlog_esp(EV_STM32_MISMATCH, image_version(), img_rec.build_id);
 	}
-	auto_update(info->proto != LINK_PROTO);
-}
-
-void stm32_update_on_valid(void)
-{
-	struct linkm_snapshot s;
-
-	linkm_get(&s);
-	if (s.info_valid)
-		stm32_update_on_info(&s.info);
+	auto_update();
 }
 
 // A pending image with a link fault is rolled back instead; the previous image repairs if the link stays dead
@@ -461,7 +449,7 @@ void stm32_update_on_link_dead(void)
 {
 	if (!strcmp(sys_ota_state(), "pending"))
 		return;
-	auto_update(true);
+	auto_update();
 }
 
 const char *stm32_update_err_str(int err)

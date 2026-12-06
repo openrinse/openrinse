@@ -74,10 +74,9 @@ void stm32_update_progress(struct stm32_upd_progress *p);
 bool stm32_update_busy(void);
 
 // Embedded image written automatically on a mismatch (AUTO_ATTEMPTS per image): link task on INFO and on a dead
-// link, main after the ESP image is marked valid
+// link
 void stm32_update_on_info(const struct link_info *info);
 void stm32_update_on_link_dead(void);
-void stm32_update_on_valid(void);
 
 const char *stm32_update_err_str(int err);
 const char *stm32_update_step_str(int step);

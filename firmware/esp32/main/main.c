@@ -40,6 +40,8 @@ static const char *TAG = "main";
 #define RESET_HIST_MAGIC	0x6f62686eu
 #define SAFE_KEYS_POLL_MS	50
 #define SAFE_KEYS_BLINK		10	// polls per LED phase
+#define OTA_NS			"ota"
+#define OTA_KEY_ABORTED		"aborted"	// set: abort of the other image logged
 
 static RTC_NOINIT_ATTR uint32_t crash_boots;
 static RTC_NOINIT_ATTR uint32_t reset_hist_magic;
@@ -159,7 +161,6 @@ static void valid_check(void *arg)
 		evlog_esp(EV_OTA_VALID, 0, 0);
 		ESP_LOGI(TAG, "image marked valid");
 		esp_timer_stop(valid_timer);
-		stm32_update_on_valid();
 		return;
 	}
 	if (now < ROLLBACK_AFTER_US || stm32_update_busy() || linkm_snap_running(&s))
@@ -195,12 +196,35 @@ static void safe_keys_task(void *arg)
 	}
 }
 
+// The bootloader marks a pending image that resets as aborted and starts the previous one, which logs it once.
+// The flag is cleared by every pending image, so a reinstalled image that aborts again is logged again.
+static void aborted_check(bool pending)
+{
+	const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
+	esp_ota_img_states_t st;
+	nvs_handle_t h;
+	uint8_t logged = 0;
+
+	if (nvs_open(OTA_NS, NVS_READWRITE, &h) != ESP_OK)
+		return;
+	if (pending) {
+		nvs_erase_key(h, OTA_KEY_ABORTED);
+	} else if (other && esp_ota_get_state_partition(other, &st) == ESP_OK && st == ESP_OTA_IMG_ABORTED &&
+		   nvs_get_u8(h, OTA_KEY_ABORTED, &logged) != ESP_OK) {
+		evlog_esp(EV_OTA_ABORTED, 0, 0);
+		nvs_set_u8(h, OTA_KEY_ABORTED, 1);
+	}
+	nvs_commit(h);
+	nvs_close(h);
+}
+
 static void rollback_init(void)
 {
 	const esp_timer_create_args_t t = { .callback = valid_check, .name = "ota_valid" };
 	esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
 
 	esp_ota_get_state_partition(esp_ota_get_running_partition(), &st);
+	aborted_check(st == ESP_OTA_IMG_PENDING_VERIFY);
 	if (st != ESP_OTA_IMG_PENDING_VERIFY)
 		return;
 	ESP_LOGW(TAG, "new image, rollback armed");

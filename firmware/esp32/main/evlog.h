@@ -51,6 +51,7 @@ enum evlog_esp {
 	EV_OTA_ROLLBACK,	// new image not valid in time, previous image restored; a: link up, b: Wi-Fi up
 	EV_ESP_VERSION,		// after EV_ESP_BOOT; a: build id, b: 1 dirty build
 	EV_POWER_LOSS,		// a cycle ran when the power was lost (STM32 idle at the first STATUS, no INTERRUPTED)
+	EV_OTA_ABORTED,		// new image reset before it was valid (power loss, crash), previous image restored
 };
 
 enum evlog_setting {
