@@ -8,6 +8,7 @@
 #include "cart.h"
 #include "evlog.h"
 #include "link_master.h"
+#include "settings.h"
 
 static const char *TAG = "cart";
 
@@ -341,9 +342,16 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 		if (!out->dosing)
 			out->flags = LINK_START_NO_DOSE;
 	}
-	ls.flags = out->flags;
 	for (int i = 0; i < 2; i++)
-		out->dose_pct[i] = ls.dose_pct[i] = def->dose_scaled ? dose->pct[i] : 100;
+		out->dose_pct[i] = def->dose_scaled ? dose->pct[i] : 100;
+	if (def->descaler && out->use == CART_USE_ABSENT && out->dosing) {
+		if (dose->descaler == DESCALER_OFF)
+			out->dose_pct[1] = 0;
+		else if (dose->descaler == DESCALER_MANUAL)
+			out->flags |= LINK_START_RINSE_MANUAL;
+	}
+	ls.flags = out->flags;
+	memcpy(ls.dose_pct, out->dose_pct, sizeof(ls.dose_pct));
 	out->link_res = linkm_command(LINK_START, p, link_enc_start(&ls, p), START_TIMEOUT_MS);
 	if (out->use == CART_USE_COUNTED) {
 		if (out->link_res == LINK_RES_OK) {

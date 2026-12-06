@@ -50,6 +50,7 @@ All instructions are in the installer:
 - Cassette support
 - Built-in rewinder
 - External reservoir mode (doses with no cassette detected)
+  - In external reservoir mode, maintenance cycle can be configured to pause for manually adding descaler, matching what the maintenance cassette would do
 - Dose scaling per pump, 0..500 % of the recipe dose; intended for external reservoir mode
 - Disconnected or seized dosing pump warning
 

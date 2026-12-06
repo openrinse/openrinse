@@ -1,4 +1,5 @@
-// Cycle paused: reason, resume or cancel. Water pause (before the first phase): cancel only, continues when full
+// Cycle paused: reason, resume or cancel. Water pause (before the first phase): cancel only, continues when full.
+// Manual rinse-aid pause: only descaler cycles request it (cart.c)
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
@@ -13,21 +14,28 @@ static enum str_id reason(uint8_t r)
 		return S_DOOR_OPEN;
 	case LINK_PAUSE_WATER:
 		return S_PAUSE_WATER;
+	case LINK_PAUSE_RINSE_MANUAL:
+		return S_PAUSE_DESCALER;
 	}
 	return S_PAUSED;
 }
 
+static bool attention(uint8_t reason)
+{
+	return reason == LINK_PAUSE_WATER || reason == LINK_PAUSE_RINSE_MANUAL;
+}
+
 static void track(const struct app_state *s)
 {
-	static bool water_seen;
-	bool w;
+	static uint8_t seen;
+	uint8_t r;
 
 	if (!s->link.status_valid)
 		return;
-	w = s->link.st.state == LINK_ST_PAUSED && s->link.st.pause_reason == LINK_PAUSE_WATER;
-	if (w && !water_seen)
+	r = s->link.st.state == LINK_ST_PAUSED ? s->link.st.pause_reason : LINK_PAUSE_NONE;
+	if (r != seen && attention(r))
 		sound_melody(MELODY_ATTENTION);
-	water_seen = w;
+	seen = r;
 	if (s->link.st.state != LINK_ST_PAUSED)
 		sel = 0;
 }

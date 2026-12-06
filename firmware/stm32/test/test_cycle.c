@@ -319,6 +319,35 @@ TEST(dose_scale)
 	step_ms = 10;
 }
 
+static bool is_paused(void)
+{
+	return state_now() == LINK_ST_PAUSED;
+}
+
+// Manual rinse aid: pause before each bath with a rinse-aid dose, rinse-aid pump off, detergent unchanged
+TEST(rinse_manual)
+{
+	uint32_t det0, rinse0;
+
+	power_on();
+	step_ms = 50;
+	det0 = sim.on_ms[LINK_OUT_DOSE_DETERGENT];
+	rinse0 = sim.on_ms[LINK_OUT_DOSE_RINSE];
+	CHECK_EQ(start_scaled(LINK_RCP_MAINTENANCE, LINK_START_RINSE_MANUAL, 100, 100), LINK_RES_OK);
+	CHECK(run_until(is_paused, 120000));
+	CHECK_EQ(status_now().phase, 2);
+	CHECK_EQ(status_now().phase_type, LINK_PH_BATH);
+	CHECK_EQ(status_now().pause_reason, LINK_PAUSE_RINSE_MANUAL);
+	run_ms(600000);
+	CHECK(is_paused());
+	CHECK_EQ(sim.requested, 0);
+	CHECK_EQ(link_cmd(LINK_RESUME, NULL, 0), LINK_RES_OK);
+	CHECK(run_until(is_idle, 2 * 3600 * 1000));
+	CHECK_EQ(sim.on_ms[LINK_OUT_DOSE_RINSE] - rinse0, 0);
+	CHECK_NEAR(sim.on_ms[LINK_OUT_DOSE_DETERGENT] - det0, 140000, 60);
+	step_ms = 10;
+}
+
 // The float marks a full tank and drops during the first fill; NV fills do not check it
 TEST(nv_fill_float_drop)
 {

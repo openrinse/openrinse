@@ -92,6 +92,7 @@ static void start(struct cmd_done *d, const struct cmd_req *rq)
 	struct cart_dose dose = {
 		.absent = settings_get(SET_DOSE_WITHOUT_CASSETTE),
 		.pct = { settings_get(SET_DOSE_DETERGENT_PCT), settings_get(SET_DOSE_RINSE_PCT) },
+		.descaler = settings_get(SET_DESCALER),
 	};
 	enum cart_res cres;
 

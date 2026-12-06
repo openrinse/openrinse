@@ -20,7 +20,7 @@
 
 #define LINK_PROTO		3
 
-// STM32 supervisor limit for a cycle, pauses included; the ESP32 holds off NRST and repair for this long
+// STM32 supervisor limit for the active time of a cycle (prefill, running, cancelling); pauses are not counted
 #define LINK_CYCLE_MAX_S	(4u * 3600u)
 
 enum link_type {
@@ -73,6 +73,7 @@ enum link_pause {
 	LINK_PAUSE_USER		= 1,
 	LINK_PAUSE_DOOR		= 2,
 	LINK_PAUSE_WATER	= 3,
+	LINK_PAUSE_RINSE_MANUAL	= 4,	// LINK_START_RINSE_MANUAL: rinse-aid dose by hand, then resume
 };
 
 enum link_phase_type {
@@ -119,6 +120,7 @@ enum link_recipe_id {
 #define LINK_START_NO_DOSE	0x01
 #define LINK_START_PRIME	0x02	// new cassette: doses of LINK_PHF_PRIME phases
 #define LINK_START_PURGE	0x04	// last cassette cycle: doses of LINK_PHF_PURGE phases
+#define LINK_START_RINSE_MANUAL	0x08	// rinse-aid pump off; pause at the start of each bath with a rinse-aid dose
 
 // Output bits, identical to enum hw_output
 enum link_output {

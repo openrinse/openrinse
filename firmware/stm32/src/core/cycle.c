@@ -14,7 +14,7 @@
 #define SERVICE_MAX_MS		5000u
 
 #define OUT(o)			BIT(LINK_OUT_##o)
-#define START_FLAGS		(LINK_START_NO_DOSE | LINK_START_PRIME | LINK_START_PURGE)
+#define START_FLAGS		(LINK_START_NO_DOSE | LINK_START_PRIME | LINK_START_PURGE | LINK_START_RINSE_MANUAL)
 
 static struct {
 	uint8_t state;
@@ -71,6 +71,22 @@ static void finish(uint8_t reason)
 	evlog_set_cycle(false, c.recipe_id, LINK_PHASE_NONE);
 }
 
+static void pause(uint8_t reason)
+{
+	c.resume_state = c.state;
+	c.state = LINK_ST_PAUSED;
+	c.pause_reason = reason;
+	c.det_on = false;
+	c.rinse_on = false;
+	evlog_add(LINK_EV_PAUSE, reason, 0);
+}
+
+static bool rinse_manual(const struct phase *p)
+{
+	return (c.start_flags & LINK_START_RINSE_MANUAL) && p->rinse &&
+	       (p->type == LINK_PH_BATH || p->type == LINK_PH_BATH_PULSED);
+}
+
 static void enter_phase(uint8_t i)
 {
 	c.state = LINK_ST_RUNNING;
@@ -88,6 +104,8 @@ static void enter_phase(uint8_t i)
 	c.valve_done = false;
 	evlog_set_cycle(true, c.recipe_id, i);
 	evlog_add(LINK_EV_PHASE, c.ph[i].type, (uint16_t)temp_or_invalid());
+	if (rinse_manual(&c.ph[i]))
+		pause(LINK_PAUSE_RINSE_MANUAL);
 }
 
 static void next_phase(void)
@@ -96,16 +114,6 @@ static void next_phase(void)
 		finish(LINK_END_DONE);
 	else
 		enter_phase((uint8_t)(c.phase + 1u));
-}
-
-static void pause(uint8_t reason)
-{
-	c.resume_state = c.state;
-	c.state = LINK_ST_PAUSED;
-	c.pause_reason = reason;
-	c.det_on = false;
-	c.rinse_on = false;
-	evlog_add(LINK_EV_PAUSE, reason, 0);
 }
 
 static void start_cancel(uint8_t reason)
@@ -186,7 +194,8 @@ static uint16_t dosing(const struct phase *p, uint32_t dt, bool run)
 		c.rinse_ms += dt;
 	run = run && !(c.start_flags & LINK_START_NO_DOSE);
 	c.det_on = run && c.det_ms < recipe_dose_ms(p, false, c.dose_pct[0]);
-	c.rinse_on = run && rinse_due && c.rinse_ms < recipe_dose_ms(p, true, c.dose_pct[1]);
+	c.rinse_on = run && rinse_due && !(c.start_flags & LINK_START_RINSE_MANUAL) &&
+		     c.rinse_ms < recipe_dose_ms(p, true, c.dose_pct[1]);
 	return (c.det_on ? OUT(DOSE_DETERGENT) : 0) | (c.rinse_on ? OUT(DOSE_RINSE) : 0);
 }
 

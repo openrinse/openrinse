@@ -82,6 +82,7 @@ enum evlog_setting {
 	EVLOG_SET_LED_MODE,
 	EVLOG_SET_LED_COLOUR,
 	EVLOG_SET_PUMP_CHECK,
+	EVLOG_SET_DESCALER,
 };
 
 struct evlog_rec {

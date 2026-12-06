@@ -76,6 +76,7 @@ pre{white-space:pre-wrap;margin:.3em 0;font:inherit}
 <script>
 const $=i=>document.getElementById(i);
 const RUN=['prefill','running','paused','cancelling'];
+const PAUSE={user:'by user',door:'door open',water:'tank not full',rinse_manual:'add descaler'};
 let S=[],ST={},LOG=[],lpage=0,timer;
 function api(p,b){
  const o=b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)};
@@ -107,7 +108,7 @@ function status(){
  api('status').then(s=>{
   ST=s;const run=RUN.includes(s.state);
   dl('st',[
-   ['State',s.state+(s.pause?' ('+s.pause+')':'')],
+   ['State',s.state+(s.pause?' ('+(PAUSE[s.pause]||s.pause)+')':'')],
    s.recipe&&['Cycle',s.recipe],
    s.recipe&&['Phase',s.phase+' '+s.phase_type+' '+hm(s.phase_elapsed)+' / '+hm(s.phase_total)],
    s.recipe&&['Remaining',hm(s.remaining)],

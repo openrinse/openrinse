@@ -19,6 +19,7 @@ enum setting_id {
 	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
 	SET_DOSE_DETERGENT_PCT,		// % of the bath doses in dose_scaled cycles, 0..LINK_DOSE_PCT_MAX; default 100
 	SET_DOSE_RINSE_PCT,
+	SET_DESCALER,			// enum descaler_mode: descaler cycles without cassette; default DESCALER_OFF
 	SET_PUMP_CHECK,			// warning for a dosing pump without coast-down; default on
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
 	SET_KEY_SOUND,			// click on key press; default on
@@ -50,6 +51,13 @@ enum led_mode {
 	LED_STATIC,
 	LED_STATE,			// STM32 state colours
 	LED_GAMING,			// hue cycle
+};
+
+// used for maintenance cycle with external reservoir
+enum descaler_mode {
+	DESCALER_PUMP,			// use rinse-aid pump as normal, user needs to switch reservoir to descaler before
+	DESCALER_OFF,			// rinse-aid pump off, the descaler bath (first bath) uses plain water
+	DESCALER_MANUAL,		// rinse-aid pump off, pauses and asks user to manually add descaler
 };
 
 enum setting_type {

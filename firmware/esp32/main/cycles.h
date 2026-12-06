@@ -31,6 +31,7 @@ struct cycle_def {
 	uint8_t max_temp_c;
 	bool dosing;		// cassette is read and counted at start
 	bool dose_scaled;	// dose settings apply: Classique cassette cycles, not Maintenance
+	bool descaler;		// rinse-aid doses are descaler (Maintenance cassette)
 };
 
 struct cycle_sel {

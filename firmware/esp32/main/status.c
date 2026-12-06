@@ -17,7 +17,7 @@
 #define NAME(tab, i)	((unsigned)(i) < sizeof(tab) / sizeof(tab[0]) && tab[i] ? tab[i] : "?")
 
 static const char *const state_names[] = { "idle", "prefill", "running", "paused", "cancelling" };
-static const char *const pause_names[] = { "none", "user", "door", "water" };
+static const char *const pause_names[] = { "none", "user", "door", "water", "rinse_manual" };
 static const char *const phase_names[] = {
 	[LINK_PH_EMPTY] = "empty", [LINK_PH_DRAIN] = "drain", [LINK_PH_FILL] = "fill", [LINK_PH_BATH] = "bath",
 	[LINK_PH_BATH_PULSED] = "bath_pulsed", [LINK_PH_DRY] = "dry", [LINK_PH_WAIT] = "wait",

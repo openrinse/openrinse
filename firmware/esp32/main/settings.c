@@ -66,6 +66,14 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_DOSE_RINSE, .hint = S_SET_DOSE_PCT_HINT,
 		.group = S_GRP_DOSING,
 	},
+	[SET_DESCALER] = {
+		.name = "descaler", .nvs_key = "descaler", .type = SETTING_ENUM,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_DESCALER,
+		.def = DESCALER_OFF, .max = DESCALER_MANUAL, .names = { "pump", "off", "manual" },
+		.labels = { S_DESCALER_PUMP, S_DESCALER_OFF, S_DESCALER_MANUAL },
+		.label = S_SET_DESCALER, .hint = S_SET_DESCALER_HINT,
+		.group = S_GRP_DOSING,
+	},
 	[SET_PUMP_CHECK] = {
 		.name = "pump_check", .nvs_key = "pump_check", .type = SETTING_BOOL,
 		.access = SETTING_REMOTE, .log_id = EVLOG_SET_PUMP_CHECK,

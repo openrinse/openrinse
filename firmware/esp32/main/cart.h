@@ -48,6 +48,7 @@ enum cart_use {
 struct cart_dose {
 	bool absent;		// dosing without cassette
 	uint16_t pct[2];	// detergent, rinse aid
+	uint8_t descaler;	// enum descaler_mode, cycles with descaler and no cassette
 };
 
 struct cart_start {
