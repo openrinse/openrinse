@@ -305,9 +305,11 @@ void lay_segments(unsigned sel, unsigned n, const char *const *labels)
 		snprintf(f.seg[i], SHORT_MAX, "%s", labels[i]);
 }
 
-void lay_progress(unsigned percent, bool wavy)
+_Static_assert(LAY_PROGRESS_MAX == WAVE_MAX, "progress scale");
+
+void lay_progress(unsigned value, bool wavy)
 {
-	f.progress = percent > 100 ? 100 : percent;
+	f.progress = value > LAY_PROGRESS_MAX ? LAY_PROGRESS_MAX : value;
 	f.wavy = wavy;
 }
 

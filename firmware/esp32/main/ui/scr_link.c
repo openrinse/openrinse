@@ -89,7 +89,7 @@ static void upd_render(const struct app_state *s)
 		lay_icon(ICON_DOWNLOAD);
 		lay_text(SL_BODY, str(S_UPD_PROGRESS), stm32_update_step_str(u->step), u->percent);
 		lay_str(SL_DETAIL, S_HINT_NO_SWITCH_OFF);
-		lay_progress(u->percent, true);
+		lay_progress(u->percent * LAY_PROGRESS_MAX / 100, true);
 	}
 }
 

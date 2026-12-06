@@ -1,5 +1,4 @@
-// Wavy linear progress indicator (Material 3): active stroke up to the value, gap, flat track, stop dot. The wave
-// moves and eases in and out when the wavy state changes, driven by its own LVGL timer. LVGL task.
+// Material 3 inspired wavy linear progress
 #pragma once
 
 #include <stdbool.h>
@@ -8,7 +7,10 @@
 #include "lvgl.h"
 
 #define WAVE_HEIGHT		14
+#define WAVE_MAX		10000	// equivalent to 100%
+#define WAVE_FOLLOW_MS	1000	// 
 
 lv_obj_t *wave_create(lv_obj_t *parent);
-// wavy: moving wave, otherwise a flat stroke
-void wave_set(lv_obj_t *w, unsigned percent, uint32_t active, uint32_t track, bool wavy);
+// value 0..WAVE_MAX. Interpolates over WAVE_FOLLOW_MS with faster ease for large jumps. 
+// wavy: animated wave, flat otherwise
+void wave_set(lv_obj_t *w, unsigned value, uint32_t active, uint32_t track, bool wavy);

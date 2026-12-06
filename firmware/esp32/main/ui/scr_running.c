@@ -27,6 +27,7 @@ static void track(const struct app_state *s)
 	const struct link_status *st = &s->link.st;
 	static uint32_t starts;
 	static bool start_sound;
+	static uint8_t state;
 
 	start_sound |= s->link.starts != starts;
 	starts = s->link.starts;
@@ -40,8 +41,9 @@ static void track(const struct app_state *s)
 	}
 	if (st->state == LINK_ST_IDLE)
 		total_s = 0;
-	else if (st->remaining_s > total_s)
+	else if (st->remaining_s > total_s || (st->state == LINK_ST_CANCELLING && state != LINK_ST_CANCELLING))
 		total_s = st->remaining_s;
+	state = st->state;
 }
 
 static bool circulating(const struct link_status *st)
@@ -63,7 +65,7 @@ void run_frame(const struct app_state *s)
 	if (st->state != LINK_ST_CANCELLING && fmt_ready(t, sizeof(t), st->remaining_s))
 		lay_aside("%s", t);
 	if (total_s)
-		lay_progress(100 * (total_s - st->remaining_s) / total_s, circulating(st));
+		lay_progress((uint32_t)LAY_PROGRESS_MAX * (total_s - st->remaining_s) / total_s, circulating(st));
 }
 
 static bool active(const struct app_state *s)

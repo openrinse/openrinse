@@ -68,8 +68,9 @@ __attribute__((format(printf, 2, 3)))
 void lay_chip_end(const char *icon, const char *fmt, ...);
 // Button group showing n values, sel selected (setting values)
 void lay_segments(unsigned sel, unsigned n, const char *const *labels);
-// Wavy progress 0..100; wavy false: flat stroke, transitions are animated
-void lay_progress(unsigned percent, bool wavy);
+// Wavy progress 0..LAY_PROGRESS_MAX, updated about once per second (wave.h); wavy false: flat stroke
+#define LAY_PROGRESS_MAX	10000
+void lay_progress(unsigned value, bool wavy);
 // Entry sel of a list of n: page dots, < and > arrows (none past the ends, no wrap). back: < on the first entry
 // goes back, shown as "< Back"
 void lay_list(unsigned sel, unsigned n, bool back);

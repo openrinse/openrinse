@@ -14,13 +14,15 @@
 #define TRANSITION_MS	500
 // Flat at the end (Compose: progress >= 95 %). Compose is also flat up to 10 %, which is 20 min or more of a
 // cycle here; instead the amplitude grows with the active length up to one wavelength.
-#define WAVY_MAX	95
+#define WAVY_MAX	(WAVE_MAX * 95 / 100)
+// Larger changes ease over TRANSITION_MS
+#define JUMP		(WAVE_MAX / 10)
+#define MOVE_MIN_PX	0.125f		// flat stroke: head movement that is redrawn
 // Cap windows: round caps and the stroke next to them, rendered per frame
 #define WIN_MAX		(4 * STROKE)
 
 // The stroke is an A8 coverage mask. The wave is periodic, so one strip of width + one wavelength is rendered
-// per amplitude and drawn shifted by the phase; only the two cap windows are rendered every frame. Moving the
-// wave costs a blit of the active part instead of evaluating the curve for every pixel.
+// per amplitude and drawn shifted by the phase; only the two cap windows are rendered every frame.
 struct mask {
 	uint8_t *px;
 	int32_t w;
@@ -28,7 +30,12 @@ struct mask {
 };
 
 struct wave {
-	uint8_t percent;
+	uint16_t target;
+	float value, from;		// shown, start of the move to target
+	uint32_t move_start, move_ms;
+	bool eased, snap;
+	float drawn_head;		// px, at the last draw
+	bool drawn_full;
 	bool wavy, strip_dirty;
 	uint32_t active, track;
 	float blend;			// 0 flat .. 1 full amplitude
@@ -53,7 +60,7 @@ static float ease(float t)
 
 static float head(const struct wave *w)
 {
-	return STROKE / 2.0f + (w->width - STROKE) * w->percent / 100.0f;
+	return STROKE / 2.0f + (w->width - STROKE) * w->value / WAVE_MAX;
 }
 
 static float amplitude(const struct wave *w)
@@ -181,25 +188,49 @@ static void draw(lv_event_t *e)
 		w->strip_dirty = true;
 	}
 	y = a.y1 + (WAVE_HEIGHT - STROKE) / 2;
-	if (w->percent < 100) {
-		int32_t ts = w->percent ? (int32_t)(head(w) + STROKE / 2.0f + GAP) : 0;
+	w->drawn_head = head(w);
+	w->drawn_full = w->value >= WAVE_MAX;
+	if (w->value < WAVE_MAX) {
+		int32_t ts = w->value > 0 ? (int32_t)(head(w) + STROKE / 2.0f + GAP) : 0;
 
 		rect(layer, w->track, a.x1 + ts, y, a.x2, y + STROKE - 1);
 		rect(layer, w->active, a.x2 - (STROKE + STOP) / 2 + 1, y + (STROKE - STOP) / 2,
 		     a.x2 - (STROKE - STOP) / 2, y + (STROKE + STOP) / 2 - 1);
 	}
-	if (w->percent)
+	if (w->value > 0)
 		draw_active(w, layer, &a);
 }
 
-// Only the active part changes while the wave moves
-static void invalidate_active(lv_obj_t *o, struct wave *w)
+// Columns [x1, x2] relative to the object
+static void invalidate_cols(lv_obj_t *o, float x1, float x2)
 {
 	lv_area_t a;
 
 	lv_obj_get_coords(o, &a);
-	a.x2 = a.x1 + (int32_t)ceilf(head(w) + STROKE / 2.0f + 1);
+	a.x2 = a.x1 + (int32_t)ceilf(x2);
+	a.x1 += (int32_t)floorf(x1);
 	lv_obj_invalidate_area(o, &a);
+}
+
+// Full stroke: the track and stop dot go. The active part changes while the wave moves; a moving flat stroke
+// changes at its head and the track start only
+static void invalidate_moved(lv_obj_t *o, struct wave *w, bool wave_moved)
+{
+	float h = head(w), lo = fminf(h, w->drawn_head), hi = fmaxf(h, w->drawn_head);
+
+	if ((w->value >= WAVE_MAX) != w->drawn_full)
+		lv_obj_invalidate(o);
+	else if (wave_moved)
+		invalidate_cols(o, 0, hi + STROKE / 2.0f + 1);
+	else if (hi - lo >= MOVE_MIN_PX)
+		invalidate_cols(o, lo - STROKE / 2.0f - 1, hi + STROKE / 2.0f + GAP + 2);
+}
+
+static void follow(struct wave *w, uint32_t now)
+{
+	float t = w->move_ms ? (float)(now - w->move_start) / w->move_ms : 1;
+
+	w->value = t >= 1 ? w->target : w->from + (w->target - w->from) * (w->eased ? ease(t) : t);
 }
 
 static void frame(lv_timer_t *t)
@@ -207,27 +238,36 @@ static void frame(lv_timer_t *t)
 	lv_obj_t *o = lv_timer_get_user_data(t);
 	struct wave *w = data(o);
 	uint32_t now = lv_tick_get(), dt = now - w->tick_ms;
-	float target = w->wavy && w->percent < WAVY_MAX ? 1 : 0;
+	float blend_target;
 	int32_t phase = (int32_t)((uint64_t)now * SPEED / 1000 % WAVELENGTH);
-	bool changed = false;
+	bool wave_moved = false;
 
 	w->tick_ms = now;
-	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) || !w->percent)
+	if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+		w->snap = true;
 		return;
+	}
+	if (w->value != w->target)
+		follow(w, now);
+	if (w->value <= 0) {
+		invalidate_moved(o, w, false);
+		return;
+	}
 	if (dt > 500)
 		dt = 0;
-	if (w->blend != target) {
+	blend_target = w->wavy && w->value < WAVY_MAX ? 1 : 0;
+	if (w->blend != blend_target) {
 		float step = (float)dt / TRANSITION_MS;
 
-		w->blend = target > w->blend ? fminf(target, w->blend + step) : fmaxf(target, w->blend - step);
-		changed = true;
+		w->blend = blend_target > w->blend ? fminf(blend_target, w->blend + step) :
+						     fmaxf(blend_target, w->blend - step);
+		wave_moved = true;
 	}
 	if (w->blend > 0 && phase != w->phase) {
 		w->phase = phase;
-		changed = true;
+		wave_moved = true;
 	}
-	if (changed)
-		invalidate_active(o, w);
+	invalidate_moved(o, w, wave_moved);
 }
 
 static void deleted(lv_event_t *e)
@@ -253,19 +293,31 @@ lv_obj_t *wave_create(lv_obj_t *parent)
 		w->win[i].px = w->win_px[i];
 		mask_image(&w->win[i], WIN_MAX);
 	}
+	w->snap = true;
 	w->timer = lv_timer_create(frame, FRAME_MS, o);
 	return o;
 }
 
-void wave_set(lv_obj_t *o, unsigned percent, uint32_t active, uint32_t track, bool wavy)
+void wave_set(lv_obj_t *o, unsigned value, uint32_t active, uint32_t track, bool wavy)
 {
 	struct wave *w = data(o);
 
-	if (percent > 100)
-		percent = 100;
-	if (w->percent == percent && w->active == active && w->track == track && w->wavy == wavy)
+	if (value > WAVE_MAX)
+		value = WAVE_MAX;
+	if (w->snap) {
+		w->snap = false;
+		w->value = w->target = (uint16_t)value;
+		w->move_ms = 0;
+		lv_obj_invalidate(o);
+	} else if (value != w->target) {
+		w->from = w->value;
+		w->target = (uint16_t)value;
+		w->move_start = lv_tick_get();
+		w->eased = fabsf((float)value - w->value) > JUMP;
+		w->move_ms = w->eased ? TRANSITION_MS : WAVE_FOLLOW_MS;
+	}
+	if (w->active == active && w->track == track && w->wavy == wavy)
 		return;
-	w->percent = percent;
 	w->active = active;
 	w->track = track;
 	w->wavy = wavy;
