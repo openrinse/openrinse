@@ -88,9 +88,8 @@ jobs:
             echo
             echo "## Install and update"
             echo
-            echo "- First install and restore to stock: web installer, $pages"
-            echo "- Installed devices: OTA from the device or web UI if this release is latest, otherwise upload"
-            echo "  \`openrinse_esp32.bin\` in the web UI."
+            echo "- Currently on stock: use the web installer $pages"
+            echo "- Currently on openrinse: Use the built-in updater if this release is latest, alternatively upload \`openrinse_esp32.bin\` via the web UI."
             echo
             echo "## Assets"
             echo
@@ -99,12 +98,12 @@ jobs:
             for f in dist/assets/*; do
               n=$(basename "$f")
               case "$n" in
-                openrinse_esp32.bin) use="ESP32 app (OTA, web upload); embeds STM32 image" ;;
+                openrinse_esp32.bin) use="ESP32 update; contains STM32 image" ;;
                 openrinse-manifest.json) use="OTA manifest" ;;
                 openrinse_stm32.bin) use="STM32 image" ;;
-                stubby.bin) use="RAM image used by the web installer" ;;
-                bootloader.bin|partition-table.bin|ota_data_initial.bin) use="ESP32 first install by the web installer" ;;
-                openrinse-debug.tar.gz) use="ELF and map files for core dump and crash analysis" ;;
+                stubby.bin) use="Used by web installer" ;;
+                bootloader.bin|partition-table.bin|ota_data_initial.bin) use="First install only" ;;
+                openrinse-debug.tar.gz) use="ELF and map for debugging" ;;
                 licenses.tar.gz) use="Licences" ;;
                 *) use="" ;;
               esac
