@@ -82,6 +82,7 @@ static struct frame {
 	int progress;
 	bool wavy;
 	unsigned sel, n;
+	int mark;
 	bool list, back, wrap;
 	enum str_id ok, option[2];
 	int option_sel;
@@ -216,6 +217,7 @@ void lay_begin(const struct app_state *s)
 	memset(&f, 0, sizeof(f));
 	f.progress = -1;
 	f.option_sel = -1;
+	f.mark = -1;
 }
 
 void lay_text(enum slot sl, const char *fmt, ...)
@@ -325,6 +327,11 @@ void lay_list_wrap(unsigned sel, unsigned n)
 {
 	lay_list(sel, n, false);
 	f.wrap = true;
+}
+
+void lay_list_mark(unsigned entry)
+{
+	f.mark = entry;
 }
 
 void lay_ok(enum str_id action)
@@ -509,6 +516,7 @@ static void apply_values(void)
 // Page dots: one object drawn directly, the active dot elongated
 static struct {
 	unsigned sel, n;
+	int mark;
 	uint32_t colour;
 } dots_shown;
 
@@ -526,7 +534,8 @@ static void dots_draw(lv_event_t *e)
 	for (unsigned i = 0; i < dots_shown.n; i++) {
 		bool on = i == dots_shown.sel;
 
-		d.bg_color = lv_color_hex(on ? dots_shown.colour : COL_OUTLINE_VAR);
+		d.bg_color = lv_color_hex(on ? dots_shown.colour : (int)i == dots_shown.mark ? COL_WARN :
+					  COL_OUTLINE_VAR);
 		r.x1 = x;
 		r.x2 = x + (on ? DOT_ACTIVE : DOT) - 1;
 		r.y1 = (a.y1 + a.y2 + 1 - DOT) / 2;
@@ -536,12 +545,13 @@ static void dots_draw(lv_event_t *e)
 	}
 }
 
-static void dots_set(unsigned sel, unsigned n, uint32_t colour)
+static void dots_set(unsigned sel, unsigned n, int mark, uint32_t colour)
 {
-	if (sel == dots_shown.sel && n == dots_shown.n && colour == dots_shown.colour)
+	if (sel == dots_shown.sel && n == dots_shown.n && mark == dots_shown.mark && colour == dots_shown.colour)
 		return;
 	dots_shown.sel = sel;
 	dots_shown.n = n;
+	dots_shown.mark = mark;
 	dots_shown.colour = colour;
 	lv_obj_invalidate(dots);
 }
@@ -554,7 +564,7 @@ static void apply_progress(void)
 	if (f.progress >= 0)
 		wave_set(wave, f.progress, rc->fg, rc->cont, f.wavy);
 	visible(dots, f.list && f.n > 1);
-	dots_set(f.sel, f.n, rc->fg);
+	dots_set(f.sel, f.n, f.mark, rc->fg);
 }
 
 // Filled button: selected option or the single action; outlined: the other option

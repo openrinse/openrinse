@@ -51,7 +51,7 @@ static int check(const struct cmd_req *rq, enum cmd_src src)
 		return CMD_ERR_SOURCE;
 	if (rq->type == CMD_CART_READ)
 		return CMD_OK;
-	if (stm32_update_busy())
+	if (stm32_update_busy() || update_busy())
 		return CMD_ERR_STATE;
 	linkm_get(&s);
 	if (rq->type == CMD_STM32_UPDATE || rq->type == CMD_REBOOT || rq->type == CMD_FW_SWITCH)
@@ -301,7 +301,7 @@ const char *cmd_res_str(int res)
 		[CMD_OK]		= "OK",
 		[CMD_ERR_REMOTE_START]	= "remote start disabled",
 		[CMD_ERR_BUSY]		= "busy",
-		[CMD_ERR_STATE]		= "not allowed while a cycle or STM32 update runs",
+		[CMD_ERR_STATE]		= "not allowed while a cycle or update runs",
 		[CMD_ERR_PARAM]		= "invalid parameter",
 		[CMD_ERR_INCOMPATIBLE]	= "STM32 protocol incompatible",
 		[CMD_ERR_LINK]		= "link",

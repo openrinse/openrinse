@@ -1,5 +1,7 @@
-// ESP application update: release check (manifest), download, upload, image check, install. A written image is
-// installed after a button press on the device (confirm.h), or directly with SET_UPDATE_CONFIRM off.
+// ESP application update: release check (manifest), download, upload, image check, install.
+//
+// With SET_UPDATE_CONFIRM on, an upload or a download from an HTTP source is installed after a button press on the
+// device (confirm.h). Installed directly: downloads from an HTTPS source and downloads started on the device.
 //
 // Refused while a cycle runs, during an STM32 update and while the running image is pending verification.
 // Checks and downloads run in the update task, created per job. All functions are thread-safe.
@@ -73,14 +75,32 @@ struct update_status {
 	struct update_release release;	// last checked release
 };
 
+// Part of update_status
+struct update_summary {
+	uint8_t state;
+	uint8_t progress;
+	bool available;
+	const char *error;
+	char version[UPDATE_VERSION_MAX];	// last checked release
+	char build[UPDATE_BUILD_MAX];
+};
+
 // Periodic check: first after 5 min, then every 24 h with update_check on
 void update_start(void);
 // REST routes; called by web_start()
 void update_register(void);
 
 int update_check(void);
-// Downloads the checked release; installs after confirmation
-int update_install(void);
+// Downloads and installs the checked release. local: started on the device
+int update_install(bool local);
+// Image being written or installed
+bool update_busy(void);
+void update_get(struct update_status *s);
+void update_summary(struct update_summary *s);
+// Release page of the checked release; false for update_url sources
+bool update_release_url(char *buf, size_t len);
+// update_repo or update_url changed: the checked release is dropped, a check follows
+void update_source_changed(void);
 
 // Running image
 const char *update_version(void);

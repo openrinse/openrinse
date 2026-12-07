@@ -59,7 +59,7 @@ static const char *const table[S_COUNT] = {
 	[S_SET_MQTT_PREFIX]			= "MQTT discovery prefix",
 	[S_SET_MQTT_PREFIX_HINT]		= "Home Assistant default: homeassistant",
 	[S_SET_UPDATE_CONFIRM]			= "Update confirmation",
-	[S_SET_UPDATE_CONFIRM_HINT]		= "Require physical confirmation for firmware updates",
+	[S_SET_UPDATE_CONFIRM_HINT]		= "Require physical confirmation for insecure updates (HTTP, direct upload)",
 	[S_SET_UPDATE_CHECK]			= "Update check",
 	[S_SET_UPDATE_CHECK_HINT]		= "Every 24 h, notification only",
 	[S_SET_UPDATE_REPO]			= "Update repository",
@@ -234,6 +234,11 @@ static const char *const table[S_COUNT] = {
 	[S_CONFIRM_DONE]			= "Confirmed",
 	[S_CONFIRM_REJECTED]			= "Rejected",
 	[S_UPDATE_VERSION]			= "%s \xe2\x86\x92 %s",
+	[S_UPDATE_AVAILABLE]			= "Update available",
+	[S_UPDATE_BUILD]			= "%s, build %s",
+	[S_UPDATE_INSTALLING]			= "Installing update",
+	[S_UPDATE_WRITING]			= "Writing image: %u %%",
+	[S_ACT_INSTALL]				= "Install",
 };
 
 const char *str(enum str_id id)

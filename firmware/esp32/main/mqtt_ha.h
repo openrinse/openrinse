@@ -12,6 +12,7 @@
 #define MQTT_PAYLOAD_MAX	1024	// esp-mqtt buffer size, in and out
 #define MQTT_START_AVAIL	"start/available"
 #define MQTT_CANCEL_AVAIL	"cancel/available"
+#define MQTT_UPDATE_STATE	"update"	// update entity: JSON state
 
 struct mqtt_dev {
 	const char *id;			// device id, 6 hex digits
@@ -37,7 +38,7 @@ struct mqtt_machine {
 	uint8_t fault;
 	bool remote_start;
 	bool supply;			// inlet valve fill: tank level irrelevant
-	bool busy;			// STM32 update
+	bool busy;			// STM32 update or ESP image being written
 };
 
 // State sensor value, one of the enum options

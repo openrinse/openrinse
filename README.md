@@ -63,12 +63,11 @@ All instructions are in the installer:
 - Optional web password
 
 **Updates and recovery**
-- OTA from GitHub releases (repository can easily be changed in settings) or by upload
-- github.com default update_repo trusted via ESP-IDF CA bundle (Mozilla root)
+- OTA from GitHub or by upload
+- Update repository/URL can be changed at any time
+- Insecure OTA sources or changes to OTA settings need physical confirmation by default
 - Power board firmware is bundled and managed by openrinse
-- Safe mode after 3 crashes in a row: UI off, updates still possible
-- Manual rollback via settings
-- An OTA update is only marked valid after running for 60s and connecting to wifi. Power loss or no connection during that period will cause a rollback.
+- Automatic rollback, manual rollback and safe mode
 
 **Web installer**
 - Web app (Web Serial); needs a 3.3 V USB-UART adapter

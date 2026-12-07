@@ -37,7 +37,8 @@ void app_get(struct app_state *s)
 {
 	s->seq = get_seq();
 	linkm_get(&s->link);
-	stm32_update_progress(&s->upd);
+	stm32_update_progress(&s->stm32_upd);
+	update_summary(&s->update);
 	s->cart_valid = cart_last(&s->cart);
 	s->ip = wifi_ip_addr();
 	s->wifi_up = s->ip != 0;

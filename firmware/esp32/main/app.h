@@ -16,7 +16,8 @@
 struct app_state {
 	uint32_t seq;			// increments with every app_changed()
 	struct linkm_snapshot link;
-	struct stm32_upd_progress upd;
+	struct stm32_upd_progress stm32_upd;
+	struct update_summary update;	// ESP image
 	bool cart_valid;		// cart holds the last successful cassette read
 	struct cart_info cart;
 	bool wifi_up;

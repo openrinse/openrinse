@@ -11,7 +11,7 @@ set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "cycles.c" "deb
 	"ui/fonts/font_headline.c" "ui/fonts/font_hero.c" "ui/fonts/font_icon.c" "ui/fonts/font_label.c" "ui/fonts/font_small.c" "ui/fonts/font_title.c"
 	"ui/input.c" "ui/layout.c" "ui/lights.c" "ui/scr_cassette.c" "ui/scr_confirm.c" "ui/scr_custom.c"
 	"ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c" "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_pump.c"
-	"ui/scr_running.c" "ui/scr_settings.c" "ui/sound.c" "ui/wave.c" "update.c" "wallclock.c" "web.c" "wifi.c")
+	"ui/scr_running.c" "ui/scr_settings.c" "ui/scr_update.c" "ui/sound.c" "ui/wave.c" "update.c" "wallclock.c" "web.c" "wifi.c")
 
 list(TRANSFORM WEB_PAGES APPEND .gz OUTPUT_VARIABLE web_gz)
 list(TRANSFORM web_gz PREPEND ${WEB_GZ_DIR}/)

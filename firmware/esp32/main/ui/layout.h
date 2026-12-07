@@ -76,6 +76,8 @@ void lay_progress(unsigned value, bool wavy);
 void lay_list(unsigned sel, unsigned n, bool back);
 // List that wraps around: both arrows always
 void lay_list_wrap(unsigned sel, unsigned n);
+// Dot of this entry in the warning colour
+void lay_list_mark(unsigned entry);
 // Key bar: single action of the OK key
 void lay_ok(enum str_id action);
 // Key bar: two options, < > move the selection, OK takes the selected one

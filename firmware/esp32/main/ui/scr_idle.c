@@ -1,18 +1,23 @@
-// Main menu: settings, cassette, then the visible cycles. Opens on the most recent cycle; OK starts it (custom
-// opens the custom screen).
+// Main menu: available update, settings, cassette, then the visible cycles. Opens on the most recent cycle; OK
+// starts it (custom opens the custom screen).
+#include <string.h>
+
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
 #include "settings.h"
+#include "ui.h"
 
-enum { ITEM_SETTINGS = CYC_COUNT, ITEM_CASSETTE, ITEMS_MAX };
+enum { ITEM_UPDATE = CYC_COUNT, ITEM_SETTINGS, ITEM_CASSETTE, ITEMS_MAX };
 
 static uint8_t cur;		// item shown: cycle id or ITEM_*
 
-static uint8_t items(uint8_t *list)
+static uint8_t items(uint8_t *list, const struct app_state *s)
 {
 	uint8_t n = 0;
 
+	if (s->update.available)
+		list[n++] = ITEM_UPDATE;
 	list[n++] = ITEM_SETTINGS;
 	list[n++] = ITEM_CASSETTE;
 	for (uint8_t c = 0; c < CYC_COUNT; c++)
@@ -26,7 +31,19 @@ static uint8_t position(const uint8_t *list, uint8_t n)
 	for (uint8_t i = 0; i < n; i++)
 		if (list[i] == cur)
 			return i;
-	return 2;
+	for (uint8_t i = 0; i < n; i++)
+		if (list[i] < CYC_COUNT)
+			return i;
+	return 0;
+}
+
+// The key press on the device replaces the confirmation
+static void install(void)
+{
+	int err = update_install(!ui_key_remote());
+
+	if (err)
+		lay_msg(str(S_UPDATE_REFUSED), update_err_str(err));
 }
 
 static void enter(void)
@@ -39,7 +56,7 @@ static void enter(void)
 
 static void key(uint8_t key, const struct app_state *s)
 {
-	uint8_t list[ITEMS_MAX], n = items(list), i = position(list, n);
+	uint8_t list[ITEMS_MAX], n = items(list, s), i = position(list, n);
 	struct cycle_sel cs;
 
 	if (key == KEY_PREV || key == KEY_NEXT) {
@@ -49,7 +66,9 @@ static void key(uint8_t key, const struct app_state *s)
 	if (key != KEY_OK)
 		return;
 	cur = list[i];
-	if (cur == ITEM_SETTINGS) {
+	if (cur == ITEM_UPDATE) {
+		install();
+	} else if (cur == ITEM_SETTINGS) {
 		nav_push(&scr_settings);
 	} else if (cur == ITEM_CASSETTE) {
 		nav_push(&scr_cassette);
@@ -81,11 +100,20 @@ static void render_cycle(uint8_t id)
 
 static void render(const struct app_state *s)
 {
-	uint8_t list[ITEMS_MAX], n = items(list), i = position(list, n);
+	uint8_t list[ITEMS_MAX], n = items(list, s), i = position(list, n);
 
 	cur = list[i];
 	lay_hero();
-	if (cur == ITEM_SETTINGS) {
+	if (cur == ITEM_UPDATE) {
+		lay_role(ROLE_WARN);
+		lay_icon(ICON_DOWNLOAD);
+		lay_str(SL_TITLE, S_UPDATE_AVAILABLE);
+		if (strcmp(s->update.version, update_version()))
+			lay_text(SL_BODY, str(S_UPDATE_VERSION), update_version(), s->update.version);
+		else
+			lay_text(SL_BODY, str(S_UPDATE_BUILD), s->update.version, s->update.build);
+		lay_ok(S_ACT_INSTALL);
+	} else if (cur == ITEM_SETTINGS) {
 		lay_icon(ICON_SETTINGS);
 		lay_str(SL_TITLE, S_SETTINGS);
 		lay_ok(S_ACT_OPEN);
@@ -102,6 +130,8 @@ static void render(const struct app_state *s)
 	else if (s->portal)
 		lay_meta(ICON_WIFI, "%s", str(S_WIFI_SETUP));
 	lay_list_wrap(i, n);
+	if (list[0] == ITEM_UPDATE)
+		lay_list_mark(0);
 }
 
 const struct screen scr_idle = {

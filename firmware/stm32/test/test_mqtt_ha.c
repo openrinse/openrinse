@@ -37,7 +37,7 @@ TEST(mqtt_discovery)
 	memset(prefix, 'p', MQTT_PREFIX_MAX);
 	prefix[MQTT_PREFIX_MAX] = 0;
 	d.prefix = prefix;
-	CHECK_EQ(mqtt_ha_count(), 12);
+	CHECK_EQ(mqtt_ha_count(), 13);
 	for (unsigned i = 0; i < mqtt_ha_count(); i++) {
 		CHECK(mqtt_ha_topic(i, &d, t, sizeof(t)));
 		CHECK(!strncmp(t, prefix, MQTT_PREFIX_MAX));

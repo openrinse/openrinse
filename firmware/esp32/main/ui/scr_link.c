@@ -58,14 +58,14 @@ static void upd_track(const struct app_state *s)
 {
 	static uint8_t state;
 
-	if (s->upd.state != state && s->upd.state == UPD_FAILED)
+	if (s->stm32_upd.state != state && s->stm32_upd.state == UPD_FAILED)
 		upd_fail_acked = false;
-	state = s->upd.state;
+	state = s->stm32_upd.state;
 }
 
 static bool upd_active(const struct app_state *s)
 {
-	return s->upd.state == UPD_RUNNING || (s->upd.state == UPD_FAILED && !upd_fail_acked);
+	return s->stm32_upd.state == UPD_RUNNING || (s->stm32_upd.state == UPD_FAILED && !upd_fail_acked);
 }
 
 static void upd_key(uint8_t key, const struct app_state *s)
@@ -76,7 +76,7 @@ static void upd_key(uint8_t key, const struct app_state *s)
 
 static void upd_render(const struct app_state *s)
 {
-	const struct stm32_upd_progress *u = &s->upd;
+	const struct stm32_upd_progress *u = &s->stm32_upd;
 
 	lay_str(SL_TITLE, S_PB_UPDATE);
 	if (u->state == UPD_FAILED) {
@@ -93,7 +93,7 @@ static void upd_render(const struct app_state *s)
 	}
 }
 
-const struct screen scr_update = {
+const struct screen scr_stm32 = {
 	.key = upd_key,
 	.render = upd_render,
 	.active = upd_active,

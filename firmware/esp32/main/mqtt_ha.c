@@ -79,6 +79,9 @@ static const struct entity entities[] = {
 	{ "select", "cycle_select", "Cycle", NULL, OPT_CYCLES, CMD("cycle") ",\"stat_t\":\"~/cycle\"" },
 	{ "button", "start", "Start", MQTT_START_AVAIL, OPT_NONE, CMD("start") ICON("play") },
 	{ "button", "cancel", "Cancel", MQTT_CANCEL_AVAIL, OPT_NONE, CMD("cancel") ICON("stop") },
+	{ "update", "firmware", "Firmware", NULL, OPT_NONE,
+	  "\"stat_t\":\"~/" MQTT_UPDATE_STATE "\"," CMD("update_install") ",\"pl_inst\":\"install\""
+	  CLASS("firmware") ",\"tit\":\"openrinse\"" },
 };
 
 #define ENTITY_COUNT	(sizeof(entities) / sizeof(entities[0]))
@@ -198,7 +201,7 @@ const char *mqtt_ha_start_block(const struct mqtt_machine *m)
 	if (!m->valid)
 		return "no link";
 	if (m->busy)
-		return "STM32 update";
+		return "update";
 	if (m->state != LINK_ST_IDLE)
 		return "cycle running";
 	if (m->fault)

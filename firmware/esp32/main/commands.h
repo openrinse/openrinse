@@ -4,13 +4,13 @@
 //
 // Rules:
 // - CMD_START from a network source only with SET_REMOTE_START on.
-// - All commands except CMD_CART_READ refused while the STM32 is being updated.
+// - All commands except CMD_CART_READ refused while the STM32 is being updated or an ESP image is written.
 // - All commands except CMD_CART_READ, CMD_STM32_UPDATE and CMD_REBOOT refused while the STM32 is incompatible.
 // - CMD_STM32_UPDATE and CMD_REBOOT refused while a cycle runs; CMD_REBOOT also during an STM32 update.
 // - Pause, resume, cancel, door release, drain and LED are allowed from every source.
 // - CMD_AUTH_RESET from the device only, in every state.
 // - CMD_FW_SWITCH from the device only, as CMD_REBOOT otherwise.
-// - ESP updates and SETTING_CONFIRM settings from network sources need a device confirmation (update.c, settings.c).
+// - SETTING_CONFIRM settings from network sources need a device confirmation (settings.c); ESP updates: update.h.
 #pragma once
 
 #include <stdbool.h>

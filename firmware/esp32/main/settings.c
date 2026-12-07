@@ -176,7 +176,7 @@ static const struct setting_def defs[SET_COUNT] = {
 	[SET_UPDATE_REPO] = {
 		.name = "update_repo", .nvs_key = "upd_repo", .type = SETTING_STRING,
 		.access = SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_UPDATE_REPO,
-		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "",
+		.min = 0, .max = SETTING_TEXT_MAX, .def_str = "openrinse/openrinse",
 		.label = S_SET_UPDATE_REPO, .hint = S_SET_UPDATE_REPO_HINT,
 		.group = S_GRP_UPDATE,
 	},
@@ -399,6 +399,8 @@ static void changed(enum setting_id id, uint32_t log_value, enum setting_src src
 	xTaskNotifyGive(task);
 	if (!(d->access & SETTING_INTERNAL))
 		evlog_esp(EV_CONFIG, (uint32_t)d->log_id << 24 | (log_value & 0xffffff), src);
+	if (id == SET_UPDATE_REPO || id == SET_UPDATE_URL)
+		update_source_changed();
 	app_changed();
 }
 

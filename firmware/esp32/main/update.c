@@ -39,6 +39,7 @@ static const char *TAG = "update";
 
 #define TASK_STACK		8192	// mbedTLS handshake and esp_http_client on the update task
 #define HEAP_MIN		(45 * 1024)	// one TLS session needs about 40 KB
+#define HEAP_KEEP_MQTT		(70 * 1024)	// below: MQTT disconnected during download
 #define CHUNK			1024
 #define MANIFEST_MAX		2048
 #define URL_MAX			(SETTING_STR_MAX + 1)
@@ -50,6 +51,7 @@ static const char *TAG = "update";
 #define INSTALL_DELAY_MS	1000	// HTTP reply and log entry out before the restart
 #define FIRST_CHECK_US		(5 * 60 * 1000000LL)
 #define RETRY_CHECK_US		(5 * 60 * 1000000LL)
+#define SOURCE_CHECK_US		(10 * 1000000LL)	// after update source config change
 #define CHECK_PERIOD_US		(24 * 3600 * 1000000LL)
 #define DESC_OFFSET		(sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t))
 #define HEAD_LEN		(DESC_OFFSET + sizeof(esp_app_desc_t))
@@ -72,6 +74,7 @@ static struct {
 	uint32_t size;			// expected size, 0: unknown
 	uint32_t written;
 	uint8_t fail;			// enum update_fail of the last error
+	bool confirm;			// installed after physical confirmation
 	char version[sizeof(((esp_app_desc_t *)0)->version)];
 } w;
 
@@ -105,7 +108,7 @@ static int machine_busy(void)
 }
 
 // Before an image is written: it could not be installed. A pending update is refused by claim()
-static int write_refused(void)
+static int write_refused(bool confirm)
 {
 	struct confirm_info c;
 	int err = machine_busy();
@@ -115,7 +118,7 @@ static int write_refused(void)
 	if (!strcmp(sys_ota_state(), "pending"))
 		return UPDATE_ERR_PENDING;
 	confirm_get(&c);
-	if (settings_get(SET_UPDATE_CONFIRM) && c.type != CONFIRM_NONE && c.type != CONFIRM_UPDATE)
+	if (confirm && c.type != CONFIRM_NONE && c.type != CONFIRM_UPDATE)
 		return UPDATE_ERR_CONFIRM;
 	return UPDATE_OK;
 }
@@ -134,6 +137,25 @@ static int claim(uint8_t state)
 		return UPDATE_ERR_BUSY;
 	app_changed();
 	return UPDATE_OK;
+}
+
+static int claim_writer(bool confirm)
+{
+	int err = write_refused(confirm);
+
+	if (!err)
+		err = claim(UPDATE_DOWNLOADING);
+	if (!err)
+		w.confirm = confirm;
+	return err;
+}
+
+bool update_busy(void)
+{
+	uint8_t s;
+
+	LOCKED(s = st.state);
+	return s == UPDATE_DOWNLOADING || s == UPDATE_INSTALLING;
 }
 
 // ---- versions ----
@@ -163,7 +185,7 @@ static int32_t version_num(const char *s)
 	return v;
 }
 
-// Newer version, or the same version with another build (development and release builds of one version)
+// Newer version, or the same version with another build
 static bool release_newer(const struct update_release *r)
 {
 	int32_t cur = version_num(update_version()), rel = version_num(r->version);
@@ -349,7 +371,7 @@ static int written(uint8_t src)
 
 	evlog_esp(EV_OTA_WRITTEN, w.written, src);
 	ESP_LOGI(TAG, "version %s written, %lu B", w.version, (unsigned long)w.written);
-	if (!settings_get(SET_UPDATE_CONFIRM))
+	if (!w.confirm)
 		return UPDATE_OK;
 	snprintf(detail, sizeof(detail), str(S_UPDATE_VERSION), esp_app_get_description()->version, w.version);
 	// before the request: a quick answer (cycle start) sets the next state
@@ -370,6 +392,11 @@ static void write_failed(const char *msg)
 }
 
 // ---- HTTP client ----
+
+static bool secure(const char *url)
+{
+	return !strncmp(url, "https://", 8);
+}
 
 static const char *manifest_url(char *buf, size_t len)
 {
@@ -401,7 +428,19 @@ static void image_url(char *buf, size_t len, const struct update_release *r)
 	snprintf(buf, len, GITHUB "%s/releases/download/v%s/%s", repo, r->version, r->image);
 }
 
-// GET with redirects; status 200 and headers read. len: Content-Length, 0 if not given
+bool update_release_url(char *buf, size_t len)
+{
+	char repo[SETTING_TEXT_MAX + 1], version[UPDATE_VERSION_MAX];
+
+	settings_get_str(SET_UPDATE_URL, buf, len);
+	settings_get_str(SET_UPDATE_REPO, repo, sizeof(repo));
+	LOCKED(memcpy(version, st.release.version, sizeof(version)));
+	if (buf[0] || !repo[0] || !version[0])
+		return false;
+	return (size_t)snprintf(buf, len, GITHUB "%s/releases/tag/v%s", repo, version) < len;
+}
+
+// GET with redirects, none from HTTPS to HTTP; status 200 and headers read. len: Content-Length, 0 if not given
 static esp_http_client_handle_t http_open(const char *url, int64_t *len)
 {
 	esp_http_client_config_t cfg = {
@@ -427,6 +466,8 @@ static esp_http_client_handle_t http_open(const char *url, int64_t *len)
 			break;
 		esp_http_client_flush_response(c, NULL);
 		if (esp_http_client_set_redirection(c) != ESP_OK)
+			break;
+		if (secure(url) && esp_http_client_get_transport_type(c) != HTTP_TRANSPORT_OVER_SSL)
 			break;
 		esp_http_client_close(c);
 	}
@@ -610,20 +651,23 @@ static void download_job(void)
 	const char *err;
 
 	LOCKED(r = st.release);
-	mqtt_pause(true);
-	vTaskDelay(pdMS_TO_TICKS(MQTT_RELEASE_MS));
+	if (esp_get_free_heap_size() < HEAP_KEEP_MQTT) {
+		mqtt_pause(true);
+		vTaskDelay(pdMS_TO_TICKS(MQTT_RELEASE_MS));
+	}
 	image_url(url, sizeof(url), &r);
 	ESP_LOGI(TAG, "download %s, free heap %lu B", url, (unsigned long)esp_get_free_heap_size());
 	if (esp_get_free_heap_size() < HEAP_MIN)
 		err = fail(UPDATE_FAIL_HTTP, "not enough free memory");
 	else
 		err = download(url, &r);
+	ESP_LOGI(TAG, "minimum free heap %lu B", (unsigned long)esp_get_minimum_free_heap_size());
 	mqtt_pause(false);
 	if (err) {
 		write_failed(err);
 		return;
 	}
-	if (written(UPDATE_SRC_DOWNLOAD) == UPDATE_OK && !settings_get(SET_UPDATE_CONFIRM))
+	if (written(UPDATE_SRC_DOWNLOAD) == UPDATE_OK && !w.confirm)
 		install(UPDATE_SRC_DOWNLOAD);
 }
 
@@ -658,18 +702,25 @@ int update_check(void)
 	return err ? err : start_job(JOB_CHECK);
 }
 
-int update_install(void)
+int update_install(bool local)
 {
+	char url[URL_MAX];
 	bool available;
 	int err;
 
 	LOCKED(available = st.available);
-	if (!available)
+	if (!available || !manifest_url(url, sizeof(url)))
 		return UPDATE_ERR_NO_RELEASE;
-	err = write_refused();
-	if (!err)
-		err = claim(UPDATE_DOWNLOADING);
+	err = claim_writer(!local && !secure(url) && settings_get(SET_UPDATE_CONFIRM));
 	return err ? err : start_job(JOB_DOWNLOAD);
+}
+
+void update_source_changed(void)
+{
+	LOCKED(st.available = false; memset(&st.release, 0, sizeof(st.release)); st.last_check = 0);
+	if (check_timer && esp_timer_restart(check_timer, SOURCE_CHECK_US) != ESP_OK)
+		esp_timer_start_once(check_timer, SOURCE_CHECK_US);
+	app_changed();
 }
 
 static void periodic(void *arg)
@@ -694,9 +745,16 @@ void update_start(void)
 		esp_timer_start_once(check_timer, FIRST_CHECK_US);
 }
 
-static void update_get(struct update_status *s)
+void update_get(struct update_status *s)
 {
 	LOCKED(*s = st);
+}
+
+void update_summary(struct update_summary *s)
+{
+	LOCKED(s->state = st.state; s->progress = st.progress; s->available = st.available; s->error = st.error;
+	       memcpy(s->version, st.release.version, sizeof(s->version));
+	       memcpy(s->build, st.release.build, sizeof(s->build)));
 }
 
 // ---- upload ----
@@ -744,9 +802,7 @@ static esp_err_t update_upload(httpd_req_t *req)
 
 	if (req->content_len <= 0)
 		return upload_reply(req, "400 Bad Request", NULL, "empty body");
-	err = write_refused();
-	if (!err)
-		err = claim(UPDATE_DOWNLOADING);
+	err = claim_writer(settings_get(SET_UPDATE_CONFIRM));
 	if (err)
 		return upload_reply(req, "409 Conflict", NULL, update_err_str(err));
 	msg = receive(req);
@@ -758,7 +814,7 @@ static esp_err_t update_upload(httpd_req_t *req)
 	err = written(UPDATE_SRC_UPLOAD);
 	if (err)
 		return upload_reply(req, "409 Conflict", NULL, update_err_str(err));
-	if (settings_get(SET_UPDATE_CONFIRM))
+	if (w.confirm)
 		return upload_reply(req, "202 Accepted", "confirm", NULL);
 	upload_reply(req, "200 OK", "installing", NULL);
 	install(UPDATE_SRC_UPLOAD);
@@ -839,7 +895,7 @@ static esp_err_t check_post(httpd_req_t *req)
 
 static esp_err_t install_post(httpd_req_t *req)
 {
-	return job_reply(req, update_install());
+	return job_reply(req, update_install(false));
 }
 
 // Cross-site form posts cannot send this type without a CORS preflight

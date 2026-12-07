@@ -77,7 +77,16 @@ static uint32_t connects_seen;
 static bool was_connected;
 static uint8_t cycle;
 static struct pending pending;
+struct update_key {
+	uint8_t state, progress;
+	bool available;
+	char version[UPDATE_VERSION_MAX];
+};
+
 static struct state_key last_key;
+static struct update_key last_update;
+static bool update_due;
+static TickType_t update_tick;
 static bool state_due;
 static int8_t can_start = -1, can_cancel = -1;	// last published control availability, -1: none
 static TickType_t state_tick;
@@ -270,7 +279,7 @@ static void get_machine(struct mqtt_machine *m, const struct linkm_snapshot *s)
 		.fault = blocking_fault(s->st.fault),
 		.remote_start = settings_get(SET_REMOTE_START),
 		.supply = settings_get(SET_FILL) == LINK_FILL_YV,
-		.busy = stm32_update_busy(),
+		.busy = stm32_update_busy() || update_busy(),
 	};
 }
 
@@ -306,6 +315,61 @@ static void publish_state(const struct app_state *a)
 	cJSON_Delete(j);
 }
 
+// Home Assistant update entity: JSON state
+static void publish_update(const struct update_summary *u)
+{
+	static struct update_status us;		// too large for the task stack
+	char text[UPDATE_VERSION_MAX + UPDATE_BUILD_MAX + 4], url[128];
+	const char *installed = update_version(), *latest = installed;
+	cJSON *j = cJSON_CreateObject();
+
+	update_get(&us);
+	if (us.available) {
+		latest = us.release.version;
+		// same version, other build
+		if (!strcmp(latest, installed)) {
+			snprintf(text, sizeof(text), "%s (%s)", latest, us.release.build);
+			latest = text;
+		}
+		if (update_release_url(url, sizeof(url)))
+			cJSON_AddStringToObject(j, "release_url", url);
+		if (us.release.notes[0])
+			cJSON_AddStringToObject(j, "release_summary", us.release.notes);
+	}
+	cJSON_AddStringToObject(j, "installed_version", installed);
+	cJSON_AddStringToObject(j, "latest_version", latest);
+	cJSON_AddBoolToObject(j, "in_progress", u->state == UPDATE_DOWNLOADING || u->state == UPDATE_INSTALLING);
+	if (u->state == UPDATE_DOWNLOADING)
+		cJSON_AddNumberToObject(j, "update_percentage", u->progress);
+	else
+		cJSON_AddNullToObject(j, "update_percentage");
+	if (!cJSON_PrintPreallocated(j, payload, sizeof(payload), false)) {
+		cJSON_DeleteItemFromObject(j, "release_summary");
+		if (!cJSON_PrintPreallocated(j, payload, sizeof(payload), false))
+			payload[0] = 0;
+	}
+	if (payload[0])
+		publish(own_topic(MQTT_UPDATE_STATE), payload, true);
+	cJSON_Delete(j);
+}
+
+// Progress at most every STATE_GAP_MS
+static void update_entity(const struct update_summary *u)
+{
+	TickType_t now = xTaskGetTickCount();
+	struct update_key k = { .state = u->state, .progress = u->progress, .available = u->available };
+
+	memcpy(k.version, u->version, sizeof(k.version));
+	if (!update_due && !memcmp(&k, &last_update, sizeof(k)))
+		return;
+	if (!update_due && k.state == last_update.state && now - update_tick < pdMS_TO_TICKS(STATE_GAP_MS))
+		return;
+	publish_update(u);
+	last_update = k;
+	update_tick = now;
+	update_due = false;
+}
+
 // On change at most every STATE_GAP_MS, otherwise every STATE_PERIOD_MS
 static void update_state(bool changed)
 {
@@ -317,6 +381,7 @@ static void update_state(bool changed)
 		return;
 	app_get(&a);
 	update_controls(&a.link);
+	update_entity(&a.update);
 	make_key(&k, &a);
 	if (memcmp(&k, &last_key, sizeof(k)))
 		state_due = true;
@@ -344,6 +409,7 @@ static void announce(void)
 	publish_cycle();
 	can_start = can_cancel = -1;
 	state_due = true;
+	update_due = true;
 	state_tick = xTaskGetTickCount() - pdMS_TO_TICKS(STATE_GAP_MS);
 }
 
@@ -425,6 +491,12 @@ static void command(const char *name, const char *data)
 		bool ok = update_check() == UPDATE_OK;
 
 		simple_result("cmd", name, ok, ok ? "OK" : "not available");
+		return;
+	}
+	if (!strcmp(name, "update_install")) {
+		int err = update_install(false);
+
+		simple_result("cmd", name, !err, err ? update_err_str(err) : "OK");
 		return;
 	}
 	for (i = 0; i < sizeof(commands) / sizeof(commands[0]) && strcmp(name, commands[i].name); i++)
