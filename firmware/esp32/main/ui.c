@@ -43,7 +43,7 @@ static int64_t fade_end_us;
 
 static volatile bool alive;
 static bool remote_key;
-static volatile enum standby standby;
+static volatile enum standby standby = SB_DARK;
 static volatile bool wake_req;
 
 // ---- navigation ----
@@ -393,7 +393,6 @@ void ui_start(void)
 	lvgl_port_unlock();
 
 	input_start();
-	lights_on();
 	sound_key_click();
 }
 

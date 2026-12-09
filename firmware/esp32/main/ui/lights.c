@@ -101,13 +101,6 @@ void lights_step(void)
 	}
 }
 
-void lights_on(void)
-{
-	leds_fade(LED_FULL, LIGHTS_FADE_IN_MS);
-	if (!BL_PWM)
-		gpio_set_level(PIN_LCD_BL, 1);
-}
-
 void lights_dark(void)
 {
 	if (!BL_PWM)
@@ -180,5 +173,7 @@ void lights_fade_in(void)
 {
 	il.dark = false;
 	il.fade_ms = LIGHTS_FADE_IN_MS;
-	lights_on();
+	leds_fade(LED_FULL, LIGHTS_FADE_IN_MS);
+	if (!BL_PWM)
+		gpio_set_level(PIN_LCD_BL, 1);
 }

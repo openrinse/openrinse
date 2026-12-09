@@ -10,8 +10,6 @@
 #define LIGHTS_FADE_IN_MS	500
 
 void lights_init(void);
-// Backlight and key LEDs fade-in
-void lights_on(void);
 // Standby: backlight, key LEDs and interior LED fade out or back in
 void lights_fade_out(void);
 void lights_fade_in(void);

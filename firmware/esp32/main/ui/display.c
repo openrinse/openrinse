@@ -28,7 +28,7 @@
 static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
 static lv_display_t *lcd_disp;
-static bool asleep;		// LVGL lock
+static bool asleep = true;	// LVGL lock
 static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
 static uint8_t *grab_buf;	// LVGL lock
@@ -66,7 +66,6 @@ static void lcd_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_t *pane
 	ESP_ERROR_CHECK(esp_lcd_panel_reset(*panel));
 	ESP_ERROR_CHECK(esp_lcd_panel_init(*panel));
 	ESP_ERROR_CHECK(esp_lcd_panel_invert_color(*panel, false));
-	ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(*panel, true));
 }
 
 // Rows are taken from full-width bands as they pass; other areas rendered meanwhile are skipped
