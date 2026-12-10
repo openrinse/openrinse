@@ -187,7 +187,7 @@ static const struct {
 // Recipe limits
 #define SETPOINT_MIN_C		20
 #define SETPOINT_MAX_C		75
-#define DOSE_MAX		1500		// 150 s per pump and phase (stock MTN: 140 s)
+#define DOSE_MAX		1500		// 150 s per pump and phase before scaling (stock MTN: 140 s)
 #define DRAIN_DOSE_MAX		300		// prime or purge, 30 s per pump (stock purge: 20 s)
 #define RECIPE_TOTAL_MAX_S	12600u		// 3.5 h; stock ECO 4.0.6: 11387 s
 
@@ -246,8 +246,6 @@ uint32_t recipe_dose_ms(const struct phase *p, bool rinse, uint16_t pct)
 	ms = ms * pct / 100u;
 	if (rinse && (p->flags & LINK_PHF_RINSE_LATE))
 		avail -= RINSE_LATE_MS;
-	if (ms > DOSE_MAX * 100u)
-		ms = DOSE_MAX * 100u;
 	return ms < avail ? ms : avail;
 }
 

@@ -146,11 +146,11 @@ TEST(msg_roundtrip)
 	roundtrip(LINK_CART_WRITE, p, link_enc_cart_write(&cw, p), &f);
 	CHECK(link_dec_cart_write(f.payload, f.len, &cw2) && cw2.len == 16 && cw2.addr == 0x10);
 
-	struct link_start s = { LINK_RCP_UPLOADED, LINK_FILL_YV, LINK_START_NO_DOSE, 17, 0xa55a, { 500, 0 } }, s2;
+	struct link_start s = { LINK_RCP_UPLOADED, LINK_FILL_YV, LINK_START_NO_DOSE, 17, 0xa55a, { 200, 0 } }, s2;
 	roundtrip(LINK_START, p, link_enc_start(&s, p), &f);
 	CHECK(f.len == 10 && link_dec_start(f.payload, f.len, &s2));
 	CHECK(s2.recipe == s.recipe && s2.fill == s.fill && s2.flags == s.flags && s2.phases == 17 &&
-	      s2.crc == 0xa55a && s2.dose_pct[0] == 500 && s2.dose_pct[1] == 0);
+	      s2.crc == 0xa55a && s2.dose_pct[0] == 200 && s2.dose_pct[1] == 0);
 	CHECK(!link_dec_start(f.payload, 6, &s2));
 
 	struct link_recipe r = { .index = 5, .count = 5 }, r2;

@@ -288,7 +288,7 @@ static uint8_t start_scaled(uint8_t id, uint8_t flags, uint16_t det_pct, uint16_
 	return start_delayed(link_cmd(LINK_START, p, link_enc_start(&s, p)));
 }
 
-// Bath doses scaled per pump; prime doses unscaled; 150 s cap; range checked
+// Bath doses scaled per pump; prime doses unscaled; range checked
 TEST(dose_scale)
 {
 	uint32_t det0, rinse0;
@@ -310,12 +310,12 @@ TEST(dose_scale)
 
 	power_on();
 	det0 = sim.on_ms[LINK_OUT_DOSE_DETERGENT];
-	CHECK_EQ(start_scaled(LINK_RCP_MAINTENANCE, 0, 500, 100), LINK_RES_OK);
+	CHECK_EQ(start_scaled(LINK_RCP_MAINTENANCE, 0, 200, 100), LINK_RES_OK);
 	CHECK(run_until(is_idle, 2 * 3600 * 1000));
-	CHECK_NEAR(sim.on_ms[LINK_OUT_DOSE_DETERGENT] - det0, 150000, 60);
+	CHECK_NEAR(sim.on_ms[LINK_OUT_DOSE_DETERGENT] - det0, 280000, 60);
 
-	CHECK_EQ(start_scaled(LINK_RCP_DAILY, 0, 501, 100), LINK_RES_BAD_PARAM);
-	CHECK_EQ(start_scaled(LINK_RCP_DAILY, 0, 100, 501), LINK_RES_BAD_PARAM);
+	CHECK_EQ(start_scaled(LINK_RCP_DAILY, 0, 201, 100), LINK_RES_BAD_PARAM);
+	CHECK_EQ(start_scaled(LINK_RCP_DAILY, 0, 100, 201), LINK_RES_BAD_PARAM);
 	step_ms = 10;
 }
 
