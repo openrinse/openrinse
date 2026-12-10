@@ -1,4 +1,4 @@
-<p align="center"><img src="https://github.com/user-attachments/assets/f8bfe66d-7f39-4fea-800b-1fc0a12cfa2d" alt="openrinse" width="100%"></p>
+<p align="center"><img src="https://github.com/user-attachments/assets/6906320d-7bb0-47ea-a64e-74ff0c6a88f9" alt="openrinse" width="100%"></p>
 
 # openrinse
 
@@ -49,10 +49,12 @@ All instructions are in the installer:
 **Cassette and dosing**
 - Cassette support
 - Built-in rewinder
-- External reservoir mode (doses with no cassette detected)
-  - In external reservoir mode, maintenance cycle can be configured to pause for manually adding descaler, matching what the maintenance cassette would do
-- Dose scaling per pump, 0..500 % of the recipe dose; intended for external reservoir mode
-- Disconnected or seized dosing pump warning
+- External reservoir mode (for external detergent & rinse-aid reservoirs)
+  - Configurable cycle counter
+  - Maintenance cycle reuses detergent with a 30-cycle dose
+  - Maintenance cycle can be configured to pause for manually adding descaler (since there's no third pump or reservoir)
+- Dose scaling per pump, 0..200 %; intended for external reservoir mode
+- Disconnected or seized dosing pump warning (experimental)
 
 **Network**
 - Local only except for update check which can be disabled
