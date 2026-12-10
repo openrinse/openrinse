@@ -304,6 +304,7 @@ static esp_err_t cassette_get(httpd_req_t *req)
 	app_get(&a);
 	j = a.cart_valid ? status_cart_json(&a.cart) : cJSON_CreateObject();
 	cJSON_AddBoolToObject(j, "valid", a.cart_valid);
+	cJSON_AddItemToObject(j, "reservoir", status_reservoir_json(&a));
 	return api_send_json(req, j, NULL);
 }
 
@@ -317,7 +318,7 @@ static esp_err_t rewind_post(httpd_req_t *req)
 	res = cmd_run(&rq, CMD_SRC_WEB, CMD_WAIT_MS, &d);
 	j = cJSON_CreateObject();
 	if (res == CMD_OK)
-		cJSON_AddNumberToObject(j, "count", d.ci.count);
+		cJSON_AddNumberToObject(j, "count", settings_get(SET_RESERVOIR) ? settings_reservoir_left() : d.ci.count);
 	return send_result(req, res, &d, j);
 }
 
@@ -396,6 +397,8 @@ static cJSON *setting_json(enum setting_id id)
 	if (id == SET_HIDDEN_CYCLES)
 		add_cycle_names(o);
 	add_flags(o, d->access);
+	if (d->access & SETTING_RESERVOIR)
+		cJSON_AddStringToObject(o, "when", settings_def(SET_RESERVOIR)->name);
 	return o;
 }
 

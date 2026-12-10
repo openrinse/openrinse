@@ -42,12 +42,15 @@
 
 #define TANK_W			18
 #define TANK_H			22	// same height as the cassette
-#define TANK_X			38	// right edge to tank, leaves room for the Wi-Fi symbol
+#define TANK_RADIUS		3
+#define TANK_GAP		2	// air above water
+#define SB_GAP			8	// between the symbols on the right
 #define DROP_W			6
 #define DROP_H			8
 #define CASS_W			32
 #define CASS_H			22
-#define CASS_X			(TANK_X + TANK_W + 8)
+#define CASS_DIGIT_W		8
+#define CASS_RIM		4	// frame radius and border
 #define NOTCH_W			10
 #define NOTCH_H			5
 
@@ -89,7 +92,7 @@ static struct frame {
 } f;
 
 static struct {
-	lv_obj_t *clock, *wifi, *tank, *tank_fill, *drop, *cass, *cass_notch, *cass_count;
+	lv_obj_t *clock, *right, *wifi, *tank, *tank_fill, *drop, *cass, *cass_frame, *cass_notch, *cass_count;
 } sb;
 
 struct tag_obj {
@@ -177,13 +180,32 @@ static void drop_draw(lv_event_t *e)
 	lv_draw_triangle(layer, &td);
 }
 
-// Clock (only with valid wall time) left; cassette with remaining cycles, tank float and Wi-Fi right
+// Cassette: closed box with notch. Reservoir: tub open at the top (frame top edge moved out of the clip area),
+// rim below the corner radius of the tank symbol, wider for long counts
+static void counter_shape(bool cassette, size_t digits)
+{
+	int32_t w = CASS_W + (digits > 3 ? (digits - 3) * CASS_DIGIT_W : 0);
+	int32_t top = cassette ? 0 : TANK_RADIUS;
+	int32_t y = cassette ? 0 : -CASS_RIM;
+
+	if (lv_obj_get_y(sb.cass_frame) != y) {
+		lv_obj_set_style_margin_top(sb.cass, top, 0);
+		lv_obj_set_height(sb.cass, CASS_H - top);
+		lv_obj_set_y(sb.cass_frame, y);
+		lv_obj_set_height(sb.cass_frame, CASS_H - top - y);
+	}
+	if (lv_obj_get_width(sb.cass) != w)
+		lv_obj_set_width(sb.cass, w);
+}
+
+// Clock (only with valid wall time) left; cassette or reservoir with remaining cycles, tank float and Wi-Fi right
 static void status_bar(const struct app_state *s)
 {
 	bool cassette = s->link.status_valid && s->cart_valid && s->cart.present;
+	bool counter = cassette || (s->link.status_valid && s->reservoir);
 	bool full = s->link.st.inputs & LINK_IN_TANK_FULL;
 	uintptr_t drop_col = full ? COL_ON_SURFACE : COL_DIM;
-	char clock[8] = "", count[4];
+	char clock[8] = "", count[8];
 	struct tm tm;
 
 	if (wallclock_local(time(NULL), &tm))
@@ -196,14 +218,17 @@ static void status_bar(const struct app_state *s)
 		lv_obj_set_user_data(sb.drop, (void *)drop_col);
 		lv_obj_invalidate(sb.drop);
 	}
-	visible(sb.cass, cassette);
+	visible(sb.cass, counter);
 	visible(sb.cass_notch, cassette);
-	if (cassette) {
-		uint32_t c = s->cart.count ? COL_ON_SURFACE : COL_ERROR;
+	if (counter) {
+		int left = cassette ? s->cart.count : s->reservoir_left;
+		bool empty = cassette ? !left : s->reservoir_full && left <= 0;
+		uint32_t c = empty ? COL_ERROR : COL_ON_SURFACE;
 
-		snprintf(count, sizeof(count), "%u", s->cart.count);
+		snprintf(count, sizeof(count), "%d", left);
 		set_text(sb.cass_count, count);
-		border_colour(sb.cass, c);
+		counter_shape(cassette, strlen(count));
+		border_colour(sb.cass_frame, c);
 		border_colour(sb.cass_notch, c);
 		text_colour(sb.cass_count, c);
 	}
@@ -671,17 +696,23 @@ static void status_bar_build(lv_obj_t *scr)
 	sb.clock = label(scr, &font_title, COL_ON_SURFACE);
 	lv_obj_align(sb.clock, LV_ALIGN_TOP_LEFT, 0, 0);
 
-	sb.wifi = label(scr, &font_title, COL_ON_SURFACE);
-	lv_label_set_text(sb.wifi, ICON_WIFI);
-	lv_obj_align(sb.wifi, LV_ALIGN_TOP_RIGHT, 0, 0);
+	// Hidden symbols leave no gap
+	sb.right = box(scr);
+	lv_obj_set_size(sb.right, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+	lv_obj_align(sb.right, LV_ALIGN_TOP_RIGHT, 0, 0);
+	lv_obj_set_flex_flow(sb.right, LV_FLEX_FLOW_ROW);
+	lv_obj_set_style_pad_column(sb.right, SB_GAP, 0);
 
-	sb.tank = box(scr);
+	sb.cass = box(sb.right);
+	sb.tank = box(sb.right);
+	sb.wifi = label(sb.right, &font_title, COL_ON_SURFACE);
+	lv_label_set_text(sb.wifi, ICON_WIFI);
+
 	lv_obj_set_size(sb.tank, TANK_W, TANK_H);
 	lv_obj_set_style_border_width(sb.tank, 2, 0);
 	lv_obj_set_style_border_color(sb.tank, lv_color_hex(COL_ON_SURFACE), 0);
-	lv_obj_set_style_radius(sb.tank, 3, 0);
-	lv_obj_set_style_pad_all(sb.tank, 2, 0);
-	lv_obj_align(sb.tank, LV_ALIGN_TOP_RIGHT, -TANK_X, 0);
+	lv_obj_set_style_radius(sb.tank, TANK_RADIUS, 0);
+	lv_obj_set_style_pad_top(sb.tank, TANK_GAP, 0);
 	lv_obj_add_flag(sb.tank, LV_OBJ_FLAG_HIDDEN);
 
 	sb.tank_fill = box(sb.tank);
@@ -693,30 +724,31 @@ static void status_bar_build(lv_obj_t *scr)
 
 	sb.drop = box(sb.tank);
 	lv_obj_set_size(sb.drop, DROP_W, DROP_H);
-	lv_obj_align(sb.drop, LV_ALIGN_CENTER, 0, 0);
+	lv_obj_align(sb.drop, LV_ALIGN_CENTER, 0, -TANK_GAP / 2);
 	lv_obj_set_user_data(sb.drop, (void *)(uintptr_t)COL_DIM);
 	lv_obj_add_event_cb(sb.drop, drop_draw, LV_EVENT_DRAW_MAIN, NULL);
 
-	sb.cass = box(scr);
 	lv_obj_set_size(sb.cass, CASS_W, CASS_H);
-	lv_obj_set_style_border_width(sb.cass, 2, 0);
-	lv_obj_set_style_border_color(sb.cass, lv_color_hex(COL_ON_SURFACE), 0);
-	lv_obj_set_style_radius(sb.cass, 3, 0);
-	lv_obj_align(sb.cass, LV_ALIGN_TOP_RIGHT, -CASS_X, 0);
 	lv_obj_add_flag(sb.cass, LV_OBJ_FLAG_HIDDEN);
+
+	sb.cass_frame = box(sb.cass);
+	lv_obj_set_size(sb.cass_frame, LV_PCT(100), CASS_H);
+	lv_obj_set_style_border_width(sb.cass_frame, 2, 0);
+	lv_obj_set_style_border_color(sb.cass_frame, lv_color_hex(COL_ON_SURFACE), 0);
+	lv_obj_set_style_radius(sb.cass_frame, 3, 0);
 
 	sb.cass_count = label(sb.cass, &font_small, COL_ON_SURFACE);
 	lv_obj_align(sb.cass_count, LV_ALIGN_CENTER, 0, -1);
 
 	// Indent between the two compartments, drawn over the bottom edge
-	sb.cass_notch = box(scr);
+	sb.cass_notch = box(sb.cass);
 	lv_obj_set_size(sb.cass_notch, NOTCH_W, NOTCH_H);
 	lv_obj_set_style_bg_color(sb.cass_notch, lv_color_hex(COL_SURFACE), 0);
 	lv_obj_set_style_bg_opa(sb.cass_notch, LV_OPA_COVER, 0);
 	lv_obj_set_style_border_width(sb.cass_notch, 2, 0);
 	lv_obj_set_style_border_side(sb.cass_notch, LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT, 0);
 	lv_obj_set_style_border_color(sb.cass_notch, lv_color_hex(COL_ON_SURFACE), 0);
-	lv_obj_align(sb.cass_notch, LV_ALIGN_TOP_RIGHT, -(CASS_X + (CASS_W - NOTCH_W) / 2), CASS_H - NOTCH_H);
+	lv_obj_align(sb.cass_notch, LV_ALIGN_BOTTOM_MID, 0, 0);
 	lv_obj_add_flag(sb.cass_notch, LV_OBJ_FLAG_HIDDEN);
 }
 

@@ -65,9 +65,10 @@ static const struct entity entities[] = {
 	  STATE("{{value_json.temp|default(None)}}") CLASS("temperature")
 	  ",\"unit_of_meas\":\"°C\",\"stat_cla\":\"measurement\"" DIAG },
 	{ "sensor", "cassette", "Cassette type", NULL, OPT_NONE,
-	  STATE("{{value_json.cassette.type if " CART " else 'none'}}") DIAG },
+	  STATE("{{'reservoir' if value_json.reservoir else value_json.cassette.type if " CART " else 'none'}}") DIAG },
 	{ "sensor", "cassette_remaining", "Cassette remaining", NULL, OPT_NONE,
-	  STATE("{{value_json.cassette.count if " CART " else None}}") ICON("counter") },
+	  STATE("{{value_json.reservoir.count if value_json.reservoir else value_json.cassette.count if " CART
+		" else None}}") ICON("counter") },
 	{ "binary_sensor", "door", "Door", NULL, OPT_NONE,
 	  STATE("{{value_json.door_open|default(None)}}") BOOL CLASS("door") },
 	{ "sensor", "water_tank", "Water tank", NULL, OPT_NONE,

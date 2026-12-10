@@ -1,4 +1,4 @@
-// Start with an empty cassette: confirm or cancel
+// Start without or with an empty cassette: confirm or cancel
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
@@ -28,13 +28,14 @@ static void key(uint8_t key, const struct app_state *s)
 
 static void render(const struct app_state *s)
 {
+	bool none = s->cart_valid && !s->cart.present;
 	bool empty = s->cart_valid && s->cart.present && !s->cart.count;
 
 	lay_role(ROLE_WARN);
 	lay_icon(ICON_WARN);
-	lay_str(SL_TITLE, empty ? S_CART_EMPTY : S_CART_CHANGED);
+	lay_str(SL_TITLE, none ? S_CART_NONE : empty ? S_CART_EMPTY : S_CART_CHANGED);
 	lay_text(SL_BODY, str(S_START_ANYWAY), cycle_title(&pending));
-	if (empty)
+	if (none || empty)
 		lay_str(SL_DETAIL, S_CART_INSERT);
 	lay_options(sel, S_ACT_START, S_ACT_CANCEL);
 }

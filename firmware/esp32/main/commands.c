@@ -90,7 +90,7 @@ static void start(struct cmd_done *d, const struct cmd_req *rq)
 {
 	uint8_t fill = rq->start.fill == CMD_FILL_SETTING ? settings_get(SET_FILL) : rq->start.fill;
 	struct cart_dose dose = {
-		.absent = settings_get(SET_DOSE_WITHOUT_CASSETTE),
+		.reservoir = settings_get(SET_RESERVOIR),
 		.pct = { settings_get(SET_DOSE_DETERGENT_PCT), settings_get(SET_DOSE_RINSE_PCT) },
 		.descaler = settings_get(SET_DESCALER),
 	};
@@ -146,10 +146,14 @@ static void execute(const struct item *it, struct cmd_done *d)
 		break;
 	}
 	case CMD_CART_READ:
-		cart_op(d, cart_read(&d->ci));
+		if (!settings_get(SET_RESERVOIR))
+			cart_op(d, cart_read(&d->ci));
 		break;
 	case CMD_CART_REWIND:
-		cart_op(d, cart_rewind(&d->ci, it->src));
+		if (settings_get(SET_RESERVOIR))
+			cart_reservoir_reset(it->src);
+		else
+			cart_op(d, cart_rewind(&d->ci, it->src));
 		break;
 	case CMD_LED:
 		link_cmd(d, LINK_LED, p, link_enc_led(&rq->led, p));
@@ -183,6 +187,8 @@ static void cart_poll(void)
 	struct cart_info ci;
 
 	linkm_get(&s);
+	if (settings_get(SET_RESERVOIR))
+		return;
 	if (s.up && s.status_valid && s.st.state == LINK_ST_IDLE && !s.incompatible && !stm32_update_busy())
 		cart_read(&ci);
 }

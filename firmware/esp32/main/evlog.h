@@ -52,11 +52,13 @@ enum evlog_esp {
 	EV_ESP_VERSION,		// after EV_ESP_BOOT; a: build id, b: 1 dirty build
 	EV_POWER_LOSS,		// a cycle ran when the power was lost (STM32 idle at the first STATUS, no INTERRUPTED)
 	EV_OTA_ABORTED,		// new image reset before it was valid (power loss, crash), previous image restored
+	EV_RESERVOIR_USE,	// reservoir counter at the first dose; a: cycles used after, b: cycles counted
+	EV_RESERVOIR_RESET,	// a: cycles used before, b: enum cmd_src
 };
 
 enum evlog_setting {
 	EVLOG_SET_REMOTE_START = 1,
-	EVLOG_SET_DOSE_WITHOUT_CASSETTE,
+	EVLOG_SET_RESERVOIR,
 	EVLOG_SET_STANDBY_S,
 	EVLOG_SET_FILL,
 	EVLOG_SET_HIDDEN_CYCLES,
@@ -84,6 +86,8 @@ enum evlog_setting {
 	EVLOG_SET_LED_COLOUR,
 	EVLOG_SET_PUMP_CHECK,
 	EVLOG_SET_DESCALER,
+	EVLOG_SET_RESERVOIR_CYCLES,
+	EVLOG_SET_RESERVOIR_USED,
 };
 
 struct evlog_rec {

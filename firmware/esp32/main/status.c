@@ -93,6 +93,18 @@ cJSON *status_cart_json(const struct cart_info *ci)
 	return c;
 }
 
+cJSON *status_reservoir_json(const struct app_state *a)
+{
+	cJSON *r;
+
+	if (!a->reservoir)
+		return cJSON_CreateNull();
+	r = cJSON_CreateObject();
+	cJSON_AddNumberToObject(r, "count", a->reservoir_left);
+	cJSON_AddNumberToObject(r, "full", a->reservoir_full);
+	return r;
+}
+
 void status_build(char *buf, size_t len)
 {
 	snprintf(buf, len, "0x%08lx%s", (unsigned long)OPENRINSE_BUILD_ID, OPENRINSE_BUILD_DIRTY ? "-dirty" : "");
@@ -136,6 +148,7 @@ void status_json(cJSON *j, const struct app_state *a)
 {
 	add_machine(j, &a->link);
 	cJSON_AddItemToObject(j, "cassette", a->cart_valid ? status_cart_json(&a->cart) : cJSON_CreateNull());
+	cJSON_AddItemToObject(j, "reservoir", status_reservoir_json(a));
 	add_pumps(j, a->pump_warnings);
 	add_system(j, a);
 }

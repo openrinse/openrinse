@@ -20,6 +20,9 @@ struct app_state {
 	struct update_summary update;	// ESP image
 	bool cart_valid;		// cart holds the last successful cassette read
 	struct cart_info cart;
+	bool reservoir;			// SET_RESERVOIR: cart_valid false
+	int reservoir_left;		// cycles; negative past the configured count
+	uint16_t reservoir_full;	// SET_RESERVOIR_CYCLES
 	bool wifi_up;
 	uint32_t ip;			// IPv4, network byte order; 0 without connection
 	uint8_t wifi_state;		// enum wifi_state

@@ -16,10 +16,11 @@
 enum setting_id {
 	SET_FILL,			// LINK_FILL_NV (manual) or LINK_FILL_YV (supply); default NV
 	SET_REMOTE_START,		// network sources may start a cycle; default off
-	SET_DOSE_WITHOUT_CASSETTE,	// dose from external tanks without cassette; default on
+	SET_RESERVOIR,			// dose from external reservoirs, cassette ignored; default off
+	SET_RESERVOIR_CYCLES,		// cycles per reservoir filling; default 0
 	SET_DOSE_DETERGENT_PCT,		// % of the bath doses in dose_scaled cycles, 0..LINK_DOSE_PCT_MAX; default 100
 	SET_DOSE_RINSE_PCT,
-	SET_DESCALER,			// enum descaler_mode: descaler cycles without cassette; default DESCALER_OFF
+	SET_DESCALER,			// enum descaler_mode: descaler cycles from the reservoir; default DESCALER_OFF
 	SET_PUMP_CHECK,			// warning for a dosing pump without coast-down; default on
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
 	SET_KEY_SOUND,			// click on key press; default on
@@ -37,6 +38,7 @@ enum setting_id {
 	SET_UPDATE_REPO,		// GitHub owner/repository of releases; empty: none
 	SET_UPDATE_URL,			// manifest URL, overrides the repository; empty: none
 	SET_RECENT_CYCLE,		// internal: last started cycle, packed struct cycle_sel
+	SET_RESERVOIR_USED,		// internal: cycles dosed since the reservoir reset
 	SET_WIFI_SSID,			// internal: station SSID; empty: not provisioned
 	SET_WIFI_PASS,			// internal: WPA passphrase, empty or 8..63
 	SET_MQTT_URI,			// broker, mqtt:// or mqtts://; empty (default): MQTT off
@@ -75,12 +77,14 @@ enum setting_type {
 #define SETTING_BOOT		0x08	// takes effect at the next boot
 #define SETTING_INTERNAL	0x10	// not listed, not changed by name
 #define SETTING_SECRET		0x20	// string; settings_format() gives SETTING_SECRET_SHOWN when set
+#define SETTING_RESERVOIR	0x40	// applies with SET_RESERVOIR on only
 
 #define SETTING_SECRET_SHOWN	"********"
 
 #define SETTING_TEXT_MAX	63	// names, addresses
 #define SETTING_STR_MAX		191	// longest string setting
 #define MELODY_OFF		"off"
+#define RESERVOIR_USED_MAX	9999
 #define SETTING_ENUM_MAX	4
 
 // Stored in the event log: append only
@@ -146,6 +150,8 @@ bool settings_cycle_visible(uint8_t cycle_id);
 void settings_recent_cycle(struct cycle_sel *sel);
 // A fixed cycle keeps the last custom time and temperature
 void settings_set_recent_cycle(const struct cycle_sel *sel);
+// SET_RESERVOIR_CYCLES minus the cycles dosed since the reset; negative past the configured count
+int settings_reservoir_left(void);
 // SET_LED_COLOUR as red, green, blue 0..255
 void settings_led_colour(uint8_t rgb[3]);
 

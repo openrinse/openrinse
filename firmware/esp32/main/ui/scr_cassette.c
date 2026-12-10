@@ -1,60 +1,34 @@
-// Cassette: type and count, rewind with confirmation
+// Cassette rewind or reservoir counter reset: confirmation
 #include "input.h"
 #include "layout.h"
 #include "screen.h"
 
-static uint8_t sel;		// confirmation: 0 rewind, 1 cancel
-static bool confirm;
-
-static bool reading(void)
-{
-	uint8_t t = ui_cmd_pending();
-
-	return t == CMD_CART_READ || t == CMD_CART_REWIND;
-}
+static uint8_t sel;		// 0 rewind, 1 cancel
 
 static void enter(void)
 {
-	confirm = false;
-	ui_cmd_type(CMD_CART_READ);
-}
-
-static void ask(void)
-{
-	confirm = true;
 	sel = 0;
 }
 
 static void key(uint8_t key, const struct app_state *s)
 {
-	uint8_t none = 0;
-	int o;
+	int o = option_key(&sel, key);
 
-	if (confirm) {
-		o = option_key(&sel, key);
-		if (o >= 0)
-			confirm = false;
-		if (o == 0)
-			ui_cmd_type(CMD_CART_REWIND);
-		return;
-	}
-	if (list_step(&none, key, 1) || key != KEY_OK)
-		return;
-	if (reading())
-		lay_msg("%s", str(S_BUSY));
-	else if (!s->cart_valid || !s->cart.present)
-		lay_msg("%s", str(S_CART_NONE));
-	else if (!s->cart.full)
-		lay_msg("%s", str(S_CART_UNKNOWN_TYPE));
-	else
-		ask();
+	if (o >= 0)
+		nav_pop();
+	if (o == 0)
+		ui_cmd_type(CMD_CART_REWIND);
 }
 
 void cart_summary(enum slot sl, const struct app_state *s)
 {
 	const struct cart_info *ci = &s->cart;
 
-	if (reading())
+	if (s->reservoir && s->reservoir_full)
+		lay_text(sl, str(S_RESERVOIR_COUNT_FULL), s->reservoir_left, s->reservoir_full);
+	else if (s->reservoir)
+		lay_text(sl, str(S_RESERVOIR_COUNT), s->reservoir_left);
+	else if (ui_cmd_pending() == CMD_CART_REWIND)
 		lay_str(sl, S_CART_READING);
 	else if (!s->cart_valid)
 		lay_str(sl, S_CART_NOT_READ);
@@ -68,16 +42,14 @@ void cart_summary(enum slot sl, const struct app_state *s)
 
 static void render(const struct app_state *s)
 {
-	lay_str(SL_TITLE, S_CASSETTE);
+	lay_role(ROLE_WARN);
+	lay_str(SL_TITLE, s->reservoir ? S_RESERVOIR : S_CASSETTE);
 	cart_summary(SL_BODY, s);
-	if (confirm) {
-		lay_role(ROLE_WARN);
+	if (s->reservoir)
+		lay_text(SL_DETAIL, str(S_RESERVOIR_RESET_CONFIRM), s->reservoir_full);
+	else
 		lay_text(SL_DETAIL, str(S_CART_REWIND_CONFIRM), s->cart.full);
-		lay_options(sel, S_ACT_REWIND, S_ACT_CANCEL);
-		return;
-	}
-	lay_list(0, 1, true);
-	lay_ok(S_ACT_REWIND);
+	lay_options(sel, s->reservoir ? S_ACT_RESET : S_ACT_REWIND, S_ACT_CANCEL);
 }
 
 const struct screen scr_cassette = {

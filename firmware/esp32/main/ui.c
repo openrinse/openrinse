@@ -183,7 +183,7 @@ void start_cycle_now(const struct cycle_sel *sel)
 // The cassette is read again at start: a cassette inserted before OK is used
 void start_cycle(const struct cycle_sel *sel, const struct app_state *s)
 {
-	if (cycle_get(sel->id)->dosing && s->cart_valid && s->cart.present && !s->cart.count) {
+	if (cycle_get(sel->id)->dosing && s->cart_valid && (!s->cart.present || !s->cart.count)) {
 		scr_empty_set(sel);
 		nav_push(&scr_empty);
 	} else {
@@ -238,7 +238,7 @@ static void cmd_result(void)
 		else if (done.res != CMD_OK)
 			refused(&done);
 		else if (done.type == CMD_CART_REWIND)
-			lay_msg("%s", str(S_CART_RESET));
+			lay_msg("%s", str(settings_get(SET_RESERVOIR) ? S_RESERVOIR_RESET : S_CART_RESET));
 		break;
 	case CMD_AUTH_RESET:
 		if (done.res == CMD_OK)

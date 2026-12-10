@@ -1,5 +1,5 @@
-// Main menu: available update, settings, cassette, then the visible cycles. Opens on the most recent cycle; OK
-// starts it (custom opens the custom screen).
+// Main menu: available update, settings, cassette or reservoir, then the visible cycles. Opens on the most recent
+// cycle; OK starts it (custom opens the custom screen). Cassette or reservoir: OK asks for the rewind or reset.
 #include <string.h>
 
 #include "input.h"
@@ -46,6 +46,16 @@ static void install(void)
 		lay_msg(str(S_UPDATE_REFUSED), update_err_str(err));
 }
 
+static void rewind_ask(const struct app_state *s)
+{
+	if (s->reservoir || (s->cart_valid && s->cart.present && s->cart.full))
+		nav_push(&scr_cassette);
+	else if (!s->cart_valid || !s->cart.present)
+		lay_msg("%s", str(S_CART_NONE));
+	else
+		lay_msg("%s", str(S_CART_UNKNOWN_TYPE));
+}
+
 static void enter(void)
 {
 	struct cycle_sel recent;
@@ -71,7 +81,7 @@ static void key(uint8_t key, const struct app_state *s)
 	} else if (cur == ITEM_SETTINGS) {
 		nav_push(&scr_settings);
 	} else if (cur == ITEM_CASSETTE) {
-		nav_push(&scr_cassette);
+		rewind_ask(s);
 	} else if (cur == CYC_CUSTOM) {
 		nav_push(&scr_custom);
 	} else {
@@ -119,9 +129,9 @@ static void render(const struct app_state *s)
 		lay_ok(S_ACT_OPEN);
 	} else if (cur == ITEM_CASSETTE) {
 		lay_icon(ICON_DROP);
-		lay_str(SL_TITLE, S_CASSETTE);
+		lay_str(SL_TITLE, s->reservoir ? S_RESERVOIR : S_CASSETTE);
 		cart_summary(SL_BODY, s);
-		lay_ok(S_ACT_OPEN);
+		lay_ok(s->reservoir ? S_ACT_RESET : S_ACT_REWIND);
 	} else {
 		render_cycle(cur);
 	}

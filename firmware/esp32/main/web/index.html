@@ -77,7 +77,7 @@ pre{white-space:pre-wrap;margin:.3em 0;font:inherit}
 const $=i=>document.getElementById(i);
 const RUN=['prefill','running','paused','cancelling'];
 const PAUSE={user:'by user',door:'door open',water:'tank not full',rinse_manual:'add descaler'};
-let S=[],ST={},LOG=[],lpage=0,timer;
+let S=[],ST={},LOG=[],lpage=0,timer,RES;
 function api(p,b){
  const o=b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)};
  return fetch('/api/'+p,o).then(r=>r.json().catch(()=>({})).then(j=>(j._s=r.status,j)));
@@ -102,6 +102,7 @@ function tab(){
 window.onhashchange=tab;
 
 /* ---- status ---- */
+function resTxt(r){return r.count+(r.full?'/'+r.full:'')}
 function cassTxt(c){return c?(c.present?c.type+' '+c.count+(c.full?'/'+c.full:''):'no cassette'):'not read'}
 function status(){
  clearTimeout(timer);
@@ -116,7 +117,7 @@ function status(){
    s.temp!==undefined&&['Temperature',(s.temp==null?'-':s.temp.toFixed(1)+' °C')+(s.setpoint?', setpoint '+s.setpoint+' °C':'')],
    s.door_open!==undefined&&['Door',s.door_open?'open':'closed'],
    s.tank_full!==undefined&&['Tank',s.tank_full?'full':'empty'],
-   ['Cassette',cassTxt(s.cassette)],
+   s.reservoir?['Reservoir',resTxt(s.reservoir)]:['Cassette',cassTxt(s.cassette)],
    s.pump_warning&&s.pump_warning.length&&['Dosing pumps',el('span',{className:'note'},s.pump_warning.map(pname).join(', ')+': disconnected or seized')],
    ['Fault',s.fault?el('span',{className:'bad'},'0x'+s.fault.toString(16)):'none'],
    ['Link',s.link?'up':el('span',{className:'bad'},'no link to power board')],
@@ -194,8 +195,10 @@ function load(){api('settings').then(l=>{
   if(h)lb.append(el('small',{},h));
   const w=WARN[s.name];
   if(w){const n=el('small',{className:'note'}),u=()=>n.textContent=w(e.value)||'';e.addEventListener('input',u);u();lb.append(n)}
-  grp(s.group).append(lb);
+  grp(s.group).append(lb);s._l=lb;
   if(s.name=='hidden_cycles')cycles(s)});
+ const q=n=>f.querySelector('[data-n="'+n+'"]'),vis=()=>l.forEach(s=>{if(s.when)s._l.style.display=q(s.when).value=='on'?'':'none'});
+ l.forEach(s=>{if(s.when)q(s.when).onchange=vis});vis();
 })}
 $('save').onclick=()=>{
  const b={};
@@ -221,7 +224,9 @@ function tzPosix(){
 }
 
 /* ---- cassette ---- */
-function cartShow(c){dl('ca',[['Cassette',c.present===undefined?'not read':cassTxt(c)]])}
+function cartShow(c){
+ const r=c.reservoir;$('cread').style.display=r?'none':'';$('crewind').textContent=r?'Reset':'Rewind';
+ dl('ca',[r?['Reservoir',resTxt(r)]:['Cassette',c.present===undefined?'not read':cassTxt(c)]])}
 function pname(n){return n=='detergent'?'Detergent pump':'Rinse aid pump'}
 function pumpRow(d){
  return el('tr',{},el('td',{},d.unix?new Date(d.unix*1000).toLocaleString():'-'),
@@ -234,9 +239,9 @@ function pumpCard(p){
   p.doses.length?el('table',{},el('tbody',{},head,...p.doses.map(pumpRow))):el('small',{},'No doses recorded'));
 }
 function pumps(){api('pumps').then(r=>$('pu').replaceChildren(...r.pumps.map(pumpCard)))}
-function cart(){pumps();api('cassette').then(c=>c.valid===false?dl('ca',[['Cassette','not read']]):cartShow(c))}
+function cart(){pumps();api('cassette').then(c=>{RES=c.reservoir;cartShow(c)})}
 $('cread').onclick=()=>{msg('Reading…');api('cassette?read=1').then(c=>{if(c.ok){cartShow(c);msg('')}else msg(err(c))})};
-$('crewind').onclick=()=>confirm('Rewind the cassette?')&&run('cassette/rewind').then(r=>r.ok&&cart());
+$('crewind').onclick=()=>confirm(RES?'Reset the reservoir counter?':'Rewind the cassette?')&&run('cassette/rewind').then(r=>r.ok&&cart());
 
 /* ---- log ---- */
 const LPP=25;

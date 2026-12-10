@@ -27,6 +27,7 @@ static const char *TAG = "settings";
 #define NVS_NS			"openrinse"
 #define STR_POOL		1536	// sum of string max + 1
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
+#define RESERVOIR_CYCLES_MAX	999 // good for over 4 liters of detergent at standard dose, should be fine
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
 
 static const struct setting_def defs[SET_COUNT] = {
@@ -45,11 +46,18 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_REMOTE_START, .hint = S_SET_REMOTE_START_HINT,
 		.group = S_GRP_MACHINE,
 	},
-	[SET_DOSE_WITHOUT_CASSETTE] = {
-		.name = "dose_without_cassette", .nvs_key = "dose_no_cart", .type = SETTING_BOOL,
-		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_DOSE_WITHOUT_CASSETTE,
-		.def = 1, .max = 1,
-		.label = S_SET_DOSE_WITHOUT_CASSETTE, .hint = S_SET_DOSE_WITHOUT_CASSETTE_HINT,
+	[SET_RESERVOIR] = {
+		.name = "reservoir", .nvs_key = "reservoir", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_RESERVOIR,
+		.def = 0, .max = 1,
+		.label = S_SET_RESERVOIR, .hint = S_SET_RESERVOIR_HINT,
+		.group = S_GRP_DOSING,
+	},
+	[SET_RESERVOIR_CYCLES] = {
+		.name = "reservoir_cycles", .nvs_key = "res_cycles", .type = SETTING_UINT,
+		.access = SETTING_REMOTE | SETTING_RESERVOIR, .log_id = EVLOG_SET_RESERVOIR_CYCLES,
+		.def = 0, .max = RESERVOIR_CYCLES_MAX,
+		.label = S_SET_RESERVOIR_CYCLES, .hint = S_SET_RESERVOIR_CYCLES_HINT,
 		.group = S_GRP_DOSING,
 	},
 	[SET_DOSE_DETERGENT_PCT] = {
@@ -68,7 +76,7 @@ static const struct setting_def defs[SET_COUNT] = {
 	},
 	[SET_DESCALER] = {
 		.name = "descaler", .nvs_key = "descaler", .type = SETTING_ENUM,
-		.access = SETTING_REMOTE, .log_id = EVLOG_SET_DESCALER,
+		.access = SETTING_REMOTE | SETTING_RESERVOIR, .log_id = EVLOG_SET_DESCALER,
 		.def = DESCALER_OFF, .max = DESCALER_MANUAL, .names = { "pump", "off", "manual" },
 		.labels = { S_DESCALER_PUMP, S_DESCALER_OFF, S_DESCALER_MANUAL },
 		.label = S_SET_DESCALER, .hint = S_SET_DESCALER_HINT,
@@ -192,6 +200,11 @@ static const struct setting_def defs[SET_COUNT] = {
 		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_RECENT_CYCLE,
 		.def = RECENT_DEFAULT, .max = 0xffffff,
 	},
+	[SET_RESERVOIR_USED] = {
+		.name = "reservoir_used", .nvs_key = "res_used", .type = SETTING_UINT,
+		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_RESERVOIR_USED,
+		.def = 0, .max = RESERVOIR_USED_MAX,
+	},
 	[SET_WIFI_SSID] = {
 		.name = "wifi_ssid", .nvs_key = "wifi_ssid", .type = SETTING_STRING,
 		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_WIFI_SSID,
@@ -231,6 +244,8 @@ static const struct setting_def defs[SET_COUNT] = {
 		.group = S_GRP_MQTT,
 	},
 };
+
+_Static_assert(SET_COUNT <= 32, "dirty mask");
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t num[SET_COUNT];
@@ -760,6 +775,11 @@ void settings_set_recent_cycle(const struct cycle_sel *sel)
 		r.temp_c = sel->temp_c;
 	}
 	settings_set(SET_RECENT_CYCLE, recent_pack(&r), SETTING_SRC_INTERNAL);
+}
+
+int settings_reservoir_left(void)
+{
+	return (int)settings_get(SET_RESERVOIR_CYCLES) - (int)settings_get(SET_RESERVOIR_USED);
 }
 
 const char *settings_err_str(int err)

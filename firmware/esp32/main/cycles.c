@@ -14,16 +14,16 @@
 
 // Durations: STM32 built-in recipes, T + 1 s per phase, FILL T + 5 s
 static const struct cycle_def cycles[CYC_COUNT] = {
-	[CYC_DAILY]	  = { "Daily",		"daily",	LINK_RCP_DAILY,		3622, 65, true, true, false },
-	[CYC_EXPRESS]	  = { "Express",	"express",	LINK_RCP_EXPRESS,	1280, 70, true, true, false },
-	[CYC_GLASS]	  = { "Glass",		"glass",	LINK_RCP_GLASS,		 998, 70, true, true, false },
-	[CYC_ECO]	  = { "Eco",		"eco",		LINK_RCP_ECO,		11387, 70, true, true, false },
-	[CYC_ECO2]	  = { "Eco 2",		"eco2",		LINK_RCP_ECO2,		11385, 70, true, true, false },
-	[CYC_INTENSIVE]	  = { "Intensive",	"intensive",	LINK_RCP_INTENSIVE,	5452, 70, true, true, false },
-	[CYC_FRUIT]	  = { "Fruit",		"fruit",	LINK_RCP_FRUIT,		 891, 0, false, false, false },
-	[CYC_MAINTENANCE] = { "Maintenance",	"maintenance",	LINK_RCP_MAINTENANCE,	3674, 72, true, false, true },
-	[CYC_FLUSH]	  = { "Flush",		"flush",	LINK_RCP_FLUSH,		 250, 0, false, false, false },
-	[CYC_CUSTOM]	  = { "Custom",		"custom",	LINK_RCP_UPLOADED,	   0, 0, true, true, false },
+	[CYC_DAILY]	  = { "Daily",		"daily",	LINK_RCP_DAILY,		3622, 65, true, true, false, 1 },
+	[CYC_EXPRESS]	  = { "Express",	"express",	LINK_RCP_EXPRESS,	1280, 70, true, true, false, 1 },
+	[CYC_GLASS]	  = { "Glass",		"glass",	LINK_RCP_GLASS,		 998, 70, true, true, false, 1 },
+	[CYC_ECO]	  = { "Eco",		"eco",		LINK_RCP_ECO,		11387, 70, true, true, false, 1 },
+	[CYC_ECO2]	  = { "Eco 2",		"eco2",		LINK_RCP_ECO2,		11385, 70, true, true, false, 1 },
+	[CYC_INTENSIVE]	  = { "Intensive",	"intensive",	LINK_RCP_INTENSIVE,	5452, 70, true, true, false, 1 },
+	[CYC_FRUIT]	  = { "Fruit",		"fruit",	LINK_RCP_FRUIT,		 891, 0, false, false, false, 0 },
+	[CYC_MAINTENANCE] = { "Maintenance",	"maintenance",	LINK_RCP_MAINTENANCE,	3674, 72, true, false, true, 30 },
+	[CYC_FLUSH]	  = { "Flush",		"flush",	LINK_RCP_FLUSH,		 250, 0, false, false, false, 0 },
+	[CYC_CUSTOM]	  = { "Custom",		"custom",	LINK_RCP_UPLOADED,	   0, 0, true, true, false, 1 },
 };
 
 // Stock 4.0.6 custom time presets; baths with fill and time 0 are not run

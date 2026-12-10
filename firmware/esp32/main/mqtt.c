@@ -44,10 +44,10 @@ struct rx_msg {
 // Values at the resolution shown in Home Assistant; a difference triggers a state publish
 struct state_key {
 	uint32_t ip;
-	int16_t temp_c;
+	int16_t temp_c, reservoir_left;
 	uint16_t remaining_min;
 	uint8_t state, recipe, phase, phase_type, pause, fault, inputs, cart_count;
-	bool status_valid, link, cart_valid, cart_present, remote_start, wifi, time_valid;
+	bool status_valid, link, cart_valid, cart_present, reservoir, remote_start, wifi, time_valid;
 };
 
 struct pending {
@@ -257,6 +257,8 @@ static void make_key(struct state_key *k, const struct app_state *a)
 	k->cart_valid = a->cart_valid;
 	k->cart_present = a->cart_valid && a->cart.present;
 	k->cart_count = k->cart_present ? a->cart.count : 0;
+	k->reservoir = a->reservoir;
+	k->reservoir_left = a->reservoir ? a->reservoir_left : 0;
 	k->remote_start = settings_get(SET_REMOTE_START);
 	k->wifi = a->wifi_up;
 	k->ip = a->ip;

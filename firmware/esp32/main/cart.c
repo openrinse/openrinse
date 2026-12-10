@@ -27,6 +27,11 @@ static const struct cart_type {
 	{ "Entretien", 1, true },
 };
 
+// Maintenance from the reservoir doses the detergent of 30 normal cycles (cycle_def.doses).
+// Cassette still uses the same dose as stock for now, which is excessive but doesn't hurt anything.
+#define DOSE_NORMAL		34	// 100 ms, bath dose of the normal cycles
+#define DOSE_MAINTENANCE	1400
+
 // Counter decrement at the first dose (LINK_FL_DOSED), written during the cycle. A cycle aborted before its first
 // dose does not count; an ESP reset between the first dose and the write (one commands-task tick) loses it.
 struct pending {
@@ -34,6 +39,7 @@ struct pending {
 	bool armed;		// STATUS seen with the cycle running: LINK_FL_DOSED belongs to this cycle
 	bool due;		// dosed: write count - 1
 	uint8_t count;		// before the cycle
+	uint8_t doses;		// reservoir counter instead of the cassette
 	uint32_t cycle_ends;
 	char guid[CART_GUID_LEN + 1];
 };
@@ -182,6 +188,22 @@ enum cart_res cart_rewind(struct cart_info *ci, uint8_t src)
 	return CART_OK;
 }
 
+void cart_reservoir_reset(uint8_t src)
+{
+	evlog_esp(EV_RESERVOIR_RESET, settings_get(SET_RESERVOIR_USED), src);
+	settings_set(SET_RESERVOIR_USED, 0, SETTING_SRC_INTERNAL);
+}
+
+static void reservoir_use(uint8_t doses)
+{
+	uint32_t used = settings_get(SET_RESERVOIR_USED) + doses;
+
+	if (used > RESERVOIR_USED_MAX)
+		used = RESERVOIR_USED_MAX;
+	settings_set(SET_RESERVOIR_USED, used, SETTING_SRC_INTERNAL);
+	evlog_esp(EV_RESERVOIR_USE, used, doses);
+}
+
 static int upload(const struct link_phase *ph, uint8_t n, struct link_start *ls)
 {
 	struct link_recipe r;
@@ -225,13 +247,14 @@ static void log_flags(uint8_t flags, uint8_t count)
 		evlog_esp(EV_CART_PURGE, count, 0);
 }
 
-static void pend_begin(const struct cart_info *ci)
+static void pend_begin(const struct cart_info *ci, uint8_t reservoir_doses)
 {
 	struct linkm_snapshot s;
 
 	linkm_get(&s);
 	memset(&pend, 0, sizeof(pend));
 	pend.active = true;
+	pend.doses = reservoir_doses;
 	pend.count = ci->count;
 	pend.cycle_ends = s.cycle_ends;
 	memcpy(pend.guid, ci->guid, sizeof(pend.guid));
@@ -241,6 +264,11 @@ static void pend_dosed(void)
 {
 	struct cart_info ci;
 
+	if (pend.doses) {
+		reservoir_use(pend.doses);
+		pend_clear();
+		return;
+	}
 	pend.due = true;
 	if (cart_last(&ci) && ci.present && !strcmp(ci.guid, pend.guid) && ci.count == pend.count) {
 		ci.count--;
@@ -321,13 +349,15 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 	pend_clear();
 	if (!def->dosing) {
 		out->use = CART_USE_NONE;
+	} else if (dose->reservoir) {
+		out->use = CART_USE_RESERVOIR;
+		out->dosing = true;
 	} else {
 		res = cart_read(ci);
 		if (res != CART_OK)
 			return res;
 		if (!ci->present) {
 			out->use = CART_USE_ABSENT;
-			out->dosing = dose->absent;
 		} else if (ci->count == 0) {
 			out->use = CART_USE_EMPTY;
 			out->dosing = ci->dose_empty;
@@ -344,7 +374,8 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 	}
 	for (int i = 0; i < 2; i++)
 		out->dose_pct[i] = def->dose_scaled ? dose->pct[i] : 100;
-	if (def->descaler && out->use == CART_USE_ABSENT && out->dosing) {
+	if (def->descaler && out->use == CART_USE_RESERVOIR) {
+		out->dose_pct[0] = (dose->pct[0] * def->doses * DOSE_NORMAL + DOSE_MAINTENANCE / 2) / DOSE_MAINTENANCE;
 		if (dose->descaler == DESCALER_OFF)
 			out->dose_pct[1] = 0;
 		else if (dose->descaler == DESCALER_MANUAL)
@@ -356,8 +387,11 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 	if (out->use == CART_USE_COUNTED) {
 		if (out->link_res == LINK_RES_OK) {
 			log_flags(out->flags, ci->count);
-			pend_begin(ci);
+			pend_begin(ci, 0);
 		}
+	} else if (out->use == CART_USE_RESERVOIR) {
+		if (out->link_res == LINK_RES_OK)
+			pend_begin(ci, def->doses);
 	} else if (def->dosing && !out->dosing && out->link_res == LINK_RES_OK) {
 		evlog_esp(EV_CART_NO_DOSE, out->use == CART_USE_ABSENT, 0);
 	}
@@ -388,6 +422,7 @@ const char *cart_use_str(enum cart_use use)
 		[CART_USE_EMPTY]	= "empty",
 		[CART_USE_ABSENT]	= "absent",
 		[CART_USE_NONE]		= "unused",
+		[CART_USE_RESERVOIR]	= "reservoir",
 	};
 
 	return use < sizeof(names) / sizeof(names[0]) ? names[use] : "?";

@@ -40,15 +40,16 @@ enum cart_use {
 	CART_USE_COUNTED,	// decremented, dosing
 	CART_USE_UNCOUNTED,	// unknown type or count above full, counter unchanged, dosing
 	CART_USE_EMPTY,		// counter 0, no dosing
-	CART_USE_ABSENT,	// no cassette, dosing per dose_without_cassette
+	CART_USE_ABSENT,	// no cassette, no dosing
 	CART_USE_NONE,		// cycle without doses, cassette not read
+	CART_USE_RESERVOIR,	// cassette not read, reservoir counter, dosing
 };
 
 // Dose settings; pct only for cycles with dose_scaled
 struct cart_dose {
-	bool absent;		// dosing without cassette
+	bool reservoir;
 	uint16_t pct[2];	// detergent, rinse aid
-	uint8_t descaler;	// enum descaler_mode, cycles with descaler and no cassette
+	uint8_t descaler;	// enum descaler_mode, cycles with descaler from the reservoir
 };
 
 struct cart_start {
@@ -64,8 +65,11 @@ struct cart_start {
 enum cart_res cart_read(struct cart_info *ci);
 // src: logged with EV_CART_REWIND (enum cmd_src)
 enum cart_res cart_rewind(struct cart_info *ci, uint8_t src);
-// Uploads a custom recipe, reads and decrements the counter of a dosing cycle, then sends START with the dosing,
-// prime and purge flags and the dose scale. CART_OK: START sent, result in out->link_res
+// src: logged with EV_RESERVOIR_RESET
+void cart_reservoir_reset(uint8_t src);
+// Uploads a custom recipe, reads the cassette of a dosing cycle (not with dose->reservoir), then sends START with
+// the dosing, prime and purge flags and the dose scale. The cassette or reservoir counter follows at the first
+// dose (cart_tick). CART_OK: START sent, result in out->link_res
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,
 			 struct cart_start *out);
 

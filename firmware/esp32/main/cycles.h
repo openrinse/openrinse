@@ -29,9 +29,10 @@ struct cycle_def {
 	uint8_t recipe;		// LINK_RCP_UPLOADED for custom
 	uint16_t duration_s;	// fixed cycles: nominal, without prime or purge
 	uint8_t max_temp_c;
-	bool dosing;		// cassette is read and counted at start
+	bool dosing;		// cassette or reservoir counted
 	bool dose_scaled;	// dose settings apply: Classique cassette cycles, not Maintenance
 	bool descaler;		// rinse-aid doses are descaler (Maintenance cassette)
+	uint8_t doses;		// detergent taken from the reservoir, in doses of a normal cycle
 };
 
 struct cycle_sel {

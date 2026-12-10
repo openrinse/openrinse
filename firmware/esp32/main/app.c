@@ -39,7 +39,10 @@ void app_get(struct app_state *s)
 	linkm_get(&s->link);
 	stm32_update_progress(&s->stm32_upd);
 	update_summary(&s->update);
-	s->cart_valid = cart_last(&s->cart);
+	s->reservoir = settings_get(SET_RESERVOIR);
+	s->reservoir_left = settings_reservoir_left();
+	s->reservoir_full = settings_get(SET_RESERVOIR_CYCLES);
+	s->cart_valid = cart_last(&s->cart) && !s->reservoir;
 	s->ip = wifi_ip_addr();
 	s->wifi_up = s->ip != 0;
 	s->wifi_state = wifi_state();
