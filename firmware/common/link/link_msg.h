@@ -113,6 +113,7 @@ enum link_recipe_id {
 	LINK_RCP_MAINTENANCE	= 7,
 	LINK_RCP_FRUIT		= 8,
 	LINK_RCP_FLUSH		= 9,
+	LINK_RCP_TANK		= 10,	// fills the tank as before a cycle, nothing else
 	LINK_RCP_COUNT,
 	LINK_RCP_UPLOADED	= 0xff,
 };
@@ -138,7 +139,7 @@ enum link_output {
 #define LINK_OUT_NONE		0xff
 
 #define LINK_IN_DOOR_OPEN	0x01
-#define LINK_IN_TANK_FULL	0x02
+#define LINK_IN_TANK_FULL	0x02	// float up at boot or since the fill pump last ran
 #define LINK_IN_DET_SENSE	0x04	// detergent pump sense: low while the pump runs
 #define LINK_IN_RINSE_SENSE	0x08	// rinse-aid pump sense
 #define LINK_IN_UV_LOW		0x10

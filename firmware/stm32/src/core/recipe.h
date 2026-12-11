@@ -1,4 +1,4 @@
-// Recipes: built-in stock cycles and drain, uploaded recipes, validation against fixed limits.
+// Recipes: built-in stock cycles, drain and tank fill, uploaded recipes, validation against fixed limits.
 #pragma once
 
 #include <stdbool.h>

@@ -35,6 +35,7 @@ void test_fail_eq(const char *file, int line, const char *a, const char *b, long
 extern uint32_t step_ms;
 
 void power_on(void);
+void power_on_tank(double tank_l, double float_l);
 void reboot(enum hw_reset_cause cause);
 void run_ms(uint32_t ms);
 bool run_until(bool (*cond)(void), uint32_t max_ms);

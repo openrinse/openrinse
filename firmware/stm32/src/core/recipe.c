@@ -166,6 +166,11 @@ static const struct phase drain[] = {
 	PH(DRAIN,		  30,  0,  0, 0),
 };
 
+// The tank is filled before the first phase (cycle.c)
+static const struct phase tank[] = {
+	PH(WAIT,		   1,  0,  0, 0),
+};
+
 #define RECIPE(id, tab)		[id] = { tab, sizeof(tab) / sizeof(tab[0]) }
 
 static const struct {
@@ -182,6 +187,7 @@ static const struct {
 	RECIPE(LINK_RCP_MAINTENANCE, maintenance),
 	RECIPE(LINK_RCP_FRUIT, fruit),
 	RECIPE(LINK_RCP_FLUSH, flush),
+	RECIPE(LINK_RCP_TANK, tank),
 };
 
 // Recipe limits

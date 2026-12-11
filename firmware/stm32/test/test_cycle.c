@@ -140,9 +140,7 @@ TEST(daily_no_dose)
 
 TEST(daily_yv)
 {
-	power_on();
-	sim.tank_l = 10.0;
-	sim.float_l = 15.0;
+	power_on_tank(10.0, 15.0);
 	run_ms(1000);
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_YV, 0), LINK_RES_OK);
 	run_ms(100);
@@ -163,8 +161,7 @@ TEST(prefill_yv_timeout)
 {
 	uint16_t a;
 
-	power_on();
-	sim.tank_l = 1.0;
+	power_on_tank(1.0, 4.0);
 	sim.valve_lps = 0;
 	run_ms(1000);
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_YV, 0), LINK_RES_OK);
@@ -198,8 +195,8 @@ TEST(start_delay)
 	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
 	CHECK(run_until(is_idle, 30000));
 
-	sim.tank_l = 10.0;
-	sim.float_l = 15.0;
+	power_on_tank(10.0, 15.0);
+	run_ms(1000);
 	CHECK_EQ(start_recipe_now(LINK_RCP_DAILY, LINK_FILL_YV, 0), LINK_RES_OK);
 	run_ms(CYCLE_START_DELAY_MS - 100);
 	CHECK_EQ(sim.requested, 0);
@@ -222,8 +219,7 @@ TEST(start_delay)
 
 TEST(nv_water_alert)
 {
-	power_on();
-	sim.tank_l = 2.0;
+	power_on_tank(2.0, 4.0);
 	run_ms(1000);
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	run_ms(100);
@@ -246,8 +242,7 @@ TEST(cancel_before_first_phase)
 {
 	uint16_t a;
 
-	power_on();
-	sim.tank_l = 2.0;
+	power_on_tank(2.0, 4.0);
 	run_ms(1000);
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	run_ms(100);
@@ -676,6 +671,83 @@ TEST(recipe_validation)
 	CHECK_EQ(state_now(), LINK_ST_RUNNING);
 	CHECK_EQ(sim.requested, OUT(DRAIN_PUMP));
 	CHECK(run_until(is_idle, 32000));
+}
+
+// Valve until the float reports full (YV) or water pause (NV), then idle; no other output
+TEST(tank_recipe)
+{
+	uint16_t end;
+
+	power_on_tank(10.0, 15.0);
+	run_ms(1000);
+	CHECK_EQ(start_recipe(LINK_RCP_TANK, LINK_FILL_YV, 0), LINK_RES_OK);
+	run_ms(100);
+	CHECK_EQ(state_now(), LINK_ST_PREFILL);
+	CHECK_EQ(sim.requested, OUT(INLET_VALVE));
+	CHECK(run_until(is_idle, 70000));
+	CHECK(log_last(LINK_EV_CYCLE_END, &end, NULL));
+	CHECK_EQ(end, LINK_END_DONE);
+	CHECK(status_now().inputs & LINK_IN_TANK_FULL);
+	CHECK_NEAR(sim.on_ms[LINK_OUT_INLET_VALVE], 50500, 200);
+	for (int o = 0; o < LINK_OUT_COUNT; o++)
+		if (o != LINK_OUT_INLET_VALVE)
+			CHECK_EQ(sim.on_ms[o], 0);
+
+	power_on_tank(10.0, 15.0);
+	run_ms(1000);
+	CHECK_EQ(start_recipe(LINK_RCP_TANK, LINK_FILL_NV, 0), LINK_RES_OK);
+	run_ms(100);
+	CHECK_EQ(state_now(), LINK_ST_PAUSED);
+	CHECK_EQ(status_now().pause_reason, LINK_PAUSE_WATER);
+	CHECK_EQ(sim.requested, 0);
+	sim.tank_l = 20.0;
+	CHECK(run_until(is_idle, 10000));
+	for (int o = 0; o < LINK_OUT_COUNT; o++)
+		CHECK_EQ(sim.on_ms[o], 0);
+
+	// tank full: ends after the start delay
+	CHECK_EQ(start_recipe_now(LINK_RCP_TANK, LINK_FILL_YV, 0), LINK_RES_OK);
+	CHECK(run_until(is_idle, 10000));
+	CHECK_EQ(status_now().fault, 0);
+	for (int o = 0; o < LINK_OUT_COUNT; o++)
+		CHECK_EQ(sim.on_ms[o], 0);
+}
+
+static bool fill_pump_on(void)
+{
+	return sim.requested & OUT(FILL_PUMP);
+}
+
+// Tank full: set by the float, kept when the float drops, cleared by the fill pump below the float
+TEST(tank_full_latch)
+{
+	power_on_tank(10.0, 15.0);
+	run_ms(1000);
+	CHECK(!(status_now().inputs & LINK_IN_TANK_FULL));
+	sim.tank_l = 16.0;
+	run_ms(1000);
+	CHECK(status_now().inputs & LINK_IN_TANK_FULL);
+	sim.tank_l = 14.0;
+	run_ms(2000);
+	CHECK(status_now().inputs & LINK_IN_TANK_FULL);
+	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK(run_until_phase(1, 0, 60000));
+	CHECK(status_now().inputs & LINK_IN_TANK_FULL);
+	CHECK(run_until(fill_pump_on, 10000));
+	run_ms(100);
+	CHECK(!(status_now().inputs & LINK_IN_TANK_FULL));
+	CHECK(run_until_phase(2, 0, 60000));
+	CHECK_EQ(log_count(LINK_EV_PAUSE), 0);
+
+	// float up when the pump starts, down during the fill
+	power_on_tank(18.0, 17.0);
+	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
+	CHECK(run_until(fill_pump_on, 60000));
+	run_ms(100);
+	CHECK(status_now().inputs & LINK_IN_TANK_FULL);
+	CHECK(run_until_phase(2, 1000, 60000));
+	CHECK(sim.tank_l < sim.float_l);
+	CHECK(!(status_now().inputs & LINK_IN_TANK_FULL));
 }
 
 static const struct {

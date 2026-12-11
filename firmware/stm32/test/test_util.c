@@ -49,13 +49,27 @@ static void check_invariants(void)
 	}
 }
 
-void power_on(void)
+static void boot(void)
 {
-	sim_reset();
 	memset(&evlog_store, 0xa5, sizeof(evlog_store));
 	memset(&core_inject, 0, sizeof(core_inject));
 	memset(&mon, 0, sizeof(mon));
 	core_init();
+}
+
+void power_on(void)
+{
+	sim_reset();
+	boot();
+}
+
+// The tank counts as full from the float at boot
+void power_on_tank(double tank_l, double float_l)
+{
+	sim_reset();
+	sim.tank_l = tank_l;
+	sim.float_l = float_l;
+	boot();
 }
 
 void reboot(enum hw_reset_cause cause)

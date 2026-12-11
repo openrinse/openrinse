@@ -69,6 +69,7 @@ static struct {
 	uint32_t door_closed_since;
 	bool door_closed;
 	struct debounce tank;
+	bool tank_drawn;
 	struct debounce aux;
 	uint32_t ntc_last;
 	uint32_t ntc_bad;
@@ -198,13 +199,20 @@ static void inputs_poll(void)
 {
 	struct hw_inputs in;
 	bool aux_fault;
-	bool tank_was_full = sense.tank_full;
+	bool float_was_up = core.tank.state;
+	bool pump = hw_outputs_state() & HW_OUT_BIT(HW_OUT_FILL_PUMP);
 
 	hw_inputs_read(&in);
 	door_update(in.door_open);
-	sense.tank_full = debounce(&core.tank, in.tank_full, TANK_DEBOUNCE_MS);
-	if (sense.tank_full && !tank_was_full)
-		tank_full_chime();
+	// Latched, float going back down after a fill is ignored until the fill pump runs
+	core.tank_drawn = pump || (core.tank_drawn && !in.tank_full);
+	if (debounce(&core.tank, in.tank_full, TANK_DEBOUNCE_MS)) {
+		sense.tank_full = true;
+		if (!float_was_up)
+			tank_full_chime();
+	} else if (core.tank_drawn) {
+		sense.tank_full = false;
+	}
 	sense.uv_detect_low = in.uv_detect_low;
 	sense.aux = in.aux;
 	aux_fault = debounce(&core.aux, (in.aux & (AUX_DOSE_DETERGENT | AUX_DOSE_RINSE)) != aux_expected(hw_outputs_state()), AUX_DEBOUNCE_MS);

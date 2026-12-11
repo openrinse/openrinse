@@ -10,11 +10,11 @@
 
 #define BIT(o)			(1u << (o))
 
-// Inputs after debouncing, sampled once per core_poll()
+// Inputs after debouncing (tank_full: latched), sampled once per core_poll()
 struct sense {
 	uint32_t now;
 	bool door_open;		// raw open, or closed for less than the close debounce time
-	bool tank_full;
+	bool tank_full;		// float up at boot or at any time since the fill pump last took water
 	uint8_t aux;
 	bool aux_fault;
 	bool uv_detect_low;

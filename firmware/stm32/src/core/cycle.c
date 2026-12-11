@@ -435,7 +435,7 @@ uint8_t cycle_start(const struct link_start *s)
 	c.dosed = false;
 	c.prefill_ms = 0;
 	c.delay_ms = 0;
-	c.needs_water = recipe_needs_water(ph, n);
+	c.needs_water = s->recipe == LINK_RCP_TANK || recipe_needs_water(ph, n);
 	fault_clear();
 	safety_cycle_start();
 	evlog_set_cycle(true, c.recipe_id, 0);
