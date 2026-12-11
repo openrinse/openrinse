@@ -2,8 +2,8 @@
 
 # openrinse
 
-Open replacement firmware for the Daan Tech Bob dishwasher featuring Home Assistant integration, integrated rewinder, extensive safety/fault handling and much more, all with a responsive Material 3 inspired UI.  
-Primarily intended as a replacement for pre-version-10 units, more on that [below](#safety).
+Open replacement firmware for the Daan Tech Bob dishwasher with carefully curated UX/UI and [plenty of new and improved features](#features).  
+Mitigates the safety flaws of units running stock firmware older than version 10, more on that [below](#safety).
 
 > [!NOTE]
 > This project is not affiliated with, endorsed by or supported by Daan Tech. This repository does not contain any proprietary Daan Tech software, firmware, or copyrighted assets. 
@@ -13,7 +13,7 @@ Primarily intended as a replacement for pre-version-10 units, more on that [belo
 
 Early release. Firmware has been tested extensively on a reference machine and development rig.
 
-Support is tied to stock firmware versions, which are automatically identified by the installer. It is currently unknown if there are major hardware revisions.
+Support is tied to stock firmware versions, which are automatically identified by the installer.
 
 | Item | Supported |
 |---|---|
@@ -28,7 +28,9 @@ Other versions generate a shareable debug package on an install attempt, send th
 > [!WARNING]
 > Provided as is, without warranty (see `LICENSE`). Use at your own risk.
 
-The openrinse installer will automatically create a backup, allowing you to restore your dishwasher to factory firmware.
+The openrinse installer will automatically create a backup, allowing you to restore your dishwasher to factory firmware.  
+Aborting at any point before the install step leaves your dishwasher unmodified.  
+From what is known, the installer is considered safe and a softbrick can easily be recovered.
 
 All instructions are in the installer:
 
@@ -39,21 +41,29 @@ All instructions are in the installer:
 **Cycles**
 - All stock cycles
 - Accurate remaining and finish time from the power board's cycle state, not an estimate
+- Do not disturb (instead of "delayed start")
+  - One or more do-not-disturb time ranges, set in the web UI
+  - Starting a cycle will automatically delay it until the end of the range and show the predicted finish time
+  - Water tank is filled right away since some people might use a tap diverter. If you have a continuous water supply, the end-of-cycle fill will effectively skip this.
+  - "Start now" override available
+  - You can open the door during the delay, but don't forget to close it or the cycle will fail to start
 
 **Device UI**
 - Modern, clean Material 3 style UI
 - Optimized for responsiveness and framerate
 - Customizable chimes via RTTTL
 - Light customization and smooth fades
+- UX approach minimizes required interaction
 
 **Cassette and dosing**
 - Cassette support
-- Built-in rewinder
+- Built-in rewinder: You can reset the cassette directly from the main menu
 - External reservoir mode (for external detergent & rinse-aid reservoirs)
+  - No cassette or EEPROM hack needed
   - Configurable cycle counter
   - Maintenance cycle reuses detergent with a 30-cycle dose
-  - Maintenance cycle can be configured to pause for manually adding descaler (since there's no third pump or reservoir)
-- Dose scaling per pump, 0..200 %; intended for external reservoir mode
+  - Configurable maintenance descaler source: pause and add manually / skip / swap reservoir
+- Dose scaling per pump, 0..200 %; intended for external reservoir mode and water hardness fine-tuning
 - Disconnected or seized dosing pump warning (experimental)
 
 **Network**
