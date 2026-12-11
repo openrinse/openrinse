@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "stm32_update.h"
 #include "update.h"
+#include "wallclock.h"
 
 #define QUEUE_LEN		4
 #define DONE_RING		8
@@ -36,13 +37,21 @@ static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t next_ticket;
 static struct cmd_done last_src[SRC_COUNT];
 static struct cmd_done ring[DONE_RING];
+static struct item held;		// commands task only
+static uint8_t held_fault;		// STATUS fault code when the start was held
+static struct cmd_wait waiting;
 
 static int check(const struct cmd_req *rq, enum cmd_src src)
 {
 	struct linkm_snapshot s;
 
-	if (rq->type == CMD_START && CMD_SRC_REMOTE(src) && !settings_get(SET_REMOTE_START)) {
-		evlog_esp(EV_REMOTE_REFUSED, rq->start.sel.id, 0);
+	bool start = rq->type == CMD_START || rq->type == CMD_START_NOW;
+
+	struct cmd_wait w = { 0 };
+
+	if (start && CMD_SRC_REMOTE(src) && !settings_get(SET_REMOTE_START)) {
+		cmd_waiting(&w);
+		evlog_esp(EV_REMOTE_REFUSED, rq->type == CMD_START ? rq->start.sel.id : w.sel.id, 0);
 		return CMD_ERR_REMOTE_START;
 	}
 	if (rq->type == CMD_AUTH_RESET)
@@ -54,7 +63,9 @@ static int check(const struct cmd_req *rq, enum cmd_src src)
 	if (stm32_update_busy() || update_busy())
 		return CMD_ERR_STATE;
 	linkm_get(&s);
-	if (rq->type == CMD_STM32_UPDATE || rq->type == CMD_REBOOT || rq->type == CMD_FW_SWITCH)
+	if (rq->type == CMD_REBOOT || rq->type == CMD_FW_SWITCH)
+		return linkm_snap_running(&s) || cmd_waiting(NULL) ? CMD_ERR_STATE : CMD_OK;
+	if (rq->type == CMD_STM32_UPDATE)
 		return linkm_snap_running(&s) ? CMD_ERR_STATE : CMD_OK;
 	return s.incompatible ? CMD_ERR_INCOMPATIBLE : CMD_OK;
 }
@@ -86,7 +97,34 @@ static void link_cmd(struct cmd_done *d, uint8_t type, const uint8_t *p, uint8_t
 	d->res = link_res(d->link_res);
 }
 
-static void start(struct cmd_done *d, const struct cmd_req *rq)
+bool cmd_waiting(struct cmd_wait *w)
+{
+	bool active;
+
+	LOCKED(active = waiting.active; if (w) *w = waiting);
+	return active;
+}
+
+static void wait_set(const struct cmd_wait *w)
+{
+	LOCKED(waiting = *w);
+	app_changed();
+}
+
+static void wait_end(uint8_t reason, uint32_t detail)
+{
+	struct cmd_wait none = { 0 };
+
+	evlog_esp(EV_WAIT_END, reason, detail);
+	wait_set(&none);
+}
+
+static bool idle(const struct linkm_snapshot *s)
+{
+	return s->up && s->status_valid && !s->incompatible && s->st.state == LINK_ST_IDLE;
+}
+
+static void launch(struct cmd_done *d, const struct cmd_req *rq)
 {
 	uint8_t fill = rq->start.fill == CMD_FILL_SETTING ? settings_get(SET_FILL) : rq->start.fill;
 	struct cart_dose dose = {
@@ -96,6 +134,12 @@ static void start(struct cmd_done *d, const struct cmd_req *rq)
 	};
 	enum cart_res cres;
 
+	// cart_start() drops the pending counter update of the running cycle before the STM32 refuses
+	if (linkm_cycle_running()) {
+		d->link_res = LINK_RES_BAD_STATE;
+		d->res = CMD_ERR_LINK;
+		return;
+	}
 	cres = cart_start(&rq->start.sel, fill, &dose, &d->start);
 	d->cart_res = cres;
 	d->ci = d->start.ci;
@@ -107,6 +151,104 @@ static void start(struct cmd_done *d, const struct cmd_req *rq)
 	d->res = link_res(d->link_res);
 	if (d->res == CMD_OK)
 		settings_set_recent_cycle(&rq->start.sel);
+}
+
+static void start(struct cmd_done *d, const struct item *it)
+{
+	const struct cmd_req *rq = &it->rq;
+	uint8_t fill = rq->start.fill == CMD_FILL_SETTING ? settings_get(SET_FILL) : rq->start.fill;
+	struct linkm_snapshot s;
+	time_t end = wallclock_dnd_end();
+
+	if (cmd_waiting(NULL)) {
+		d->res = CMD_ERR_STATE;
+		return;
+	}
+	linkm_get(&s);
+	if (!end || !idle(&s)) {
+		launch(d, rq);
+		return;
+	}
+	// The tank is filled when the start is requested, not by the unattended start
+	if (!(s.st.inputs & LINK_IN_TANK_FULL)) {
+		struct link_start ls = { .recipe = LINK_RCP_TANK, .fill = fill };
+		uint8_t p[LINK_PAYLOAD_MAX];
+
+		link_cmd(d, LINK_START, p, link_enc_start(&ls, p));
+		if (d->res != CMD_OK)
+			return;
+	}
+	held = *it;
+	held_fault = s.st.fault;
+	wait_set(&(struct cmd_wait){ .active = true, .sel = rq->start.sel, .start = end });
+	evlog_esp(EV_WAIT_START, rq->start.sel.id, it->src);
+	d->held = true;
+}
+
+static void start_now(struct cmd_done *d, uint8_t src)
+{
+	if (!cmd_waiting(NULL)) {
+		d->res = CMD_ERR_STATE;
+		return;
+	}
+	launch(d, &held.rq);
+	if (d->res == CMD_OK)
+		wait_end(WAIT_END_NOW, src);
+}
+
+static void publish(const struct cmd_done *d)
+{
+	LOCKED(last_src[d->src] = *d; ring[d->ticket % DONE_RING] = *d);
+	app_changed();
+}
+
+// The held start is sent once the local time is outside SET_DND, evaluated from the current time and settings
+static void wait_tick(struct cmd_done *d)
+{
+	struct linkm_snapshot s;
+	struct cmd_wait w;
+	time_t end;
+
+	if (!cmd_waiting(&w))
+		return;
+	linkm_get(&s);
+	if (s.up && s.status_valid && s.st.fault && s.st.fault != held_fault) {
+		wait_end(WAIT_END_FAULT, s.st.fault);
+		return;
+	}
+	end = wallclock_dnd_end();
+	if (end != w.start) {
+		w.start = end;
+		wait_set(&w);
+	}
+	if (end || !idle(&s) || stm32_update_busy() || update_busy())
+		return;
+	memset(d, 0, sizeof(*d));
+	d->type = CMD_START;
+	d->src = held.src;
+	d->link_res = LINK_RES_OK;
+	// The start is unattended: it must not fill the tank
+	if (s.st.inputs & LINK_IN_TANK_FULL)
+		launch(d, &held.rq);
+	else
+		d->res = CMD_ERR_TANK;
+	if (d->res == CMD_OK) {
+		wait_end(WAIT_END_TIME, 0);
+		return;
+	}
+	wait_end(WAIT_END_REFUSED, d->res);
+	LOCKED(d->ticket = ++next_ticket; if (!d->ticket) d->ticket = ++next_ticket);
+	publish(d);
+}
+
+static void cancel(struct cmd_done *d, uint8_t src)
+{
+	bool wait = cmd_waiting(NULL);
+
+	if (wait)
+		wait_end(WAIT_END_CANCEL, src);
+	if (!wait || linkm_cycle_running())
+		link_cmd(d, LINK_CANCEL, NULL, 0);
 }
 
 static void cart_op(struct cmd_done *d, enum cart_res cres)
@@ -122,7 +264,10 @@ static void execute(const struct item *it, struct cmd_done *d)
 
 	switch (rq->type) {
 	case CMD_START:
-		start(d, rq);
+		start(d, it);
+		break;
+	case CMD_START_NOW:
+		start_now(d, it->src);
 		break;
 	case CMD_PAUSE:
 		link_cmd(d, LINK_PAUSE, NULL, 0);
@@ -131,7 +276,7 @@ static void execute(const struct item *it, struct cmd_done *d)
 		link_cmd(d, LINK_RESUME, NULL, 0);
 		break;
 	case CMD_CANCEL:
-		link_cmd(d, LINK_CANCEL, NULL, 0);
+		cancel(d, it->src);
 		break;
 	case CMD_DOOR_RELEASE: {
 		struct link_door_release dr = { .ms = DOOR_RELEASE_MS };
@@ -163,22 +308,20 @@ static void execute(const struct item *it, struct cmd_done *d)
 		d->res = d->upd_err == UPD_OK ? CMD_OK : CMD_ERR_UPDATE;
 		break;
 	case CMD_REBOOT:
-		d->res = stm32_update_busy() ? CMD_ERR_STATE : CMD_OK;
+		d->res = stm32_update_busy() || cmd_waiting(NULL) ? CMD_ERR_STATE : CMD_OK;
 		break;
 	case CMD_AUTH_RESET:
 		auth_clear();
 		break;
 	case CMD_FW_SWITCH:
+		if (cmd_waiting(NULL)) {
+			d->res = CMD_ERR_STATE;
+			break;
+		}
 		d->upd_err = update_switch_other();
 		d->res = d->upd_err == UPDATE_OK ? CMD_OK : CMD_ERR_UPDATE;
 		break;
 	}
-}
-
-static void publish(const struct cmd_done *d)
-{
-	LOCKED(last_src[d->src] = *d; ring[d->ticket % DONE_RING] = *d);
-	app_changed();
 }
 
 static void cart_poll(void)
@@ -207,6 +350,7 @@ static void cmd_task(void *arg)
 		if (xQueueReceive(q, &it, wait) != pdTRUE) {
 			cart_tick();
 			cart_poll();
+			wait_tick(&d);
 			polled = xTaskGetTickCount();
 			continue;
 		}
@@ -294,8 +438,8 @@ void cmd_last_src(enum cmd_src src, struct cmd_done *d)
 void cmd_result_json(struct cJSON *j, int res, const struct cmd_done *d)
 {
 	cJSON_AddBoolToObject(j, "ok", res == CMD_OK);
-	cJSON_AddStringToObject(j, "result", cmd_res_str(res));
-	if (d && (res == CMD_OK || res == CMD_ERR_LINK))
+	cJSON_AddStringToObject(j, "result", d && d->held ? "waiting" : cmd_res_str(res));
+	if (d && !d->held && (res == CMD_OK || res == CMD_ERR_LINK))
 		cJSON_AddStringToObject(j, "link", linkm_result_str(d->link_res));
 	if (d && res == CMD_ERR_CART)
 		cJSON_AddStringToObject(j, "cassette", cart_res_str(d->cart_res));
@@ -307,7 +451,7 @@ const char *cmd_res_str(int res)
 		[CMD_OK]		= "OK",
 		[CMD_ERR_REMOTE_START]	= "remote start disabled",
 		[CMD_ERR_BUSY]		= "busy",
-		[CMD_ERR_STATE]		= "not allowed while a cycle or update runs",
+		[CMD_ERR_STATE]		= "not allowed while a cycle or update runs or a start waits",
 		[CMD_ERR_PARAM]		= "invalid parameter",
 		[CMD_ERR_INCOMPATIBLE]	= "STM32 protocol incompatible",
 		[CMD_ERR_LINK]		= "link",
@@ -315,6 +459,7 @@ const char *cmd_res_str(int res)
 		[CMD_ERR_UPDATE]	= "STM32 update refused",
 		[CMD_ERR_TIMEOUT]	= "timeout",
 		[CMD_ERR_SOURCE]	= "not allowed from this source",
+		[CMD_ERR_TANK]		= "tank not full",
 	};
 
 	return res >= 0 && res < (int)(sizeof(names) / sizeof(names[0])) ? names[res] : "?";
@@ -336,6 +481,7 @@ const char *cmd_type_str(int type)
 		[CMD_REBOOT]		= "reboot",
 		[CMD_AUTH_RESET]	= "auth_reset",
 		[CMD_FW_SWITCH]		= "fw_switch",
+		[CMD_START_NOW]		= "start_now",
 	};
 
 	return type >= 0 && type < (int)(sizeof(names) / sizeof(names[0])) ? names[type] : "?";

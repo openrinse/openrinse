@@ -39,6 +39,7 @@ struct mqtt_machine {
 	bool remote_start;
 	bool supply;			// inlet valve fill: tank level irrelevant
 	bool busy;			// STM32 update or ESP image being written
+	bool waiting;			// start held by do not disturb
 };
 
 // State sensor value, one of the enum options

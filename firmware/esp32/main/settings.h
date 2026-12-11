@@ -33,6 +33,7 @@ enum setting_id {
 	SET_LED_COLOUR,			// static colour "#rrggbb"; default "#ffffff"
 	SET_TZ,				// POSIX time zone; default "UTC0"
 	SET_NTP,			// NTP server; empty (default): server from DHCP, no fallback
+	SET_DND,			// do-not-disturb ranges (dnd.h): starts are held; empty (default): none
 	SET_UPDATE_CONFIRM,		// installs and STM32 images need a button press; default on
 	SET_UPDATE_CHECK,		// periodic release check; default on
 	SET_UPDATE_REPO,		// GitHub owner/repository of releases; empty: none

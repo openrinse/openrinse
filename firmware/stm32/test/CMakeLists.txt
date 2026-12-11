@@ -16,6 +16,7 @@ add_executable(core_test
 	test_safety.c
 	test_server.c
 	test_mqtt_ha.c
+	test_dnd.c
 	sim_hw.c
 	${LINK}/link.c
 	${LINK}/link_msg.c
@@ -27,6 +28,7 @@ add_executable(core_test
 	${SRC}/core/recipe.c
 	${SRC}/core/safety.c
 	${ESP}/cycles.c
+	${ESP}/dnd.c
 	${ESP}/mqtt_ha.c
 )
 

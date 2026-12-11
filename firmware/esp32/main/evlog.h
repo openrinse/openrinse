@@ -54,6 +54,8 @@ enum evlog_esp {
 	EV_OTA_ABORTED,		// new image reset before it was valid (power loss, crash), previous image restored
 	EV_RESERVOIR_USE,	// reservoir counter at the first dose; a: cycles used after, b: cycles counted
 	EV_RESERVOIR_RESET,	// a: cycles used before, b: enum cmd_src
+	EV_WAIT_START,		// start held by do not disturb; a: enum cycle_id, b: enum cmd_src
+	EV_WAIT_END,		// a: enum cmd_wait_end, b: detail (commands.h)
 };
 
 enum evlog_setting {
@@ -88,6 +90,7 @@ enum evlog_setting {
 	EVLOG_SET_DESCALER,
 	EVLOG_SET_RESERVOIR_CYCLES,
 	EVLOG_SET_RESERVOIR_USED,
+	EVLOG_SET_DND,
 };
 
 struct evlog_rec {

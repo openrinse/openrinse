@@ -39,6 +39,7 @@ void app_get(struct app_state *s)
 	linkm_get(&s->link);
 	stm32_update_progress(&s->stm32_upd);
 	update_summary(&s->update);
+	cmd_waiting(&s->wait);
 	s->reservoir = settings_get(SET_RESERVOIR);
 	s->reservoir_left = settings_reservoir_left();
 	s->reservoir_full = settings_get(SET_RESERVOIR_CYCLES);

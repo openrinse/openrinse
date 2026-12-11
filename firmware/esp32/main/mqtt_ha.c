@@ -20,6 +20,7 @@
 
 enum activity {
 	ACT_IDLE,
+	ACT_WAITING,
 	ACT_RUNNING,
 	ACT_PAUSED,
 	ACT_DOOR_OPEN,
@@ -31,7 +32,7 @@ enum activity {
 };
 
 static const char *const activities[ACT_COUNT] = {
-	[ACT_IDLE] = "idle", [ACT_RUNNING] = "running", [ACT_PAUSED] = "paused", [ACT_DOOR_OPEN] = "door_open",
+	[ACT_IDLE] = "idle", [ACT_WAITING] = "waiting", [ACT_RUNNING] = "running", [ACT_PAUSED] = "paused", [ACT_DOOR_OPEN] = "door_open",
 	[ACT_TANK_NOT_FULL] = "tank_not_full", [ACT_CANCELLING] = "cancelling", [ACT_FAULT] = "fault",
 	[ACT_NO_LINK] = "no_link",
 };
@@ -182,7 +183,7 @@ const char *mqtt_ha_activity(const struct mqtt_machine *m)
 		return activities[ACT_NO_LINK];
 	switch (m->state) {
 	case LINK_ST_IDLE:
-		return activities[m->fault ? ACT_FAULT : ACT_IDLE];
+		return activities[m->fault ? ACT_FAULT : m->waiting ? ACT_WAITING : ACT_IDLE];
 	case LINK_ST_PREFILL:
 	case LINK_ST_RUNNING:
 		return activities[ACT_RUNNING];
@@ -205,6 +206,8 @@ const char *mqtt_ha_start_block(const struct mqtt_machine *m)
 		return "update";
 	if (m->state != LINK_ST_IDLE)
 		return "cycle running";
+	if (m->waiting)
+		return "start waiting";
 	if (m->fault)
 		return "fault";
 	if (!m->remote_start)
@@ -218,7 +221,8 @@ const char *mqtt_ha_start_block(const struct mqtt_machine *m)
 
 bool mqtt_ha_can_cancel(const struct mqtt_machine *m)
 {
-	return m->valid && (m->state == LINK_ST_PREFILL || m->state == LINK_ST_RUNNING || m->state == LINK_ST_PAUSED);
+	return m->valid && (m->waiting || m->state == LINK_ST_PREFILL || m->state == LINK_ST_RUNNING ||
+			    m->state == LINK_ST_PAUSED);
 }
 
 int mqtt_ha_cycle_find(const char *s)

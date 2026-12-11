@@ -3,7 +3,12 @@
 // EEPROM access, recipe upload).
 //
 // Rules:
-// - CMD_START from a network source only with SET_REMOTE_START on.
+// - CMD_START and CMD_START_NOW from a network source only with SET_REMOTE_START on.
+// - CMD_START inside a do-not-disturb time (SET_DND, valid wall time, STM32 idle) is held and sent when the time
+//   has ended. The tank is filled when the start is held (LINK_RCP_TANK; refused: not held): the held start is
+//   sent only with the tank full, and a refusal (tank, door open, fault) ends the wait. While a start is held: a
+//   further CMD_START is refused, CMD_START_NOW sends it, CMD_CANCEL drops it and cancels a running tank fill
+//   or drain, CMD_REBOOT, CMD_FW_SWITCH and ESP updates are refused.
 // - All commands except CMD_CART_READ refused while the STM32 is being updated or an ESP image is written.
 // - All commands except CMD_CART_READ, CMD_STM32_UPDATE and CMD_REBOOT refused while the STM32 is incompatible.
 // - CMD_STM32_UPDATE and CMD_REBOOT refused while a cycle runs; CMD_REBOOT also during an STM32 update.
@@ -15,6 +20,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "cart.h"
 #include "cycles.h"
@@ -43,6 +49,7 @@ enum cmd_type {
 	CMD_REBOOT,			// ESP restart
 	CMD_AUTH_RESET,			// web password deleted (NVS write in the commands task)
 	CMD_FW_SWITCH,			// ESP restart with the image in the other OTA slot
+	CMD_START_NOW,			// starts the held CMD_START
 	CMD_COUNT
 };
 
@@ -71,6 +78,23 @@ enum cmd_res {
 	CMD_ERR_UPDATE,			// STM32 updater or ESP image switch refused; detail in upd_err
 	CMD_ERR_TIMEOUT,		// cmd_run: no result within the caller's timeout
 	CMD_ERR_SOURCE,			// not allowed from this source
+	CMD_ERR_TANK,			// held start: tank not full when the do-not-disturb time ended
+};
+
+// CMD_START held by do not disturb. RAM only: lost with an ESP reset
+struct cmd_wait {
+	bool active;
+	struct cycle_sel sel;
+	time_t start;			// planned start; 0: as soon as the STM32 is idle
+};
+
+// Stored in the event log: append only
+enum cmd_wait_end {
+	WAIT_END_TIME,			// started
+	WAIT_END_NOW,			// started by CMD_START_NOW; b: enum cmd_src
+	WAIT_END_CANCEL,		// b: enum cmd_src
+	WAIT_END_REFUSED,		// start refused; b: enum cmd_res
+	WAIT_END_FAULT,			// fault raised while waiting; b: code
 };
 
 struct cmd_done {
@@ -81,6 +105,7 @@ struct cmd_done {
 	int8_t link_res;		// enum link_result or LINKM_ERR_*
 	uint8_t cart_res;		// enum cart_res
 	uint8_t upd_err;		// enum stm32_upd_err, CMD_FW_SWITCH: enum update_err
+	bool held;			// CMD_START: waiting (cmd_waiting), nothing sent
 	struct cart_start start;	// CMD_START
 	struct cart_info ci;		// CMD_CART_READ, CMD_CART_REWIND
 };
@@ -93,6 +118,9 @@ int cmd_submit(const struct cmd_req *rq, enum cmd_src src, uint32_t *ticket);
 
 // Submits and waits for the result (network tasks only)
 int cmd_run(const struct cmd_req *rq, enum cmd_src src, int timeout_ms, struct cmd_done *out);
+
+// Held start; w optional. A refusal of the held start is reported as a CMD_START result of its source
+bool cmd_waiting(struct cmd_wait *w);
 
 // Last completed command of one source: not replaced by commands of other sources
 void cmd_last_src(enum cmd_src src, struct cmd_done *d);

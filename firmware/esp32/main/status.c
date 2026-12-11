@@ -24,17 +24,31 @@ static const char *const phase_names[] = {
 	[LINK_PH_DOOR_DRY] = "door_dry",
 };
 
-static void add_finish(cJSON *j, unsigned remaining_s)
+// <name>: local "HH:MM", <name>_unix
+static void add_time(cJSON *j, const char *name, time_t t)
 {
-	time_t t = wallclock_finish(remaining_s);
 	struct tm tm;
-	char buf[8];
+	char buf[8], unix_name[16];
 
 	if (!wallclock_local(t, &tm))
 		return;
 	snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
-	cJSON_AddStringToObject(j, "finish", buf);
-	cJSON_AddNumberToObject(j, "finish_unix", (double)t);
+	snprintf(unix_name, sizeof(unix_name), "%s_unix", name);
+	cJSON_AddStringToObject(j, name, buf);
+	cJSON_AddNumberToObject(j, unix_name, (double)t);
+}
+
+// Start held by do not disturb: planned start and finish while the time is known
+static void add_wait(cJSON *j, const struct cmd_wait *w)
+{
+	const struct cycle_def *def = cycle_get(w->sel.id);
+
+	cJSON_AddStringToObject(j, "cycle", def->key);
+	cJSON_AddStringToObject(j, "recipe", def->name);
+	if (!w->start)
+		return;
+	add_time(j, "start", w->start);
+	add_time(j, "finish", (w->start + cycle_duration_s(&w->sel) + 30) / 60 * 60);
 }
 
 static void add_cycle(cJSON *j, const struct link_status *st)
@@ -48,12 +62,14 @@ static void add_cycle(cJSON *j, const struct link_status *st)
 	cJSON_AddNumberToObject(j, "remaining", st->remaining_s);
 	if (st->state == LINK_ST_PAUSED)
 		cJSON_AddStringToObject(j, "pause", NAME(pause_names, st->pause_reason));
-	add_finish(j, st->remaining_s);
+	add_time(j, "finish", wallclock_finish(st->remaining_s));
 }
 
-static void add_machine(cJSON *j, const struct linkm_snapshot *s)
+static void add_machine(cJSON *j, const struct app_state *a)
 {
+	const struct linkm_snapshot *s = &a->link;
 	const struct link_status *st = &s->st;
+	bool waiting = a->wait.active && st->state == LINK_ST_IDLE;
 	uint8_t fault;
 
 	cJSON_AddBoolToObject(j, "link", s->up);
@@ -61,8 +77,10 @@ static void add_machine(cJSON *j, const struct linkm_snapshot *s)
 		cJSON_AddStringToObject(j, "state", "unknown");
 		return;
 	}
-	cJSON_AddStringToObject(j, "state", NAME(state_names, st->state));
-	if (st->state != LINK_ST_IDLE)
+	cJSON_AddStringToObject(j, "state", waiting ? "waiting" : NAME(state_names, st->state));
+	if (waiting)
+		add_wait(j, &a->wait);
+	else if (st->state != LINK_ST_IDLE)
 		add_cycle(j, st);
 	if (st->temp_dc == LINK_TEMP_INVALID)
 		cJSON_AddNullToObject(j, "temp");
@@ -146,7 +164,7 @@ static void add_pumps(cJSON *j, uint8_t warnings)
 
 void status_json(cJSON *j, const struct app_state *a)
 {
-	add_machine(j, &a->link);
+	add_machine(j, a);
 	cJSON_AddItemToObject(j, "cassette", a->cart_valid ? status_cart_json(&a->cart) : cJSON_CreateNull());
 	cJSON_AddItemToObject(j, "reservoir", status_reservoir_json(a));
 	add_pumps(j, a->pump_warnings);

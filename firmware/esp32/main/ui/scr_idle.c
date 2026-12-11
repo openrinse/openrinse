@@ -7,6 +7,7 @@
 #include "screen.h"
 #include "settings.h"
 #include "ui.h"
+#include "wallclock.h"
 
 enum { ITEM_UPDATE = CYC_COUNT, ITEM_SETTINGS, ITEM_CASSETTE, ITEMS_MAX };
 
@@ -104,7 +105,7 @@ static void render_cycle(uint8_t id)
 		cs.id = id;
 	}
 	lay_text(SL_TITLE, "%s", cycle_get(id)->name);
-	cycle_chips(&cs);
+	cycle_chips(&cs, wallclock_dnd_end());
 	lay_ok(id == CYC_CUSTOM ? S_ACT_OPEN : S_ACT_START);
 }
 

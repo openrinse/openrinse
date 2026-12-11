@@ -1,4 +1,5 @@
-// Cycle end: result and duration; dismissed by any button, or after 30 s unless the start failed
+// Cycle end: result and duration; dismissed by any button, or after 30 s unless the start failed. None after a
+// completed tank fill
 #include "esp_timer.h"
 
 #include "layout.h"
@@ -35,9 +36,12 @@ static void dismiss(const struct app_state *s)
 static void track(const struct app_state *s)
 {
 	static uint32_t ends;
+	static bool tank;	// tank fill: no end screen when done
 
 	if (s->link.cycle_ends != ends && saw_cycle) {
-		if (s->link.end_reason == LINK_END_DONE)
+		if (tank && s->link.end_reason == LINK_END_DONE)
+			dismiss(s);
+		else if (s->link.end_reason == LINK_END_DONE)
 			sound_melody(MELODY_FINISH);
 		else if (s->link.end_reason == LINK_END_START_FAILED)
 			sound_melody(MELODY_ATTENTION);
@@ -48,6 +52,7 @@ static void track(const struct app_state *s)
 	if (!saw_cycle)
 		end_seen = s->link.cycle_ends;
 	saw_cycle = true;
+	tank = s->link.st.recipe == LINK_RCP_TANK;
 }
 
 static bool active(const struct app_state *s)

@@ -13,6 +13,7 @@
 #include "board.h"
 #include "confirm.h"
 #include "cycles.h"
+#include "dnd.h"
 #include "evlog.h"
 #include "lock.h"
 #include "rtttl.h"
@@ -167,6 +168,13 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_NTP, .hint = S_SET_NTP_HINT,
 		.group = S_GRP_TIME,
 	},
+	[SET_DND] = {
+		.name = "dnd", .nvs_key = "dnd", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_DND,
+		.min = 0, .max = DND_TEXT_MAX, .def_str = "",
+		.label = S_SET_DND, .hint = S_SET_DND_HINT,
+		.group = S_GRP_TIME,
+	},
 	[SET_UPDATE_CONFIRM] = {
 		.name = "update_confirm", .nvs_key = "upd_confirm", .type = SETTING_BOOL,
 		.access = SETTING_DEVICE | SETTING_REMOTE | SETTING_CONFIRM, .log_id = EVLOG_SET_UPDATE_CONFIRM,
@@ -298,6 +306,8 @@ static bool str_valid(enum setting_id id, const char *s)
 		return wallclock_tz_valid(s);
 	case SET_NTP:
 		return wallclock_server_valid(s);
+	case SET_DND:
+		return dnd_valid(s);
 	case SET_WIFI_PASS:
 		return wifi_pass_valid(s);
 	case SET_MQTT_URI:

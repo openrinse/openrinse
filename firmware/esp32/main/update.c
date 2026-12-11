@@ -102,7 +102,7 @@ static int machine_busy(void)
 {
 	if (stm32_update_busy())
 		return UPDATE_ERR_STM32;
-	if (linkm_cycle_running())
+	if (linkm_cycle_running() || cmd_waiting(NULL))
 		return UPDATE_ERR_CYCLE;
 	return UPDATE_OK;
 }
@@ -968,7 +968,7 @@ const char *update_err_str(int err)
 	static const char *const names[] = {
 		[UPDATE_OK] = "OK",
 		[UPDATE_ERR_BUSY] = "update busy",
-		[UPDATE_ERR_CYCLE] = "cycle running",
+		[UPDATE_ERR_CYCLE] = "cycle running or start waiting",
 		[UPDATE_ERR_STM32] = "STM32 update running",
 		[UPDATE_ERR_PENDING] = "running image not yet marked valid",
 		[UPDATE_ERR_CONFIRM] = "another confirmation is pending",

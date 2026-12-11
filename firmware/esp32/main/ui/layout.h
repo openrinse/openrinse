@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "app.h"
 #include "cycles.h"
@@ -88,8 +89,10 @@ void lay_msg(const char *fmt, ...);
 
 void fmt_duration(char *buf, size_t len, unsigned s);
 void fmt_time(char *buf, size_t len, unsigned s);
-// Local time s seconds from now, HH:MM; false without valid wall time
+// Local time HH:MM of t, or of s seconds from now; false without valid wall time
+bool fmt_clock(char *buf, size_t len, time_t t);
 bool fmt_ready(char *buf, size_t len, unsigned s);
 const char *cycle_title(const struct cycle_sel *sel);
-// Duration and maximum temperature chips of a cycle; finish time chip at the right with valid wall time
-void cycle_chips(const struct cycle_sel *sel);
+// Duration and maximum temperature chips of a cycle; finish time chip at the right with valid wall time, for a
+// start at start (0 or past: now)
+void cycle_chips(const struct cycle_sel *sel, time_t start);

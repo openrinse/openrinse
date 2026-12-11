@@ -198,7 +198,7 @@ static void counter_shape(bool cassette, size_t digits)
 		lv_obj_set_width(sb.cass, w);
 }
 
-// Clock (only with valid wall time) left; cassette or reservoir with remaining cycles, tank float and Wi-Fi right
+// Clock (only with valid wall time) left; cassette or reservoir with remaining cycles, tank full and Wi-Fi right
 static void status_bar(const struct app_state *s)
 {
 	bool cassette = s->link.status_valid && s->cart_valid && s->cart.present;
@@ -924,14 +924,19 @@ void fmt_time(char *buf, size_t len, unsigned s)
 		snprintf(buf, len, "%u:%02u", s / 60, s % 60);
 }
 
-bool fmt_ready(char *buf, size_t len, unsigned s)
+bool fmt_clock(char *buf, size_t len, time_t t)
 {
 	struct tm tm;
 
-	if (!wallclock_local(wallclock_finish(s), &tm))
+	if (!wallclock_local(t, &tm))
 		return false;
 	snprintf(buf, len, "%02d:%02d", tm.tm_hour, tm.tm_min);
 	return true;
+}
+
+bool fmt_ready(char *buf, size_t len, unsigned s)
+{
+	return fmt_clock(buf, len, wallclock_finish(s));
 }
 
 const char *cycle_title(const struct cycle_sel *sel)
@@ -944,8 +949,9 @@ const char *cycle_title(const struct cycle_sel *sel)
 	return buf;
 }
 
-void cycle_chips(const struct cycle_sel *sel)
+void cycle_chips(const struct cycle_sel *sel, time_t start)
 {
+	unsigned wait_s = start > time(NULL) ? start - time(NULL) : 0;
 	char buf[16];
 	uint8_t t = cycle_max_temp(sel);
 
@@ -955,6 +961,6 @@ void cycle_chips(const struct cycle_sel *sel)
 		lay_chip(ICON_TEMP, str(S_TEMP_C), t);
 	else
 		lay_chip(ICON_TEMP, "%s", str(S_NO_HEATING));
-	if (fmt_ready(buf, sizeof(buf), cycle_duration_s(sel)))
+	if (fmt_ready(buf, sizeof(buf), wait_s + cycle_duration_s(sel)))
 		lay_chip_end(ICON_FINISH, "%s", buf);
 }

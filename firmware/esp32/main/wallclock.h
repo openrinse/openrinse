@@ -20,5 +20,7 @@ static inline time_t wallclock_finish(unsigned remaining_s)
 {
 	return (time(NULL) + remaining_s + 30) / 60 * 60;
 }
+// End of the do-not-disturb time (SET_DND) the local time is in; 0: not in one, or time not valid
+time_t wallclock_dnd_end(void);
 // POSIX TZ string, e.g. "CET-1CEST,M3.5.0,M10.5.0/3"; false if malformed
 bool wallclock_tz_valid(const char *tz);

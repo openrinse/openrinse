@@ -33,9 +33,9 @@ static void track(const struct app_state *s)
 	starts = s->link.starts;
 	if (!s->link.status_valid)
 		return;
-	// First STATUS of the new cycle; a start into the water pause gets the attention melody only
+	// First STATUS of the new cycle; a start into the water pause gets the attention melody only, a tank fill none
 	if (start_sound && st->state != LINK_ST_IDLE) {
-		if (st->state != LINK_ST_PAUSED || st->pause_reason != LINK_PAUSE_WATER)
+		if (st->recipe != LINK_RCP_TANK && (st->state != LINK_ST_PAUSED || st->pause_reason != LINK_PAUSE_WATER))
 			sound_melody(MELODY_START);
 		start_sound = false;
 	}

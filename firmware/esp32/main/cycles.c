@@ -80,6 +80,8 @@ const char *cycle_recipe_key(uint8_t recipe)
 {
 	if (recipe == LINK_RCP_DRAIN)
 		return "drain";
+	if (recipe == LINK_RCP_TANK)
+		return "tank";
 	for (int i = 0; i < CYC_COUNT; i++)
 		if (cycles[i].recipe == recipe)
 			return cycles[i].key;
@@ -90,6 +92,8 @@ const char *cycle_recipe_name(uint8_t recipe)
 {
 	if (recipe == LINK_RCP_DRAIN)
 		return "Drain";
+	if (recipe == LINK_RCP_TANK)
+		return "Tank fill";
 	for (int i = 0; i < CYC_COUNT; i++)
 		if (cycles[i].recipe == recipe)
 			return cycles[i].name;

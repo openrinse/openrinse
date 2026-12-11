@@ -170,6 +170,7 @@ static const struct {
 	{ "pause", CMD_PAUSE },
 	{ "resume", CMD_RESUME },
 	{ "cancel", CMD_CANCEL },
+	{ "start_now", CMD_START_NOW },
 	{ "drain", CMD_DRAIN },
 	{ "door", CMD_DOOR_RELEASE },
 };
@@ -249,6 +250,8 @@ static esp_err_t start_post(httpd_req_t *req)
 	if (res == CMD_OK || res == CMD_ERR_LINK) {
 		cJSON_AddStringToObject(j, "cycle", cycle_get(rq.start.sel.id)->key);
 		cJSON_AddNumberToObject(j, "duration", cycle_duration_s(&rq.start.sel));
+	}
+	if ((res == CMD_OK && !d.held) || res == CMD_ERR_LINK) {
 		cJSON_AddStringToObject(j, "cassette_use", cart_use_str(d.start.use));
 		cJSON_AddBoolToObject(j, "dosing", d.start.dosing);
 		cJSON_AddNumberToObject(j, "detergent_percent", d.start.dose_pct[0]);

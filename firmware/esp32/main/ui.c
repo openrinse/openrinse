@@ -27,7 +27,8 @@ enum standby { SB_AWAKE, SB_FADING, SB_DARK };
 
 // Selection order
 static const struct screen *const state_screens[] = {
-	&scr_stm32, &scr_update, &scr_confirm, &scr_link, &scr_end, &scr_fault, &scr_pump, &scr_paused, &scr_running,
+	&scr_stm32, &scr_update, &scr_confirm, &scr_link, &scr_end, &scr_fault, &scr_pump, &scr_wait,
+	&scr_paused, &scr_running,
 };
 
 // LVGL task only
@@ -136,7 +137,7 @@ static void track(const struct app_state *s)
 // Refused while a device command is pending: no double start, no cassette access during a start
 static bool exclusive(uint8_t type)
 {
-	return type == CMD_START || type == CMD_CART_READ || type == CMD_CART_REWIND;
+	return type == CMD_START || type == CMD_START_NOW || type == CMD_CART_READ || type == CMD_CART_REWIND;
 }
 
 uint8_t ui_cmd_pending(void)
@@ -229,6 +230,7 @@ static void cmd_result(void)
 	case CMD_LED:
 		break;
 	case CMD_START:
+	case CMD_START_NOW:
 		start_result(&done);
 		break;
 	case CMD_CART_READ:

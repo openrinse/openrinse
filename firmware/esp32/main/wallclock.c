@@ -8,6 +8,7 @@
 #include "freertos/semphr.h"
 
 #include "app.h"
+#include "dnd.h"
 #include "evlog.h"
 #include "settings.h"
 #include "wallclock.h"
@@ -98,6 +99,20 @@ bool wallclock_local(time_t t, struct tm *tm)
 	localtime_r(&t, tm);
 	xSemaphoreGive(tz_lock);
 	return true;
+}
+
+time_t wallclock_dnd_end(void)
+{
+	char s[DND_TEXT_MAX + 1];
+	time_t now = time(NULL);
+	struct tm tm;
+	unsigned left;
+
+	settings_get_str(SET_DND, s, sizeof(s));
+	if (!s[0] || !wallclock_local(now, &tm))
+		return 0;
+	left = dnd_left(s, tm.tm_hour * 60 + tm.tm_min);
+	return left ? (now / 60 + left) * 60 : 0;
 }
 
 // Character set check only; newlib falls back to UTC for strings it cannot parse

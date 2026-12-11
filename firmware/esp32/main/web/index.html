@@ -38,7 +38,7 @@ progress{width:100%;height:1em}
 table{border-collapse:collapse;width:100%;font-size:.88em}
 td{padding:.2em .4em;border-top:1px solid #e6e3de;vertical-align:top}
 td:first-child{white-space:nowrap;color:#666}
-.row{display:flex;gap:.4em}.row button{margin:0;padding:.2em .6em;font-size:.9em;white-space:nowrap}
+.dnd{display:grid;gap:.3em}.row{display:flex;gap:.4em}.row button{margin:0;padding:.2em .6em;font-size:.9em;white-space:nowrap}
 pre{white-space:pre-wrap;margin:.3em 0;font:inherit}
 </style></head><body>
 <header><h1>openrinse</h1><span id="hs"></span></header>
@@ -48,7 +48,7 @@ pre{white-space:pre-wrap;margin:.3em 0;font:inherit}
 <section id="status"><div class="card"><dl id="st"><dt>State</dt><dd>-</dd></dl></div></section>
 
 <section id="control">
-<div class="card"><button data-c="pause">Pause</button><button data-c="resume">Resume</button><button data-c="cancel" class="w">Cancel</button><button data-c="drain">Drain</button><button data-c="door">Door release</button></div>
+<div class="card"><button data-c="pause">Pause</button><button data-c="resume">Resume</button><button data-c="cancel" class="w">Cancel</button><button data-c="start_now" id="sn" hidden>Start now</button><button data-c="drain">Drain</button><button data-c="door">Door release</button></div>
 <div id="start" hidden><h2>Start</h2><div class="card"><div id="cyc"></div>
 <label>Custom</label><select id="cm"></select> min <select id="ct"></select> °C <button id="cs" class="p">Start custom</button></div></div>
 <p id="nostart"><small>Remote start is disabled (see Settings).</small></p>
@@ -107,16 +107,16 @@ function cassTxt(c){return c?(c.present?c.type+' '+c.count+(c.full?'/'+c.full:''
 function status(){
  clearTimeout(timer);
  api('status').then(s=>{
-  ST=s;const run=RUN.includes(s.state);
+  ST=s;const run=RUN.includes(s.state),wait=s.state=='waiting';
   dl('st',[
-   ['State',s.state+(s.pause?' ('+(PAUSE[s.pause]||s.pause)+')':'')],
+   ['State',s.state+(s.pause?' ('+(PAUSE[s.pause]||s.pause)+')':'')+(wait&&s.start?' until '+s.start:'')],
    s.recipe&&['Cycle',s.recipe],
-   s.recipe&&['Phase',s.phase+' '+s.phase_type+' '+hm(s.phase_elapsed)+' / '+hm(s.phase_total)],
-   s.recipe&&['Remaining',hm(s.remaining)],
+   s.phase_type&&['Phase',s.phase+' '+s.phase_type+' '+hm(s.phase_elapsed)+' / '+hm(s.phase_total)],
+   s.phase_type&&['Remaining',hm(s.remaining)],
    s.finish&&['Finish',s.finish],
    s.temp!==undefined&&['Temperature',(s.temp==null?'-':s.temp.toFixed(1)+' °C')+(s.setpoint?', setpoint '+s.setpoint+' °C':'')],
    s.door_open!==undefined&&['Door',s.door_open?'open':'closed'],
-   s.tank_full!==undefined&&['Tank',s.tank_full?'full':'empty'],
+   s.tank_full!==undefined&&['Tank',s.tank_full?'full':'not full'],
    s.reservoir?['Reservoir',resTxt(s.reservoir)]:['Cassette',cassTxt(s.cassette)],
    s.pump_warning&&s.pump_warning.length&&['Dosing pumps',el('span',{className:'note'},s.pump_warning.map(pname).join(', ')+': disconnected or seized')],
    ['Fault',s.fault?el('span',{className:'bad'},'0x'+s.fault.toString(16)):'none'],
@@ -125,7 +125,8 @@ function status(){
    ['Time',s.time||'not set'],
    ['Build',s.build],
    ['Uptime',hms(s.uptime)]]);
-  $('hs').textContent=s.state+(s.recipe?' · '+s.recipe+' · '+hm(s.remaining):'')+(s.link?'':' · no link');
+  $('hs').textContent=s.state+(s.recipe?' · '+s.recipe+(wait?s.start?' · '+s.start:'':' · '+hm(s.remaining)):'')+(s.link?'':' · no link');
+  $('sn').hidden=!wait||!s.remote_start;
   $('start').hidden=!s.remote_start;$('nostart').hidden=s.remote_start;
   $('pws').textContent=s.password_set?'Password set':'No password';
   $('pwdel').hidden=!s.password_set;
@@ -144,7 +145,7 @@ function confirmPoll(){
   if(c.type)cfTimer=setTimeout(confirmPoll,1000);
  }).catch(()=>{if(cfType)cfTimer=setTimeout(confirmPoll,3000)});
 }
-function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?'Done':err(r));status();return r})}
+function run(p,b){return api(p,b||{}).then(r=>{msg(r.ok?r.result=='waiting'?'Waiting: do not disturb':'Done':err(r));status();return r})}
 
 /* ---- control ---- */
 function cycles(s){
@@ -170,6 +171,11 @@ function field(s){
   const c=el('input',{type:'checkbox',checked:!h.includes(n),disabled:ro});c.dataset.k=n;
   e.append(el('label',{className:'c'},c,' '+s.labels[i]))})}
  else if(s.name=='led_colour')e=el('input',{type:'color',value:s.value});
+ else if(s.name=='dnd'){e=el('span',{className:'dnd'});
+  e.add=v=>{const t=v.split('-'),r=el('span',{className:'row'},el('input',{type:'time',value:t[0]}),el('input',{type:'time',value:t[1]||''}));
+   r.append(el('button',{type:'button',textContent:'Remove',disabled:ro,onclick:()=>{r.remove();e.dispatchEvent(new Event('input'))}}));e.append(r)};
+  if(s.value)s.value.split(',').forEach(e.add);
+  Object.defineProperty(e,'value',{get:()=>[...e.children].map(r=>[...r.querySelectorAll('input')].map(i=>i.value).join('-')).join(',')})}
  else e=el('input',s.type=='uint'?{type:'number',min:s.min,max:s.max,value:s.value}:{type:'text',maxLength:s.max,value:s.value});
  e.querySelectorAll('input').forEach(i=>i.disabled=ro);
  e.disabled=ro;e.dataset.n=s.name;return e;
@@ -181,11 +187,12 @@ function cur(e,s){
  const m=[];e.querySelectorAll('input').forEach(c=>{if(!c.checked)m.push(c.dataset.k)});
  return m.join(',')==s.value?undefined:m.join(',');
 }
-const EXTRA={tz:['From browser',e=>e.value=tzPosix()]};
+const EXTRA={tz:['From browser',e=>e.value=tzPosix()],dnd:['Add',e=>{if(e.children.length<4){e.add('22:00-07:00');e.dispatchEvent(new Event('input'))}}]};
 ['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
  e=>e.value=='off'?msg('No melody'):api('sound',{melody:e.value||m}).then(r=>msg(r._s==200?'':err(r)))]);
 const OVER='Dose above 100%: Cassette may run empty early.',
- WARN={detergent_percent:v=>+v>100&&OVER,rinse_aid_percent:v=>+v>100&&OVER};
+ WARN={detergent_percent:v=>+v>100&&OVER,rinse_aid_percent:v=>+v>100&&OVER,
+  dnd:v=>v&&(ST.api&&!ST.time?'Clock not set: DnD not available.':$('f').querySelector('[data-n=tz]').value=='UTC0'&&'Time zone is UTC: is this correct?.')};
 function load(){api('settings').then(l=>{
  S=l;const f=$('f'),G={};f.textContent='';
  const grp=n=>G[n]||(f.append(el('div',{className:'grp'},el('h3',{},n||'Other'),G[n]=el('div',{className:'gf'}))),G[n]);
@@ -195,6 +202,7 @@ function load(){api('settings').then(l=>{
   if(h)lb.append(el('small',{},h));
   const w=WARN[s.name];
   if(w){const n=el('small',{className:'note'}),u=()=>n.textContent=w(e.value)||'';e.addEventListener('input',u);u();lb.append(n)}
+  if(s.name=='dnd')lb.onclick=v=>v.target.matches('input,button')||v.preventDefault();
   grp(s.group).append(lb);s._l=lb;
   if(s.name=='hidden_cycles')cycles(s)});
  const q=n=>f.querySelector('[data-n="'+n+'"]'),vis=()=>l.forEach(s=>{if(s.when)s._l.style.display=q(s.when).value=='on'?'':'none'});

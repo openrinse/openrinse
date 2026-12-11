@@ -43,11 +43,11 @@ struct rx_msg {
 
 // Values at the resolution shown in Home Assistant; a difference triggers a state publish
 struct state_key {
-	uint32_t ip;
+	uint32_t ip, wait_start;
 	int16_t temp_c, reservoir_left;
 	uint16_t remaining_min;
 	uint8_t state, recipe, phase, phase_type, pause, fault, inputs, cart_count;
-	bool status_valid, link, cart_valid, cart_present, reservoir, remote_start, wifi, time_valid;
+	bool status_valid, link, cart_valid, cart_present, reservoir, remote_start, wifi, time_valid, waiting;
 };
 
 struct pending {
@@ -257,6 +257,8 @@ static void make_key(struct state_key *k, const struct app_state *a)
 	k->cart_valid = a->cart_valid;
 	k->cart_present = a->cart_valid && a->cart.present;
 	k->cart_count = k->cart_present ? a->cart.count : 0;
+	k->waiting = a->wait.active;
+	k->wait_start = a->wait.start;
 	k->reservoir = a->reservoir;
 	k->reservoir_left = a->reservoir ? a->reservoir_left : 0;
 	k->remote_start = settings_get(SET_REMOTE_START);
@@ -282,6 +284,7 @@ static void get_machine(struct mqtt_machine *m, const struct linkm_snapshot *s)
 		.remote_start = settings_get(SET_REMOTE_START),
 		.supply = settings_get(SET_FILL) == LINK_FILL_YV,
 		.busy = stm32_update_busy() || update_busy(),
+		.waiting = cmd_waiting(NULL),
 	};
 }
 
@@ -425,6 +428,7 @@ static const struct {
 	{ "pause", CMD_PAUSE },
 	{ "resume", CMD_RESUME },
 	{ "cancel", CMD_CANCEL },
+	{ "start_now", CMD_START_NOW },
 };
 
 // Ignored during a cycle; the published selection resets the select in Home Assistant

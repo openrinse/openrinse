@@ -15,7 +15,7 @@
 	X(tank_chime) X(phase_timeout) X(cycle_timeout) X(aux_input) X(dose_feedback) X(dose_switch_mark) X(output_combinations)		\
 	X(service_output) X(service_chain) X(door_release_cmd) X(door_release_duty) X(overtemp_restart) X(ntc_intermittent) X(led_colour) X(led_fade) X(dose_coast_log) X(led_rgb) X(supervisor_filter) X(clock_event) X(core_alive) X(reset_in_cycle)		\
 	X(server_messages) X(server_bad_frames) X(server_duplicate) X(server_cartridge) X(log_survives_reset)	\
-	X(mqtt_discovery) X(mqtt_entities) X(mqtt_machine_state) X(mqtt_cycle_select) X(mqtt_setting_checks)
+	X(mqtt_discovery) X(mqtt_entities) X(mqtt_machine_state) X(mqtt_cycle_select) X(mqtt_setting_checks) X(dnd_valid) X(dnd_left)
 
 #define DECLARE(name)	void test_##name(void);
 TESTS(DECLARE)

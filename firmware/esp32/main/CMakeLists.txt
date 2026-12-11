@@ -5,13 +5,13 @@ set(WEB_DIR ${CMAKE_CURRENT_LIST_DIR}/web)
 set(WEB_GZ_DIR ${CMAKE_BINARY_DIR}/web)
 set(WEB_PAGES index.html debug.html)
 
-set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "cycles.c" "debug.c" "dns.c" "evlog.c"
+set(srcs "main.c" "api.c" "app.c" "auth.c" "cart.c" "commands.c" "cycles.c" "debug.c" "dnd.c" "dns.c" "evlog.c"
 	"link_master.c" "net.c" "portal.c" "pumps.c" "rtttl.c" "settings.c" "status.c" "mqtt.c" "mqtt_ha.c" "confirm.c" "stm32.c"
 	"stm32_update.c" "uistrings.c" "ui.c" "ui/display.c" "ui/fonts/font_body.c" "ui/fonts/font_display.c"
 	"ui/fonts/font_headline.c" "ui/fonts/font_hero.c" "ui/fonts/font_icon.c" "ui/fonts/font_label.c" "ui/fonts/font_small.c" "ui/fonts/font_title.c"
 	"ui/input.c" "ui/layout.c" "ui/lights.c" "ui/scr_cassette.c" "ui/scr_confirm.c" "ui/scr_custom.c"
 	"ui/scr_empty.c" "ui/scr_end.c" "ui/scr_fault.c" "ui/scr_idle.c" "ui/scr_link.c" "ui/scr_paused.c" "ui/scr_pump.c"
-	"ui/scr_running.c" "ui/scr_settings.c" "ui/scr_update.c" "ui/sound.c" "ui/wave.c" "update.c" "wallclock.c" "web.c" "wifi.c")
+	"ui/scr_running.c" "ui/scr_settings.c" "ui/scr_update.c" "ui/scr_wait.c" "ui/sound.c" "ui/wave.c" "update.c" "wallclock.c" "web.c" "wifi.c")
 
 list(TRANSFORM WEB_PAGES APPEND .gz OUTPUT_VARIABLE web_gz)
 list(TRANSFORM web_gz PREPEND ${WEB_GZ_DIR}/)

@@ -20,6 +20,7 @@ struct app_state {
 	struct update_summary update;	// ESP image
 	bool cart_valid;		// cart holds the last successful cassette read
 	struct cart_info cart;
+	struct cmd_wait wait;		// start held by do not disturb
 	bool reservoir;			// SET_RESERVOIR: cart_valid false
 	int reservoir_left;		// cycles; negative past the configured count
 	uint16_t reservoir_full;	// SET_RESERVOIR_CYCLES

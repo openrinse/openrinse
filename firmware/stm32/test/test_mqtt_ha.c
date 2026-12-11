@@ -73,7 +73,7 @@ TEST(mqtt_entities)
 	i = find(&dev, "sensor/openrinse_a1b2c3/state/");
 	CHECK(i >= 0 && mqtt_ha_config(i, &dev, b, sizeof(b)) > 0);
 	CHECK(strstr(b, "\"dev_cla\":\"enum\""));
-	CHECK(strstr(b, "\"ops\":[\"idle\",\"running\",\"paused\",\"door_open\",\"tank_not_full\","
+	CHECK(strstr(b, "\"ops\":[\"idle\",\"waiting\",\"running\",\"paused\",\"door_open\",\"tank_not_full\","
 			"\"cancelling\",\"fault\",\"no_link\"]"));
 	CHECK(strstr(b, "\"avty_t\":\"~/availability\""));
 
@@ -115,6 +115,15 @@ TEST(mqtt_machine_state)
 	m.busy = true;
 	CHECK(mqtt_ha_start_block(&m));
 	m.busy = false;
+
+	m.waiting = true;
+	CHECK(!strcmp(mqtt_ha_activity(&m), "waiting"));
+	CHECK(!strcmp(mqtt_ha_start_block(&m), "start waiting"));
+	CHECK(mqtt_ha_can_cancel(&m));
+	m.fault = 0x41;
+	CHECK(!strcmp(mqtt_ha_activity(&m), "fault"));
+	m.fault = 0;
+	m.waiting = false;
 
 	m.fault = 0x41;
 	CHECK(!strcmp(mqtt_ha_activity(&m), "fault"));

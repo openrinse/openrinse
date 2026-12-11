@@ -3,6 +3,7 @@
 #include "layout.h"
 #include "screen.h"
 #include "settings.h"
+#include "wallclock.h"
 
 enum item { CUS_TIME, CUS_TEMP, CUS_START, CUS_ITEMS };
 
@@ -41,7 +42,7 @@ static void render(const struct app_state *s)
 		lay_text(SL_TITLE, str(S_CUSTOM_TEMP), custom.temp_c);
 	else
 		lay_str(SL_TITLE, S_START);
-	cycle_chips(&custom);
+	cycle_chips(&custom, wallclock_dnd_end());
 	lay_list(sel, CUS_ITEMS, true);
 	lay_ok(sel == CUS_START ? S_ACT_START : S_ACT_CHANGE);
 }
