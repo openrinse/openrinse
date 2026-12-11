@@ -29,6 +29,7 @@ static esp_lcd_panel_io_handle_t lcd_io;
 static esp_lcd_panel_handle_t lcd_panel;
 static lv_display_t *lcd_disp;
 static bool asleep = true;	// LVGL lock
+static uint32_t nrst_seen;
 static uint32_t flushes_started;
 static volatile uint32_t flushes_done;
 static uint8_t *grab_buf;	// LVGL lock
@@ -113,6 +114,7 @@ void display_init(uint32_t max_sleep_ms)
 {
 	lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
 
+	nrst_seen = stm32_nrst_count() - !gpio_get_level(PIN_STM_NRST);
 	lcd_init(&lcd_io, &lcd_panel);
 	port_cfg.task_priority = PRIO_UI;
 	port_cfg.task_affinity = CORE_APP;
@@ -176,14 +178,8 @@ static void panel_reinit(void)
 
 void display_check_reset(void)
 {
-	static bool started;
-	static uint32_t nrst_seen;
 	static int64_t nrst_us;
 
-	if (!started) {
-		nrst_seen = stm32_nrst_count();
-		started = true;
-	}
 	if (stm32_nrst_count() != nrst_seen) {
 		nrst_seen = stm32_nrst_count();
 		nrst_us = esp_timer_get_time();
