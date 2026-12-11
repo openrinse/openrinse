@@ -133,7 +133,7 @@ function refresh() {
   const connected = state.where === "rom" || state.where === "stubby";
   $("backup").disabled = state.busy || !install || !connected;
   const basis = installBasis();
-  const force = install && connected && basis !== "listed" && basis !== "openrinse";
+  const force = install && connected && (basis === "unlisted" || basis === "none");
   $("force-box").hidden = !force;
   $("force-unlisted").hidden = basis !== "unlisted";
   $("force-no-backup").hidden = basis !== "none";
@@ -141,7 +141,9 @@ function refresh() {
   $("install-force").disabled = state.busy || !force || !connected;
   const saved = basis === "none" || state.privateSaved;
   $("save-first").hidden = saved || !install || !connected;
-  $("install").disabled = state.busy || !connected || !saved || (force && !$("install-force").checked);
+  $("no-stm32").hidden = basis !== "partial" || !install;
+  $("install").disabled =
+    state.busy || !connected || !saved || basis === "partial" || (force && !$("install-force").checked);
   $("save-private").disabled = state.busy || !state.session?.has("private");
   $("save-share").disabled = state.busy || !state.session?.has("share");
   $("boot-check").disabled = state.busy || !state.installed;
@@ -168,11 +170,12 @@ function releaseComplete() {
   return Boolean(state.release && needed.every((r) => state.release.files[r]));
 }
 
-// listed: stock versions listed; openrinse: reinstall; unlisted: backup without a listed match; none: no backup
-// of the connected ESP32 in this session
+// listed: stock versions listed; openrinse: reinstall; unlisted: backup without a listed match; partial: STM32
+// not reached, no install; none: no backup of the connected ESP32 in this session
 function installBasis() {
   const id = state.identity;
   if (!id || !state.chip || state.backup?.mac !== state.chip.mac) return "none";
+  if (!state.backup.stm32) return "partial";
   if (id.supported) return "listed";
   return id.openrinse !== null && id.openrinse !== undefined ? "openrinse" : "unlisted";
 }
@@ -362,18 +365,13 @@ async function backup() {
 
   substep("sub-stm32", "running");
   status("backup-status", "STM32 backup.");
-  const boot = await enterStm32();
-  const options = await stm32.readOptions(state.stubby);
-  if (!stm32.optionsValid(options)) log.warn("STM32 option bytes: value/complement pairs inconsistent");
-  const shown = screenProgress(Panel.stm32BackupProgress);
-  const stmFlash = await stm32.readFlash(state.stubby, async (d, t) => {
-    bar(d, t);
-    await shown(d, t);
-  });
-  await state.stubby.stmRun();
-  state.session.write("private/stm32-flash.bin", stmFlash);
-  state.session.write("private/stm32-options.bin", options);
-  substep("sub-stm32", "done");
+  const stm = await backupStm32(bar);
+  const { boot, options, flash: stmFlash } = stm;
+  if (stmFlash) {
+    state.session.write("private/stm32-flash.bin", stmFlash);
+    state.session.write("private/stm32-options.bin", options);
+  }
+  substep("sub-stm32", stmFlash ? "done" : "failed");
 
   substep("sub-esp32", "running");
   status("backup-status", "ESP32 backup.");
@@ -396,11 +394,14 @@ async function backup() {
     mac: state.chip.mac,
     flashSize: state.chip.flashSize,
     stm32Bootloader: boot,
+    stm32Error: stm.error,
     stubby: state.stubbyVersion,
     files: {
       "esp32-flash.bin": await fileRecord(espFlash),
-      "stm32-flash.bin": await fileRecord(stmFlash),
-      "stm32-options.bin": await fileRecord(options),
+      ...(stmFlash && {
+        "stm32-flash.bin": await fileRecord(stmFlash),
+        "stm32-options.bin": await fileRecord(options),
+      }),
     },
   });
   substep("sub-esp32", "done");
@@ -412,7 +413,8 @@ async function backup() {
     supported: state.supported,
     boardRevision: boardRevision(),
   });
-  result.stm32.bootloader = boot;
+  if (stmFlash) result.stm32.bootloader = boot;
+  else result.stm32.error = stm.error;
   state.identity = result;
   state.session.writeJson("share/identify.json", result);
   if (!result.supported && result.openrinse === null) await writeShareDumps(espFlash, stmFlash);
@@ -424,6 +426,7 @@ async function backup() {
     listed: Panel.backupListed,
     openrinse: Panel.backupOpenrinse(result.openrinse),
     unlisted: Panel.backupUnlisted,
+    partial: Panel.backupPartial,
   };
   await screen(screenText[basis]);
   saveShareLog();
@@ -433,8 +436,32 @@ async function backup() {
     unlisted:
       "Backup done. Stock version not listed. Save both files and send the share file to the openrinse project. " +
       "Install only with the override in step 7.",
+    partial:
+      `ESP32 backup done, STM32 backup failed: ${stm.error}. Save both files and send the share file to the ` +
+      "openrinse project. Install is not yet possible on this board.",
   };
-  status("backup-status", statusText[basis], basis === "unlisted" ? "warn" : "ok");
+  status("backup-status", statusText[basis], basis === "listed" || basis === "openrinse" ? "ok" : "warn");
+}
+
+// A board without STM32 bootloader access still gets its ESP32 backup: error set, no flash
+async function backupStm32(bar) {
+  try {
+    const boot = await enterStm32();
+    const options = await stm32.readOptions(state.stubby);
+    if (!stm32.optionsValid(options)) log.warn("STM32 option bytes: value/complement pairs inconsistent");
+    const shown = screenProgress(Panel.stm32BackupProgress);
+    const flash = await stm32.readFlash(state.stubby, async (d, t) => {
+      bar(d, t);
+      await shown(d, t);
+    });
+    await state.stubby.stmRun();
+    return { boot, options, flash, error: null };
+  } catch (e) {
+    const error = String(e.message ?? e);
+    log.error(`STM32 backup failed: ${error}. Continuing with the ESP32 backup`);
+    await state.stubby.stmRun().catch((r) => log.warn(`STM_RUN: ${r.message}`));
+    return { boot: null, options: null, flash: null, error };
+  }
 }
 
 async function writeShareDumps(espFlash, stmFlash) {
@@ -446,7 +473,7 @@ async function writeShareDumps(espFlash, stmFlash) {
     if (!(e instanceof CleanError)) throw e;
     log.warn(`${e.message}. The private dump must not be shared.`);
   }
-  state.session.write("share/stm32-flash.bin", stmFlash.subarray(0, codeEnd(stmFlash)));
+  if (stmFlash) state.session.write("share/stm32-flash.bin", stmFlash.subarray(0, codeEnd(stmFlash)));
 }
 
 function renderIdentity(r) {
@@ -467,12 +494,12 @@ function renderIdentity(r) {
   for (const a of r.esp32.apps.filter((x) => x !== running)) row(`ESP32 ${a.label}`, a.version ?? a.error, "");
   row(
     "STM32 image",
-    `data up to ${r.stm32.codeEnd}, SHA-256 ${r.stm32.sha256.slice(0, 16)}...`,
+    r.stm32.error ?? `data up to ${r.stm32.codeEnd}, SHA-256 ${r.stm32.sha256.slice(0, 16)}...`,
     r.stm32.match ? `yes (${r.stm32.match.version})` : "no",
   );
   out.append(table);
   const listed = (m) => m?.version ?? "not listed";
-  log.info(`identify: ESP32 ${listed(r.esp32.match)}, STM32 ${listed(r.stm32.match)}`);
+  log.info(`identify: ESP32 ${listed(r.esp32.match)}, STM32 ${r.stm32.error ?? listed(r.stm32.match)}`);
 }
 
 const ERASE_BAR = 30;
@@ -486,6 +513,7 @@ async function install(force) {
   const bar = progress("install-progress");
   const f = state.release.files;
   const basis = installBasis();
+  if (basis === "partial") throw new Error("STM32 not reachable");
   if (FORCE_LOG[basis]) {
     if (!force) throw new Error(basis === "none" ? "no backup in this session" : "stock version not listed");
     log.warn(FORCE_LOG[basis]);
@@ -585,7 +613,9 @@ async function loadRestore(input) {
   if (!input.has("session.json")) throw new Error("session.json missing: choose the private zip of a session");
   const session = JSON.parse(new TextDecoder().decode(input.get("session.json")));
   const files = {};
-  for (const name of ["esp32-flash.bin", "stm32-flash.bin", "stm32-options.bin"]) {
+  // Backup of a board whose STM32 was not reached: ESP32 only
+  const names = session.stm32Error ? ["esp32-flash.bin"] : ["esp32-flash.bin", "stm32-flash.bin", "stm32-options.bin"];
+  for (const name of names) {
     const data = input.get(name);
     if (!data) throw new Error(`${name} missing`);
     const rec = session.files?.[name];
@@ -593,7 +623,7 @@ async function loadRestore(input) {
       throw new Error(`${name}: size or SHA-256 differs from session.json`);
     files[name] = data;
   }
-  const problem = stm32.optionsProblem(files["stm32-options.bin"]);
+  const problem = files["stm32-options.bin"] && stm32.optionsProblem(files["stm32-options.bin"]);
   if (problem) throw new Error(`stm32-options.bin: ${problem}; restore not possible with this installer`);
   return {
     session,
@@ -603,16 +633,7 @@ async function loadRestore(input) {
   };
 }
 
-async function restore(force) {
-  const r = state.restore;
-  const bar = progress("restore-progress");
-  if (macMismatch()) {
-    if (!force) throw new Error("backup belongs to another ESP32 (MAC differs)");
-    log.warn("restore of a backup from another ESP32, confirmed by the user");
-  }
-  if (r.esp32.length !== state.chip.flashSize) throw new Error("backup size differs from the flash size");
-
-  await startStubby(Panel.restoreStm32(duration(STM32_WRITE_S)), "restore-status", bar);
+async function restoreStm32(r, bar) {
   status("restore-status", "STM32: erase, write, verify.");
   await enterStm32();
   const shown = screenProgress(Panel.restoreStm32Progress);
@@ -626,6 +647,20 @@ async function restore(force) {
   if (await stm32.ensureOptions(state.stubby, r.options)) log.info("STM32 option bytes restored");
   await state.stubby.stmRun();
   log.info("STM32 restored and verified");
+}
+
+async function restore(force) {
+  const r = state.restore;
+  const bar = progress("restore-progress");
+  if (macMismatch()) {
+    if (!force) throw new Error("backup doesn't match this ESP32 (MAC differs)");
+    log.warn("restoring backup from another ESP32, confirmed by user");
+  }
+  if (r.esp32.length !== state.chip.flashSize) throw new Error("backup size differs from the flash size");
+
+  await startStubby(Panel.restoreStm32(duration(STM32_WRITE_S)), "restore-status", bar);
+  if (r.stm32) await restoreStm32(r, bar);
+  else log.warn("backup without STM32 image: ESP32 only");
 
   const eta = duration(esp32RestoreSeconds(r.esp32));
   status("restore-status", `ESP32: writing full flash (${eta}).`);
@@ -694,7 +729,8 @@ async function chooseBackup() {
   );
   state.restore = await loadRestore(readBackup(files));
   const s = state.restore.session;
-  status("restore-file-status", `Backup from ${s.created}, board ${s.boardRevision}.`, "ok");
+  const partial = state.restore.stm32 ? "" : " ESP32 only: the STM32 was not reached in that session.";
+  status("restore-file-status", `Backup from ${s.created}, board ${s.boardRevision}.${partial}`, "ok");
 }
 
 function boardZoom() {

@@ -92,3 +92,12 @@ test("running openrinse app: reported for reinstall, not listed", async () => {
   });
   assert.equal(stock.openrinse, null);
 });
+
+test("STM32 not read: ESP32 identified, not supported", async () => {
+  const esp32Flash = flashImage({ apps: { factory } });
+  const r = await identify({ esp32Flash, stm32Flash: null, supported: await supported() });
+  assert.equal(r.stm32.error, "not read");
+  assert.equal(r.stm32.match, null);
+  assert.equal(r.supported, false);
+  assert.ok(r.esp32.apps.length);
+});

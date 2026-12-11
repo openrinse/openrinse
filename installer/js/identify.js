@@ -92,9 +92,10 @@ export async function identifyStm32(flash, supported) {
   return result;
 }
 
+// stm32Flash null: STM32 not read
 export async function identify({ esp32Flash, stm32Flash, supported, boardRevision }) {
   const esp32 = await identifyEsp32(esp32Flash, supported);
-  const stm32 = await identifyStm32(stm32Flash, supported);
+  const stm32 = stm32Flash ? await identifyStm32(stm32Flash, supported) : { error: "not read", match: null };
   return {
     boardRevision,
     esp32,

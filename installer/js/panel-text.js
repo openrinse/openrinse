@@ -13,6 +13,7 @@ export const Panel = {
   backupListed: lines("Backup done", "Version listed", "Check installer to continue"),
   backupOpenrinse: (version) => lines("Backup done", `openrinse ${version} found`, "Check installer to continue"),
   backupUnlisted: lines("Backup done", "Version not listed", "Check installer"),
+  backupPartial: lines("ESP32 backup done", "STM32 unreachable", "Check installer"),
 
   installCheck: lines("Installing openrinse", "STM32 check"),
   installErase: (eta) => lines("Installing openrinse", "ESP32 firmware: erase", eta, "Do not switch off"),
