@@ -15,13 +15,15 @@ Early release. Firmware has been tested extensively on a reference machine and d
 
 Support is tied to stock firmware versions, which are automatically identified by the installer.
 
-| Item | Supported |
-|---|---|
-| ESP32 (shown as stock version) | 8.0.2, 8.0.3 |
-| STM32 | 4.0.3, 4.0.6 |
-| ESP32 board revision | V2.4 |
+| Item | Supported | Unsupported |
+|---|---|---|
+| ESP32 (shown as stock version) | 8.0.2, 8.0.3 | 6.1.6, 6.1.0 |
+| STM32 | 4.0.3, 4.0.6 | |
+| ESP32 board revision | V2.4 | V1.1 |
 
-Other versions generate a shareable debug package on an install attempt, send them to openrinse@hermel.ing so support can be added.
+Versions listed as unsupported: The early pre-order/launch units don't have a functional STM32 update path. Upgrading to newer boards with the "Kit Evolution V10" is recommended.
+
+Versions not listed: The installer generates a shareable debug package, send them to openrinse@hermel.ing so support can be added.
 
 ## Installation
 
