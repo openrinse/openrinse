@@ -35,7 +35,7 @@ const skip = !DIR ? "OPENRINSE_DUMPS not set" : !dumps.esp32.length && !dumps.st
 
 function stm32Partition(esp) {
   const part = esp.table.find((e) => e.label === "stm32_factory");
-  if (!part) return null;
+  if (!part || esp.data.subarray(part.offset, part.offset + part.size).every((x) => x === 0xff)) return null;
   const flash = new Uint8Array(STM32_FLASH).fill(0xff);
   flash.set(esp.data.subarray(part.offset, part.offset + Math.min(part.size, STM32_FLASH)));
   return flash;
