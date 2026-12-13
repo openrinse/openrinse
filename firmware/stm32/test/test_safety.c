@@ -85,7 +85,7 @@ TEST(ntc_conversion)
 	for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
 		sim.ntc_override_mv = sim_mv_for_temp(t[i]);
 		run_ms(10);
-		CHECK_NEAR(status_now().temp_dc, (int)(t[i] * 10.0) + 10, 3);
+		CHECK_NEAR(status_now().temp_dc, (int)(t[i] * 10.0), 3);
 	}
 }
 
@@ -96,11 +96,11 @@ TEST(overtemp_absolute)
 	power_on();
 	CHECK_EQ(start_recipe(LINK_RCP_DAILY, LINK_FILL_NV, 0), LINK_RES_OK);
 	CHECK(run_until_phase(1, 1000, 60000));
-	sim.ntc_override_mv = sim_mv_for_temp(78.5);
+	sim.ntc_override_mv = sim_mv_for_temp(79.5);
 	run_ms(10);
 	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
 	CHECK(status_now().flags & LINK_FL_NTC_VALID);
-	sim.ntc_override_mv = sim_mv_for_temp(79.5);
+	sim.ntc_override_mv = sim_mv_for_temp(80.5);
 	run_ms(10);
 	CHECK_EQ(status_now().fault, LINK_FAULT_OVERTEMP);
 	CHECK(log_last(LINK_FAULT_OVERTEMP, NULL, &b));
@@ -115,10 +115,10 @@ TEST(overtemp_bath)
 
 	start_daily_bath1(60000);
 	CHECK(sim.requested & OUT(HEATER));
-	sim.ntc_override_mv = sim_mv_for_temp(73.5);
+	sim.ntc_override_mv = sim_mv_for_temp(74.5);
 	run_ms(10);
 	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
-	sim.ntc_override_mv = sim_mv_for_temp(74.5);
+	sim.ntc_override_mv = sim_mv_for_temp(75.5);
 	run_ms(10);
 	CHECK_EQ(status_now().fault, LINK_FAULT_OVERTEMP);
 	CHECK(log_last(LINK_FAULT_OVERTEMP, NULL, &b));
@@ -150,10 +150,10 @@ TEST(overtemp_setpoint)
 	CHECK_EQ(upload_and_start(rcp, 3, LINK_FILL_NV), LINK_RES_OK);
 	CHECK(run_until_phase(1, 20000, 100000));
 	CHECK(sim.requested & OUT(HEATER));
-	sim.ntc_override_mv = sim_mv_for_temp(48.5);
+	sim.ntc_override_mv = sim_mv_for_temp(49.5);
 	run_ms(10);
 	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
-	sim.ntc_override_mv = sim_mv_for_temp(49.5);
+	sim.ntc_override_mv = sim_mv_for_temp(50.5);
 	run_ms(10);
 	CHECK_EQ(status_now().fault, LINK_FAULT_OVERTEMP);
 	CHECK(log_last(LINK_FAULT_OVERTEMP, NULL, &b));

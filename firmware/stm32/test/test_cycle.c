@@ -856,8 +856,7 @@ TEST(eco_heat_once)
 	for (int i = 2; i <= 3; i++) {
 		CHECK_EQ(tr[i].edges[LINK_OUT_HEATER], 1);
 		CHECK(tr[i].last_on[LINK_OUT_HEATER] < tr[i].end - tr[i].start - 600000);
-		// NTC reading includes the stock +1.0 °C offset
-		CHECK(tr[i].max_temp_c > 48.5 && tr[i].max_temp_c < 50.0);
+		CHECK(tr[i].max_temp_c > 49.5 && tr[i].max_temp_c < 51.0);
 	}
 	CHECK(tr[12].edges[LINK_OUT_HEATER] >= 1);
 }

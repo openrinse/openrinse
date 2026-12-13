@@ -9,5 +9,5 @@ enum ntc_state {
 	NTC_RANGE,
 };
 
-// Water temperature in 0.1 °C from the divider voltage, including the stock offset.
+// Water temperature in 0.1 °C from the divider voltage.
 enum ntc_state ntc_convert(uint16_t mv, int16_t *temp_dc);

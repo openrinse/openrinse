@@ -38,9 +38,11 @@ void sim_reset(void)
 
 uint16_t sim_mv_for_temp(double t)
 {
-	double r = 10000.0 * exp(3950.0 * (1.0 / (t + 273.15) - 1.0 / 298.15));
+	double r = exp((136.0 - t) / 23.9);
 
-	return (uint16_t)lround(3300.0 * 3300.0 / (r + 3300.0));
+	if (r <= 24.73)
+		r = exp((157.0 - t) / 30.5);
+	return (uint16_t)lround(3300.0 * 33.0 / (r + 33.0));
 }
 
 static uint16_t ntc_mv(void)
@@ -52,7 +54,7 @@ bool sim_ntc_valid(void)
 {
 	uint16_t mv = ntc_mv();
 
-	return mv >= sim_mv_for_temp(-11.0) && mv <= sim_mv_for_temp(94.0);
+	return mv >= sim_mv_for_temp(-10.0) && mv <= sim_mv_for_temp(95.0);
 }
 
 static void model(double dt)
