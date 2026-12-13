@@ -104,24 +104,26 @@ All instructions are in the installer:
 This is what initially started this project. The stock firmware my unit was shipped with is quite buggy. Most of those bugs affect day to day usability, but one of them is significantly worse: The firmware can freeze with the outputs latched, running the pump and heater indefinitely. I came home to a burning enamel smell, realizing that my dishwasher must have been running for over 8 hours straight, far beyond the rated duty cycle. I contacted the manufacturer, and they sent me a new identical board, with a newer firmware version. I swapped it and the same issue happened again, many months later. My trust in their software is pretty much gone.
 
 > [!NOTE]
-> The manufacturer started shipping new units with seemingly completely reworked v10 firmware end of 2023, which likely fixes many of the flaws.  
-> For previous owners it's only available as an expensive upgrade kit where both boards have to be fully replaced.
+> The manufacturer started shipping new units with seemingly completely reworked v10 firmware end of 2023, which appears to fix the lockup described above, and mitigates other safety concerns.  
+> For previous owners it's only available as an upgrade kit where both boards have to be fully replaced.
 
-Stock behaviour from analysis of ESP32 8.0.2/8.0.3 and STM32 4.0.3/4.0.6 and measurements. Instead of a clear root cause for the lockup, this revealed many possible causes, because of an architecture that lacks even the most basic hardening.
+Stock behaviour from analysis and measurements. Instead of a clear root cause for the lockup, this revealed many possible causes, because of an architecture that lacks even the most basic hardening.
 
-| Situation | Stock (ESP32 8.0.x, STM32 4.0.3/4.0.6) | openrinse |
-|---|---|---|
-| Watchdog | Not used | Both chips have hardware watchdog configured |
-| Blocking receive | Message receive blocks without timeout (ESP lockup causes STM32 to lock up) | Everything has a timeout |
-| Link loss during cycle | Same as above: Power board stops with all outputs as they were | ESP is irrelevant for safety. Cycle continues with safety intact and the event is logged. ESP does not attempt to reset STM during a cycle and will attempt recovering communication afterwards |
-| Phase and cycle duration | No limit | Phase duration is monitored and triggers a fault if exceeded. Cycle: 4 h, then cancel and drain |
-| Outputs at phase ends | Output of circulation pump and heater isn't cleanly managed during phase transitions, multiple conditional loops | Cycle is defined in one table, one supervisor sets outputs |
-| Door opened | Only hardware interlock for all mains loads; fill pump (might depend on revision), dosing pumps, door actuator are firmware only | All outputs off within 50 ms in any state; resume needs user interaction |
-| Heater without effect (failed disk, open thermofuse) | Not detected; cycle runs cold | Detected via temperature slope: heater off, fault reported, cycle completes cold |
-| Invalid custom cycle values | Can cause lockup | Validated against fixed limits |
-| Remaining time | Independent timer; stays at 00:01 when communication fails | Read from STM state |
-| STM update | no read-back; failed writes can softbrick | Read-back verify, vector table written last; automatic repair with up to 3 attempts |
-| Network | *Undisclosed* | No cloud service; Default physical confirmation for updates; Dependency updates |
+Notably, the 10.2.2 firmware is a 2023 build and comes from a unit which has been connected to wifi in late 2026. So even with functional OTA, updates and security patches don't seem to be regular by any means.
+
+| Situation | Stock (ESP32 8.0.x, STM32 4.0.3/4.0.6) | Stock (ESP32 10.2.2, STM32 6.1.1) | openrinse |
+|---|---|---|---|
+| Watchdog | Not used | STM32: not used, ESP: interrupt watchdog only, effectively no task watchdog | Both chips have hardware watchdog configured to resolve any stall |
+| Blocking receive | Message receive blocks without timeout (ESP lockup causes STM32 to lock up) | STM32 receive has timeouts, ESP can still lock up (but is no longer safety relevant) | Everything has a timeout |
+| Link loss during cycle | Same as above: Power board stops with all outputs as they were | All outputs off when a step ends | ESP is irrelevant for safety. Cycle continues with safety intact and the event is logged. ESP does not attempt to reset STM during a cycle and will attempt recovering communication afterwards |
+| Phase and cycle duration | No limit | ESP sends each step with a duration and STM32 enforces it, no additional limits | Phase duration is monitored and triggers a fault if exceeded. Cycle: 4 h, then cancel and drain |
+| Outputs at phase ends | Output of circulation pump and heater isn't cleanly managed during phase transitions, multiple conditional loops | All outputs off when a step ends | Cycle is defined in one table, one supervisor sets outputs |
+| Door opened | Only hardware interlock for all mains loads; fill pump (might depend on revision), dosing pumps, door actuator are firmware only | Same hardware interlock; STM32 only reports door, ESP has to send pause | All outputs off within 50 ms in any state; resume needs user interaction |
+| Heater without effect (failed disk, open thermofuse) | Not detected; cycle runs cold | Not detected; cycle runs cold | Detected via temperature slope: heater off, fault reported, cycle completes cold |
+| Invalid custom cycle values | Can cause lockup | no clamping for temperature | Validated against fixed limits |
+| Remaining time | Independent timer; stays at 00:01 when communication fails | Independent timer; stays at 00:00 when communication fails | Read from STM state |
+| STM update | no read-back; failed writes can softbrick | Read-back added but ineffective; vector table written first; no retry or repair | Read-back verify, vector table written last; automatic repair with up to 3 attempts |
+| Network | *Undisclosed* | - | No cloud service; Default physical confirmation for updates; Dependency updates |
 
 > [!CAUTION]
 > If you are still running stock firmware, I highly recommend to keep it disconnected from the cloud due to a potential critical vulnerability.
