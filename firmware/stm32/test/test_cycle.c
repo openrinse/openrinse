@@ -26,7 +26,7 @@ static const uint8_t daily_type[DAILY_PHASES] = {
 #define F	OUT(FILL_PUMP)
 
 static const uint16_t daily_outputs_nv[DAILY_PHASES] = {
-	D, F, W | H | OUT(DOSE_DETERGENT), D | W, F, W | H | OUT(DOSE_RINSE), D | W, F, W | H, D | W, F, W | H,
+	D, F, W | H | OUT(DOSE_DETERGENT), D | W, F, W | H, D | W, F, W | H, D | W, F, W | H | OUT(DOSE_RINSE),
 	W | H, D | W, 0, D, OUT(DOOR_RELEASE),
 };
 
@@ -118,7 +118,7 @@ TEST(daily_nv)
 			CHECK_NEAR(tr[i].on_ms[LINK_OUT_DOOR_RELEASE], 1000, 20);
 	}
 	CHECK_NEAR(tr[2].on_ms[LINK_OUT_DOSE_DETERGENT], 3400, 20);
-	CHECK_NEAR(tr[5].on_ms[LINK_OUT_DOSE_RINSE], 800, 20);
+	CHECK_NEAR(tr[11].on_ms[LINK_OUT_DOSE_RINSE], 800, 20);
 	for (int i = 0; i < tr_n; i++)
 		if (tr[i].outputs & H)
 			CHECK_NEAR(tr[i].first_on[LINK_OUT_HEATER], 2000, 30);
@@ -860,18 +860,6 @@ TEST(eco_heat_once)
 	CHECK(tr[12].edges[LINK_OUT_HEATER] >= 1);
 }
 
-// GLS BATH_3: detergent at the start, rinse aid from 300 s
-TEST(glass_rinse_late)
-{
-	power_on();
-	CHECK_EQ(start_recipe(LINK_RCP_GLASS, LINK_FILL_NV, 0), LINK_RES_OK);
-	CHECK(run_until_phase(2, 0, 120000));
-	CHECK(run_traced(3600 * 1000));
-	CHECK_NEAR(tr[2].first_on[LINK_OUT_DOSE_DETERGENT], 0, 20);
-	CHECK_NEAR(tr[2].first_on[LINK_OUT_DOSE_RINSE], 300000, 20);
-	CHECK_NEAR(tr[2].on_ms[LINK_OUT_DOSE_RINSE], 800, 20);
-}
-
 TEST(prime_purge)
 {
 	uint16_t b;
@@ -917,7 +905,7 @@ TEST(phase_flag_validation)
 	static const struct link_phase base[] = {
 		{ LINK_PH_DRAIN | LINK_PHF_PRIME, 0, 20, 10, 10 },
 		{ LINK_PH_FILL, 0, 29, 0, 0 },
-		{ LINK_PH_BATH_PULSED | LINK_PHF_RINSE_LATE, 65, 450, 34, 8 },
+		{ LINK_PH_BATH_PULSED, 65, 450, 34, 8 },
 		{ LINK_PH_BATH | LINK_PHF_HEAT_ONCE, 50, 600, 0, 0 },
 		{ LINK_PH_EMPTY | LINK_PHF_PURGE, 0, 15, 200, 0 },
 		{ LINK_PH_DOOR_DRY, 0, 60, 0, 0 },
@@ -931,8 +919,7 @@ TEST(phase_flag_validation)
 		{ 0, { LINK_PH_DRAIN | LINK_PHF_PRIME, 0, 20, 0, 0 } },
 		{ 0, { LINK_PH_DRAIN, 0, 20, 10, 0 } },
 		{ 1, { LINK_PH_FILL | LINK_PHF_HEAT_ONCE, 0, 29, 0, 0 } },
-		{ 2, { LINK_PH_BATH_PULSED | LINK_PHF_RINSE_LATE, 65, 300, 34, 8 } },
-		{ 2, { LINK_PH_BATH_PULSED | LINK_PHF_RINSE_LATE, 65, 450, 34, 0 } },
+		{ 2, { LINK_PH_BATH_PULSED | 0x20, 65, 450, 34, 8 } },
 		{ 2, { LINK_PH_BATH | LINK_PHF_PRIME, 65, 450, 34, 8 } },
 		{ 3, { LINK_PH_BATH | LINK_PHF_HEAT_ONCE, 0, 600, 0, 0 } },
 		{ 3, { LINK_PH_DRY | LINK_PHF_HEAT_ONCE, 65, 60, 0, 0 } },

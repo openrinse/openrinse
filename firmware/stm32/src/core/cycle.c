@@ -186,15 +186,13 @@ static uint32_t phase_ms(uint8_t i)
 
 static uint16_t dosing(const struct phase *p, uint32_t dt, bool run)
 {
-	bool rinse_due = !(p->flags & LINK_PHF_RINSE_LATE) || c.phase_ms >= RINSE_LATE_MS;
-
 	if (c.det_on)
 		c.det_ms += dt;
 	if (c.rinse_on)
 		c.rinse_ms += dt;
 	run = run && !(c.start_flags & LINK_START_NO_DOSE);
 	c.det_on = run && c.det_ms < recipe_dose_ms(p, false, c.dose_pct[0]);
-	c.rinse_on = run && rinse_due && !(c.start_flags & LINK_START_RINSE_MANUAL) &&
+	c.rinse_on = run && !(c.start_flags & LINK_START_RINSE_MANUAL) &&
 		     c.rinse_ms < recipe_dose_ms(p, true, c.dose_pct[1]);
 	return (c.det_on ? OUT(DOSE_DETERGENT) : 0) | (c.rinse_on ? OUT(DOSE_RINSE) : 0);
 }

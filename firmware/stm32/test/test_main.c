@@ -8,7 +8,7 @@
 	X(frame_oversized) X(frame_version) X(wire_example) X(garbage_before_frame)								\
 	X(daily_nv) X(daily_no_dose) X(daily_yv) X(tank_recipe) X(tank_full_latch) X(prefill_yv_timeout) X(start_delay) X(nv_water_alert) X(cancel_before_first_phase) X(dosed_flag) X(dose_scale) X(rinse_manual) X(nv_fill_float_drop) X(flush_empty_tank)		\
 	X(door_every_phase) X(door_cancel_drain) X(cancel) X(pause_resume_user) X(link_loss)		\
-	X(recipe_validation) X(stock_cycles) X(eco_heat_once) X(glass_rinse_late) X(prime_purge)	\
+	X(recipe_validation) X(stock_cycles) X(eco_heat_once) X(prime_purge)	\
 	X(phase_flag_validation) X(custom_presets)										\
 	X(ntc_open) X(ntc_short) X(ntc_range) X(ntc_idle) X(ntc_conversion) X(overtemp_absolute)	\
 	X(overtemp_bath) X(overtemp_idle) X(overtemp_setpoint) X(heater_no_water) X(heater_pulsed) X(heat_no_effect)		\

@@ -940,7 +940,7 @@ TEST(dose_switch_mark)
 	expect_dose_mark(1, HW_OUT_DOSE_DETERGENT, false);
 	CHECK_NEAR(sim.dose_mark[1].at - sim.dose_mark[0].at, 3400, 20);
 
-	CHECK(run_until_phase(5, 0, 3600000));
+	CHECK(run_until_phase(11, 0, 3600000));
 	run_ms(300);
 	CHECK_EQ(sim.dose_marks, 3);
 	expect_dose_mark(2, HW_OUT_DOSE_RINSE, true);

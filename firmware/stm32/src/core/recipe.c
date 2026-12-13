@@ -16,20 +16,21 @@
 	P(DRAIN, drain, 0, 0, PURGE_DOSE, LINK_PHF_PURGE),		\
 	PH(DOOR_DRY, door, 0, 0, 0)
 
-// Stock 4.0.6 recipes with the drain times and DRY phases of stock 10.2.2: type, T [s], setpoint [°C], detergent, rinse aid [100 ms]
+// Stock 4.0.6 recipes with the drain times and DRY phases of stock 10.2.2: type, T [s], setpoint [°C], detergent,
+// rinse aid [100 ms]. Rinse aid moved to last bath
 static const struct phase daily[] = {
 	EMPTY_0,
 	PH(FILL,		  29,  0,  0, 0),	// FILL_1
 	PH(BATH,		1660, 65, 34, 0),
 	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  25,  0,  0, 0),	// FILL_2
-	PH(BATH,		 600, 40,  0, 8),
+	PH(BATH,		 600, 40,  0, 0),
 	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  13,  0,  0, 0),	// FILL_3
 	PH(BATH_PULSED,		 100, 20,  0, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  32,  0,  0, 0),	// FILL_4
-	PH(BATH,		 300, 65,  0, 0),
+	PH(BATH,		 300, 65,  0, 8),
 	PH(DRY,			 100, 70,  0, 0),
 	CYCLE_END(15, 120, 8, 600),
 };
@@ -40,10 +41,10 @@ static const struct phase express[] = {
 	PH(BATH,		 620, 70, 34, 0),
 	PH(EMPTY,		  20,  0,  0, 0),
 	PH(FILL,		  20,  0,  0, 0),	// FILL_3
-	PH(BATH_PULSED,		 100, 20,  0, 8),
+	PH(BATH_PULSED,		 100, 20,  0, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  29,  0,  0, 0),	// FILL_4
-	PH(BATH,		 240, 65,  0, 0),
+	PH(BATH,		 240, 65,  0, 8),
 	PH(DRY,			 100, 70,  0, 0),
 	CYCLE_END(17, 15, 8, 60),
 };
@@ -51,10 +52,10 @@ static const struct phase express[] = {
 static const struct phase glass[] = {
 	EMPTY_0,
 	PH(FILL,		  20,  0,  0, 0),	// FILL_3
-	P(BATH_PULSED,		 450, 65, 34, 8, LINK_PHF_RINSE_LATE),
+	PH(BATH_PULSED,		 450, 65, 34, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  29,  0,  0, 0),	// FILL_4
-	PH(BATH,		 240, 65,  0, 0),
+	PH(BATH,		 240, 65,  0, 8),
 	PH(DRY,			 100, 70,  0, 0),
 	CYCLE_END(17, 15, 8, 60),
 };
@@ -71,10 +72,10 @@ static const struct phase eco[] = {
 	PH(BATH,		 900, 30,  0, 0),
 	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  13,  0,  0, 0),	// FILL_3
-	PH(BATH_PULSED,		 600, 30,  0, 8),
+	PH(BATH_PULSED,		 600, 30,  0, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  32,  0,  0, 0),	// FILL_4
-	PH(BATH,		1700, 30,  0, 0),
+	PH(BATH,		1700, 30,  0, 8),
 	PH(DRY,			 450, 70,  0, 0),
 	CYCLE_END(15, 120, 8, 600),
 };
@@ -85,13 +86,13 @@ static const struct phase intensive[] = {
 	PH(BATH,		2200, 68, 34, 0),
 	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  25,  0,  0, 0),	// FILL_2
-	PH(BATH,		1800, 40,  0, 8),
+	PH(BATH,		1800, 40,  0, 0),
 	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  13,  0,  0, 0),	// FILL_3
 	PH(BATH_PULSED,		 100, 20,  0, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  32,  0,  0, 0),	// FILL_4
-	PH(BATH,		 900, 65,  0, 0),
+	PH(BATH,		 900, 65,  0, 8),
 	PH(DRY,			 100, 70,  0, 0),
 	CYCLE_END(15, 120, 8, 600),
 };
@@ -132,6 +133,7 @@ static const struct phase fruit[] = {
 
 // Stock 10.2.2 emptying cycle, plus the 5 s delay of a FILL phase. Empties the machine for transport: no bath phase,
 // so no tank check; fill and drain pumps may run dry.
+// Could probably replace this with a single simultaneous run.
 static const struct phase flush[] = {
 	PH(DRAIN,		  20,  0,  0, 0),
 	PH(FILL,		  36,  0,  0, 0),
@@ -179,7 +181,7 @@ static const struct {
 struct type_limits {
 	uint16_t time_max_s;
 	bool heat;
-	bool bath;		// doses, HEAT_ONCE, RINSE_LATE
+	bool bath;		// doses, HEAT_ONCE
 	bool drain;		// PRIME, PURGE
 };
 
@@ -229,8 +231,6 @@ uint32_t recipe_dose_ms(const struct phase *p, bool rinse, uint16_t pct)
 	if (p->flags & DRAIN_DOSE_FLAGS)
 		return ms;
 	ms = ms * pct / 100u;
-	if (rinse && (p->flags & LINK_PHF_RINSE_LATE))
-		avail -= RINSE_LATE_MS;
 	return ms < avail ? ms : avail;
 }
 
@@ -258,8 +258,7 @@ static bool flags_valid(const struct phase *p, const struct type_limits *l)
 
 	if ((f & LINK_PHF_HEAT_ONCE) && (!l->bath || !p->setpoint_c))
 		return false;
-	if ((f & LINK_PHF_RINSE_LATE) &&
-	    (!l->bath || !p->rinse || p->time_s * 10u < LINK_RINSE_LATE_S * 10u + p->rinse))
+	if (f & ~(LINK_PHF_HEAT_ONCE | DRAIN_DOSE_FLAGS))
 		return false;
 	if ((f & DRAIN_DOSE_FLAGS) == DRAIN_DOSE_FLAGS)
 		return false;

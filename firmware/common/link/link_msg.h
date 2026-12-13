@@ -91,11 +91,9 @@ enum link_phase_type {
 // Phase flags, bits 4..7 of the encoded phase type byte
 #define LINK_PH_TYPE_MASK	0x0f
 #define LINK_PHF_HEAT_ONCE	0x10	// one heat-up to the setpoint, no re-heating
-#define LINK_PHF_RINSE_LATE	0x20	// rinse-aid dose starts at LINK_RINSE_LATE_S
 #define LINK_PHF_PRIME		0x40	// EMPTY/DRAIN doses, only with LINK_START_PRIME
 #define LINK_PHF_PURGE		0x80	// EMPTY/DRAIN doses, only with LINK_START_PURGE
 
-#define LINK_RINSE_LATE_S	300
 
 enum link_fill {
 	LINK_FILL_NV		= 0,	// tank filled by hand

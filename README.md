@@ -46,6 +46,8 @@ All instructions are in the installer:
 **Cycles**
 - All stock cycles
 - Accurate remaining and finish time from the power board's cycle state, not an estimate
+- Stock cycles contain various obvious mistakes depending on version, all fixed here
+- Stock uses rinse aid wrong in most cycles, openrinse always doses rinse aid in the last bath before drying
 - Do not disturb (instead of "delayed start")
   - One or more do-not-disturb time ranges, set in the web UI
   - Starting a cycle will automatically delay it until the end of the range and show the predicted finish time
