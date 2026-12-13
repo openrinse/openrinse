@@ -2,8 +2,8 @@
 
 # openrinse
 
-Open replacement firmware for the Daan Tech Bob dishwasher with carefully curated UX/UI and [plenty of new and improved features](#features).  
-Mitigates the safety flaws of units running stock firmware older than version 10, more on that [below](#safety).
+Open firmware for the Daan Tech Bob dishwasher with carefully curated UX/UI and [plenty of new and improved features](#features).  
+Fixes the safety flaws and bugs of stock firmware, more on that [below](#safety).
 
 > [!NOTE]
 > This project is not affiliated with, endorsed by or supported by Daan Tech. This repository does not contain any proprietary Daan Tech software, firmware, or copyrighted assets. 
@@ -21,9 +21,9 @@ Support is tied to stock firmware versions, which are automatically identified b
 | STM32 | 4.0.3, 4.0.6, 6.1.1 | |
 | ESP32 board revision | V2.4 | V1.1 |
 
-Versions listed as supported: These versions have been analyzed for pin compatibility with openrinse.
+Versions listed as supported: These versions have been analyzed for full hardware compatibility with openrinse.
 
-Versions listed as unsupported: The early pre-order/launch units don't have a functional STM32 update path. Upgrading to newer boards with the "Kit Evolution V10" is recommended.
+Versions listed as unsupported: The early pre-order/launch units don't have a functional STM32 update path, so openrinse cannot be installed. Upgrading to newer boards with the "Kit Evolution V10" is recommended.
 
 Versions not listed: The installer generates a shareable debug package, send them to openrinse@hermel.ing so support can be added.  
 If you're feeling lucky: Units from OS version 8.x.x onwards all appear to be compatible, and the installer lets you force an install. If the backup was successful, you can always go back if there are any problems.
@@ -76,7 +76,6 @@ All instructions are in the installer:
 **Network**
 - Local only except for update check which can be disabled
 - Web UI: status, start, all settings, log, debug
-- Debug UI helps test and troubleshoot hardware for quicker repairs
 - Home Assistant autodiscovery via MQTT
 - Remote start (disabled by default)
 - Optional web password
@@ -98,8 +97,13 @@ All instructions are in the installer:
 **Safety & Diagnostics**
 - STM32 handles all output logic and safety
 - Monitoring and hardened checks for detectable faults like a failed or stuck-on heater
+- Debug UI let's you test all inputs and outputs for easy troubleshooting and repairs
 - Only aborts a cycle if required
 - See Safety section for full overview
+
+**Missing a feature?**
+- Request it and be clear about how and why you are going to use it. Good UX decisions need to come from somebody using the feature.
+- UV will be added if there's evidence of it actually working. The effectiveness of UV-C during a cycle is questionable and the test of one user in the dry cycle came back with zero ozone smell.
 
 ## Safety
 
