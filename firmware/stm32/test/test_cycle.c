@@ -11,7 +11,7 @@
 
 // Expected Daily phase durations [s]: T + 1, FILL T + 5
 static const uint32_t daily_s[DAILY_PHASES] = {
-	21, 34, 1661, 21, 30, 601, 21, 18, 101, 16, 37, 301, 11, 16, 121, 11, 601,
+	21, 34, 1661, 18, 30, 601, 18, 18, 101, 16, 37, 301, 101, 16, 121, 9, 601,
 };
 
 static const uint8_t daily_type[DAILY_PHASES] = {
@@ -151,7 +151,7 @@ TEST(daily_yv)
 	CHECK(run_traced(2 * 3600 * 1000));
 	CHECK_EQ(tr_n, DAILY_PHASES);
 	CHECK_EQ(tr[12].outputs & OUT(INLET_VALVE), OUT(INLET_VALVE));
-	CHECK_NEAR(tr[12].on_ms[LINK_OUT_INLET_VALVE], 11000, 50);
+	CHECK_NEAR(tr[12].on_ms[LINK_OUT_INLET_VALVE], 100000, 50);
 	for (int i = 0; i < tr_n; i++)
 		if (i != 12)
 			CHECK_EQ(tr[i].outputs & OUT(INLET_VALVE), 0);
@@ -389,7 +389,7 @@ TEST(flush_empty_tank)
 		CHECK_EQ(a, LINK_END_DONE);
 		CHECK_EQ(log_count(LINK_EV_PAUSE), 0);
 		CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
-		CHECK_NEAR(sim.on_ms[LINK_OUT_FILL_PUMP], (33 + 35 + 56) * 1000, 100);
+		CHECK_NEAR(sim.on_ms[LINK_OUT_FILL_PUMP], 3 * 36 * 1000, 100);
 		CHECK_EQ(sim.on_ms[LINK_OUT_INLET_VALVE] + sim.on_ms[LINK_OUT_HEATER] + sim.on_ms[LINK_OUT_WASH_PUMP], 0);
 	}
 
@@ -760,7 +760,6 @@ static const struct {
 	{ LINK_RCP_EXPRESS, CYC_EXPRESS, exp_express, sizeof(exp_express) / sizeof(exp_express[0]) },
 	{ LINK_RCP_GLASS, CYC_GLASS, exp_glass, sizeof(exp_glass) / sizeof(exp_glass[0]) },
 	{ LINK_RCP_ECO, CYC_ECO, exp_eco, sizeof(exp_eco) / sizeof(exp_eco[0]) },
-	{ LINK_RCP_ECO2, CYC_ECO2, exp_eco2, sizeof(exp_eco2) / sizeof(exp_eco2[0]) },
 	{ LINK_RCP_INTENSIVE, CYC_INTENSIVE, exp_intensive, sizeof(exp_intensive) / sizeof(exp_intensive[0]) },
 	{ LINK_RCP_MAINTENANCE, CYC_MAINTENANCE, exp_maintenance,
 	  sizeof(exp_maintenance) / sizeof(exp_maintenance[0]) },

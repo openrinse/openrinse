@@ -167,16 +167,16 @@ TEST(mqtt_cycle_select)
 		}
 	CHECK_EQ(uses, 1);
 	CHECK(mqtt_ha_config(sel, &d, b, sizeof(b)) > 0);
-	CHECK(strstr(b, "\"Eco 2\""));
-	d.hidden_cycles = 1u << CYC_ECO2 | 1u << CYC_FLUSH;
+	CHECK(strstr(b, "\"Fruit\""));
+	d.hidden_cycles = 1u << CYC_FRUIT | 1u << CYC_FLUSH;
 	CHECK(mqtt_ha_config(sel, &d, b, sizeof(b)) > 0);
-	CHECK(!strstr(b, "\"Eco 2\""));
+	CHECK(!strstr(b, "\"Fruit\""));
 	CHECK(!strstr(b, "\"Flush\""));
 	CHECK(strstr(b, "\"ops\":[\"Daily\","));
 	CHECK(depth_ok(b));
 
-	CHECK_EQ(mqtt_ha_cycle_find("Eco 2"), CYC_ECO2);
-	CHECK_EQ(mqtt_ha_cycle_find("eco2"), CYC_ECO2);
+	CHECK_EQ(mqtt_ha_cycle_find("Fruit"), CYC_FRUIT);
+	CHECK_EQ(mqtt_ha_cycle_find("fruit"), CYC_FRUIT);
 	CHECK_EQ(mqtt_ha_cycle_find("Custom"), CYC_CUSTOM);
 	CHECK_EQ(mqtt_ha_cycle_find("PRESS"), -1);
 	CHECK_EQ(mqtt_ha_cycle_find(""), -1);

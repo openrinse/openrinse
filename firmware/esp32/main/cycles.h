@@ -8,13 +8,12 @@
 
 #include "link_msg.h"
 
-// Stored as bit positions (hidden_cycles, recent_cycle) and logged: append only
+// Stored as bit positions (hidden_cycles, recent_cycle) and logged: append only.
 enum cycle_id {
 	CYC_DAILY,
 	CYC_EXPRESS,
 	CYC_GLASS,
 	CYC_ECO,
-	CYC_ECO2,
 	CYC_INTENSIVE,
 	CYC_FRUIT,
 	CYC_MAINTENANCE,

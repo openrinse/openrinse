@@ -82,7 +82,7 @@ TEST(server_messages)
 	CHECK_EQ(st.phase_type, LINK_PH_FILL);
 	CHECK_EQ(st.phase_total_s, 34);
 	CHECK_NEAR(st.phase_elapsed_s, 9, 1);
-	CHECK_NEAR(st.remaining_s, 3622 - 30, 2);
+	CHECK_NEAR(st.remaining_s, 3704 - 30, 2);
 	CHECK_EQ(st.outputs, OUT(FILL_PUMP));
 }
 

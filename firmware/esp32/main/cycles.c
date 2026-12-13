@@ -8,25 +8,24 @@
 #define CUSTOM_DRY_C		65
 #define CUSTOM_EMPTY_0_S	20
 #define CUSTOM_EMPTY_4_S	15
-#define CUSTOM_EMPTY_5_S	10
+#define CUSTOM_EMPTY_5_S	8
 
 #define N(a)			(sizeof(a) / sizeof((a)[0]))
 
 // Durations: STM32 built-in recipes, T + 1 s per phase, FILL T + 5 s
 static const struct cycle_def cycles[CYC_COUNT] = {
-	[CYC_DAILY]	  = { "Daily",		"daily",	LINK_RCP_DAILY,		3622, 65, true, true, false, 1 },
-	[CYC_EXPRESS]	  = { "Express",	"express",	LINK_RCP_EXPRESS,	1280, 70, true, true, false, 1 },
-	[CYC_GLASS]	  = { "Glass",		"glass",	LINK_RCP_GLASS,		 998, 70, true, true, false, 1 },
-	[CYC_ECO]	  = { "Eco",		"eco",		LINK_RCP_ECO,		11387, 70, true, true, false, 1 },
-	[CYC_ECO2]	  = { "Eco 2",		"eco2",		LINK_RCP_ECO2,		11385, 70, true, true, false, 1 },
-	[CYC_INTENSIVE]	  = { "Intensive",	"intensive",	LINK_RCP_INTENSIVE,	5452, 70, true, true, false, 1 },
+	[CYC_DAILY]	  = { "Daily",		"daily",	LINK_RCP_DAILY,		3704, 70, true, true, false, 1 },
+	[CYC_EXPRESS]	  = { "Express",	"express",	LINK_RCP_EXPRESS,	1320, 70, true, true, false, 1 },
+	[CYC_GLASS]	  = { "Glass",		"glass",	LINK_RCP_GLASS,		 993, 70, true, true, false, 1 },
+	[CYC_ECO]	  = { "Eco",		"eco",		LINK_RCP_ECO,		11374, 70, true, true, false, 1 },
+	[CYC_INTENSIVE]	  = { "Intensive",	"intensive",	LINK_RCP_INTENSIVE,	6044, 70, true, true, false, 1 },
 	[CYC_FRUIT]	  = { "Fruit",		"fruit",	LINK_RCP_FRUIT,		 891, 0, false, false, false, 0 },
 	[CYC_MAINTENANCE] = { "Maintenance",	"maintenance",	LINK_RCP_MAINTENANCE,	3674, 72, true, false, true, 30 },
-	[CYC_FLUSH]	  = { "Flush",		"flush",	LINK_RCP_FLUSH,		 250, 0, false, false, false, 0 },
+	[CYC_FLUSH]	  = { "Flush",		"flush",	LINK_RCP_FLUSH,		 212, 0, false, false, false, 0 },
 	[CYC_CUSTOM]	  = { "Custom",		"custom",	LINK_RCP_UPLOADED,	   0, 0, true, true, false, 1 },
 };
 
-// Stock 4.0.6 custom time presets; baths with fill and time 0 are not run
+// Stock 4.0.6 custom time presets with the drain times of stock 10.2.2; baths with fill and time 0 are not run
 static const struct custom_time {
 	uint8_t minutes;
 	uint8_t fill[4];
@@ -38,17 +37,17 @@ static const struct custom_time {
 	uint8_t wait;
 	uint16_t door;
 } times[] = {
-	{  15, { 0, 0, 20, 29 }, { 0, 0, 450, 286 }, { 0, 0, 34, 0 }, { 0, 0, 8, 0 }, { 0, 0, 20 }, 100, 15, 60 },
+	{  15, { 0, 0, 20, 29 }, { 0, 0, 450, 286 }, { 0, 0, 34, 0 }, { 0, 0, 8, 0 }, { 0, 0, 15 }, 100, 15, 60 },
 	{  20, { 0, 30, 20, 29 }, { 0, 607, 100, 250 }, { 0, 34, 0, 0 }, { 0, 0, 8, 0 }, { 0, 20, 15 }, 60, 15, 60 },
 	{  25, { 0, 30, 20, 29 }, { 0, 857, 100, 300 }, { 0, 34, 0, 0 }, { 0, 0, 8, 0 }, { 0, 20, 15 }, 60, 15, 60 },
 	{  30, { 0, 30, 20, 29 }, { 0, 1157, 100, 300 }, { 0, 34, 0, 0 }, { 0, 0, 8, 0 }, { 0, 20, 15 }, 60, 15, 60 },
 	{  40, { 0, 30, 13, 29 }, { 0, 1600, 100, 408 }, { 0, 34, 0, 0 }, { 0, 0, 8, 0 }, { 0, 20, 15 }, 60, 15, 60 },
-	{  50, { 29, 25, 13, 32 }, { 1169, 953, 100, 487 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
-	{  60, { 29, 25, 13, 32 }, { 1500, 1100, 100, 610 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
-	{  70, { 29, 25, 13, 32 }, { 1800, 1300, 100, 710 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
-	{  80, { 29, 25, 13, 32 }, { 2000, 1600, 100, 810 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
-	{ 100, { 29, 25, 13, 32 }, { 2600, 2100, 100, 910 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
-	{ 120, { 29, 25, 13, 32 }, { 3600, 2210, 100, 1000 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 20, 20, 15 }, 100, 120, 0 },
+	{  50, { 29, 25, 13, 32 }, { 1169, 953, 100, 487 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 17, 17, 15 }, 100, 120, 0 },
+	{  60, { 29, 25, 13, 32 }, { 1500, 1100, 100, 610 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 17, 17, 15 }, 100, 120, 0 },
+	{  70, { 29, 25, 13, 32 }, { 1800, 1300, 100, 710 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 17, 17, 15 }, 100, 120, 0 },
+	{  80, { 29, 25, 13, 32 }, { 2000, 1600, 100, 810 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 17, 17, 15 }, 100, 120, 0 },
+	{ 100, { 29, 25, 13, 32 }, { 2600, 2100, 100, 910 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 17, 17, 15 }, 100, 120, 0 },
+	{ 120, { 29, 25, 13, 32 }, { 3600, 2210, 100, 1000 }, { 34, 0, 0, 0 }, { 0, 8, 0, 0 }, { 17, 17, 15 }, 100, 120, 0 },
 };
 
 // Stock 4.0.6 custom temperature presets: setpoints of baths 1..4 [°C]

@@ -105,7 +105,7 @@ static const struct setting_def defs[SET_COUNT] = {
 		.group = S_GRP_DISPLAY,
 	},
 	[SET_HIDDEN_CYCLES] = {
-		.name = "hidden_cycles", .nvs_key = "hidden_cycles", .type = SETTING_MASK,
+		.name = "hidden_cycles", .nvs_key = "hidden_cyc", .type = SETTING_MASK,
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_HIDDEN_CYCLES,
 		.def = 0, .max = HIDDEN_MAX,
 		.label = S_SET_HIDDEN_CYCLES, .hint = S_NONE,
@@ -204,7 +204,7 @@ static const struct setting_def defs[SET_COUNT] = {
 		.group = S_GRP_UPDATE,
 	},
 	[SET_RECENT_CYCLE] = {
-		.name = "recent_cycle", .nvs_key = "recent_cycle", .type = SETTING_UINT,
+		.name = "recent_cycle", .nvs_key = "recent_cyc", .type = SETTING_UINT,
 		.access = SETTING_INTERNAL, .log_id = EVLOG_SET_RECENT_CYCLE,
 		.def = RECENT_DEFAULT, .max = 0xffffff,
 	},

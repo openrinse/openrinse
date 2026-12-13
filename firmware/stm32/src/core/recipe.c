@@ -10,28 +10,28 @@
 #define PURGE_DOSE		200
 
 #define EMPTY_0			P(DRAIN, 20, 0, PRIME_DOSE, PRIME_DOSE, LINK_PHF_PRIME)
-#define CYCLE_END(wait, door)						\
-	P(EMPTY, 15, 0, PURGE_DOSE, 0, LINK_PHF_PURGE),			\
+#define CYCLE_END(empty, wait, drain, door)				\
+	P(EMPTY, empty, 0, PURGE_DOSE, 0, LINK_PHF_PURGE),		\
 	PH(WAIT, wait, 0, 0, 0),					\
-	P(DRAIN, 10, 0, 0, PURGE_DOSE, LINK_PHF_PURGE),			\
+	P(DRAIN, drain, 0, 0, PURGE_DOSE, LINK_PHF_PURGE),		\
 	PH(DOOR_DRY, door, 0, 0, 0)
 
-// Stock 4.0.6 recipes: type, T [s], setpoint [°C], detergent, rinse aid [100 ms]
+// Stock 4.0.6 recipes with the drain times and DRY phases of stock 10.2.2: type, T [s], setpoint [°C], detergent, rinse aid [100 ms]
 static const struct phase daily[] = {
 	EMPTY_0,
 	PH(FILL,		  29,  0,  0, 0),	// FILL_1
 	PH(BATH,		1660, 65, 34, 0),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  25,  0,  0, 0),	// FILL_2
 	PH(BATH,		 600, 40,  0, 8),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  13,  0,  0, 0),	// FILL_3
 	PH(BATH_PULSED,		 100, 20,  0, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  32,  0,  0, 0),	// FILL_4
 	PH(BATH,		 300, 65,  0, 0),
-	PH(DRY,			  10, 65,  0, 0),
-	CYCLE_END(120, 600),
+	PH(DRY,			 100, 70,  0, 0),
+	CYCLE_END(15, 120, 8, 600),
 };
 
 static const struct phase express[] = {
@@ -44,74 +44,56 @@ static const struct phase express[] = {
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  29,  0,  0, 0),	// FILL_4
 	PH(BATH,		 240, 65,  0, 0),
-	PH(DRY,			  60, 65,  0, 0),
-	CYCLE_END(15, 60),
+	PH(DRY,			 100, 70,  0, 0),
+	CYCLE_END(17, 15, 8, 60),
 };
 
 static const struct phase glass[] = {
 	EMPTY_0,
 	PH(FILL,		  20,  0,  0, 0),	// FILL_3
 	P(BATH_PULSED,		 450, 65, 34, 8, LINK_PHF_RINSE_LATE),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  29,  0,  0, 0),	// FILL_4
 	PH(BATH,		 240, 65,  0, 0),
 	PH(DRY,			 100, 70,  0, 0),
-	CYCLE_END(15, 60),
+	CYCLE_END(17, 15, 8, 60),
 };
 
-// ECO and ECO2 BATH_1: 6780 s at 50 °C, heat-up to the setpoint without regulation, heat-up again at 2580 s.
+// ECO BATH_1: 6780 s at 50 °C, heat-up to the setpoint without regulation, heat-up again at 2580 s.
 // Split into two heat-once phases.
 static const struct phase eco[] = {
 	EMPTY_0,
 	PH(FILL,		  29,  0,  0, 0),	// FILL_1
 	P(BATH,			2579, 50, 34, 0, LINK_PHF_HEAT_ONCE),
 	P(BATH,			4200, 50,  0, 0, LINK_PHF_HEAT_ONCE),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  25,  0,  0, 0),	// FILL_2
 	PH(BATH,		 900, 30,  0, 0),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  13,  0,  0, 0),	// FILL_3
 	PH(BATH_PULSED,		 600, 30,  0, 8),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  32,  0,  0, 0),	// FILL_4
 	PH(BATH,		1700, 30,  0, 0),
 	PH(DRY,			 450, 70,  0, 0),
-	CYCLE_END(120, 600),
-};
-
-static const struct phase eco2[] = {
-	EMPTY_0,
-	PH(FILL,		  28,  0,  0, 0),	// FILL_1
-	P(BATH,			2579, 50,  0, 0, LINK_PHF_HEAT_ONCE),
-	P(BATH,			4200, 50,  0, 0, LINK_PHF_HEAT_ONCE),
-	PH(EMPTY,		  20,  0,  0, 0),
-	PH(FILL,		  25,  0,  0, 0),	// FILL_2
-	PH(BATH,		 900, 30, 34, 0),
-	PH(EMPTY,		  20,  0,  0, 0),
-	PH(FILL,		  15,  0,  0, 0),	// FILL_3
-	PH(BATH_PULSED,		 600, 30,  0, 8),
-	PH(EMPTY,		  20,  0,  0, 0),
-	PH(FILL,		  29,  0,  0, 0),	// FILL_4
-	PH(BATH,		1700, 30,  0, 0),
-	PH(DRY,			 450, 70,  0, 0),
-	CYCLE_END(120, 600),
+	CYCLE_END(15, 120, 8, 600),
 };
 
 static const struct phase intensive[] = {
 	EMPTY_0,
 	PH(FILL,		  29,  0,  0, 0),	// FILL_1
 	PH(BATH,		2200, 68, 34, 0),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  25,  0,  0, 0),	// FILL_2
 	PH(BATH,		1800, 40,  0, 8),
-	PH(EMPTY,		  20,  0,  0, 0),
+	PH(EMPTY,		  17,  0,  0, 0),
 	PH(FILL,		  13,  0,  0, 0),	// FILL_3
 	PH(BATH_PULSED,		 100, 20,  0, 0),
 	PH(EMPTY,		  15,  0,  0, 0),
 	PH(FILL,		  32,  0,  0, 0),	// FILL_4
 	PH(BATH,		 900, 65,  0, 0),
 	PH(DRY,			 100, 70,  0, 0),
-	CYCLE_END(120, 0),
+	CYCLE_END(15, 120, 8, 600),
 };
 
 static const struct phase maintenance[] = {
@@ -123,12 +105,12 @@ static const struct phase maintenance[] = {
 	PH(BATH,		 900, 50, 1400,   0),
 	PH(EMPTY,		  20,  0,    0,   0),
 	PH(FILL,		  20,  0,    0,   0),	// FILL_3
-	PH(BATH_PULSED,		 550, 50,    0,   0),
+	PH(BATH,		 550, 50,    0,   0),	// stock 10.2.2; 4.0.6: pulsed
 	PH(EMPTY,		  20,  0,    0,   0),
 	PH(FILL,		  31,  0,    0,   0),	// FILL_4
 	PH(BATH,		 700, 65,    0,   0),
 	PH(DRY,			 360, 72,    0,   0),
-	CYCLE_END(20, 0),
+	CYCLE_END(15, 20, 10, 0),
 };
 
 // No heating, no dosing. Stock FILL_3, BATH_3, EMPTY_3 and DRY have T = 0 and are left out.
@@ -148,18 +130,16 @@ static const struct phase fruit[] = {
 	PH(DOOR_DRY,		  10,  0,  0, 0),
 };
 
-// Stock CYCLE_FLUSH: fill pump on-times kept, plus the 5 s delay of a FILL phase. Empties the machine for transport:
-// no bath phase, so no tank check; fill and drain pumps may run dry.
+// Stock 10.2.2 emptying cycle, plus the 5 s delay of a FILL phase. Empties the machine for transport: no bath phase,
+// so no tank check; fill and drain pumps may run dry.
 static const struct phase flush[] = {
 	PH(DRAIN,		  20,  0,  0, 0),
-	PH(FILL,		  33,  0,  0, 0),
+	PH(FILL,		  36,  0,  0, 0),
 	PH(DRAIN,		  20,  0,  0, 0),
-	PH(FILL,		  35,  0,  0, 0),
+	PH(FILL,		  36,  0,  0, 0),
 	PH(DRAIN,		  20,  0,  0, 0),
-	PH(FILL,		  56,  0,  0, 0),
-	PH(DRAIN,		  15,  0,  0, 0),
-	PH(WAIT,		  10,  0,  0, 0),
-	PH(DRAIN,		  20,  0,  0, 0),
+	PH(FILL,		  36,  0,  0, 0),
+	PH(DRAIN,		  25,  0,  0, 0),
 };
 
 static const struct phase drain[] = {
@@ -182,7 +162,6 @@ static const struct {
 	RECIPE(LINK_RCP_EXPRESS, express),
 	RECIPE(LINK_RCP_GLASS, glass),
 	RECIPE(LINK_RCP_ECO, eco),
-	RECIPE(LINK_RCP_ECO2, eco2),
 	RECIPE(LINK_RCP_INTENSIVE, intensive),
 	RECIPE(LINK_RCP_MAINTENANCE, maintenance),
 	RECIPE(LINK_RCP_FRUIT, fruit),
