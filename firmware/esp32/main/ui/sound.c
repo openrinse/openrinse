@@ -11,7 +11,6 @@
 #include "settings.h"
 #include "sound.h"
 
-#define TONE_DUTY		200
 #define KEY_HZ			4200
 #define KEY_MS			14
 #define GAP_DIV			8	// articulation gap: 1/8 of the note, so repeated notes stay separate
@@ -45,6 +44,13 @@ static const enum setting_id setting[MELODY_COUNT] = {
 	[MELODY_ATTENTION] = SET_ATTENTION_MELODY,
 };
 
+static const uint16_t duty[] = {
+	[VOLUME_QUIET] = 70,
+	[VOLUME_LOW] = 120,
+	[VOLUME_NORMAL] = 200,
+	[VOLUME_MAX] = 512,
+};
+
 static QueueHandle_t tone_q;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static char preview[SETTING_STR_MAX + 1];
@@ -75,7 +81,7 @@ static void tone_on(int hz)
 {
 	gpio_set_level(PIN_AMP, 1);
 	ledc_set_freq(LEDC_HIGH_SPEED_MODE, LEDC_TIMER_0, hz);
-	ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, TONE_DUTY);
+	ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, duty[settings_get(SET_VOLUME)]);
 	ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
 }
 

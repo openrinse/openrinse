@@ -104,6 +104,14 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_KEY_SOUND, .hint = S_SET_KEY_SOUND_HINT,
 		.group = S_GRP_DISPLAY,
 	},
+	[SET_VOLUME] = {
+		.name = "volume", .nvs_key = "volume", .type = SETTING_ENUM,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_VOLUME,
+		.def = VOLUME_NORMAL, .max = VOLUME_MAX, .names = { "quiet", "low", "normal", "max" },
+		.labels = { S_VOLUME_QUIET, S_VOLUME_LOW, S_VOLUME_NORMAL, S_VOLUME_MAX },
+		.label = S_SET_VOLUME, .hint = S_SET_VOLUME_HINT,
+		.group = S_GRP_DISPLAY,
+	},
 	[SET_HIDDEN_CYCLES] = {
 		.name = "hidden_cycles", .nvs_key = "hidden_cyc", .type = SETTING_MASK,
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_HIDDEN_CYCLES,
@@ -253,13 +261,13 @@ static const struct setting_def defs[SET_COUNT] = {
 	},
 };
 
-_Static_assert(SET_COUNT <= 32, "dirty mask");
+_Static_assert(SET_COUNT <= 64, "dirty mask");
 
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t num[SET_COUNT];
 static char pool[STR_POOL];
 static char *strs[SET_COUNT];
-static uint32_t dirty;
+static uint64_t dirty;
 static uint32_t seq;
 static uint32_t store_errors;
 static TaskHandle_t task;
@@ -385,7 +393,7 @@ static void store_failed(enum setting_id id, esp_err_t err)
 	app_changed();
 }
 
-static void store(uint32_t ids)
+static void store(uint64_t ids)
 {
 	esp_err_t res[SET_COUNT] = { 0 };
 	nvs_handle_t h;
@@ -407,7 +415,7 @@ static void store(uint32_t ids)
 static void settings_task(void *arg)
 {
 	for (;;) {
-		uint32_t ids;
+		uint64_t ids;
 
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 		LOCKED(ids = dirty; dirty = 0);
@@ -420,7 +428,7 @@ static void changed(enum setting_id id, uint32_t log_value, enum setting_src src
 {
 	const struct setting_def *d = &defs[id];
 
-	LOCKED(seq++; dirty |= 1u << id);
+	LOCKED(seq++; dirty |= 1ull << id);
 	xTaskNotifyGive(task);
 	if (!(d->access & SETTING_INTERNAL))
 		evlog_esp(EV_CONFIG, (uint32_t)d->log_id << 24 | (log_value & 0xffffff), src);

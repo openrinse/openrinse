@@ -157,6 +157,9 @@ static void render_setting(enum setting_id id)
 			labels[n++] = value_text(id, i);
 		lay_segments(v - d->min, n, labels);
 		lay_ok(S_ACT_CHANGE);
+	} else if (editable(d)) {
+		lay_text(SL_BODY, "%s", value_text(id, v));
+		lay_ok(S_ACT_CHANGE);
 	} else {
 		settings_format(id, value, sizeof(value));
 		lay_text(SL_BODY, "%s", value);

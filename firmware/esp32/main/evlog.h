@@ -91,6 +91,7 @@ enum evlog_setting {
 	EVLOG_SET_RESERVOIR_CYCLES,
 	EVLOG_SET_RESERVOIR_USED,
 	EVLOG_SET_DND,
+	EVLOG_SET_VOLUME,
 };
 
 struct evlog_rec {
