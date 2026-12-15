@@ -863,9 +863,10 @@ static void tank_rise(void)
 	sim.tank_l = 5.0;
 }
 
-// Float rise plays the chime after the debounce, in any state, at most once per 10 s
+// Float rise without a link plays the chime after the debounce, in any state, at most once per 10 s
 TEST(tank_chime)
 {
+	struct link_frame r;
 	uint32_t t0;
 
 	power_on();
@@ -900,11 +901,40 @@ TEST(tank_chime)
 	sim.ntc_override_mv = 0;
 	run_ms(1500);
 	CHECK_EQ(status_now().fault, LINK_FAULT_NTC_OPEN);
+	run_ms(12000);
 	sim.buzzer_calls = 0;
+	CHECK(link_request(LINK_STATUS_REQ, NULL, 0, &r));
+	tank_rise();
+	run_ms(600);
+	CHECK_EQ(sim.buzzer_calls, 0);
+
+	run_ms(12000);
 	tank_rise();
 	run_ms(600);
 	CHECK_EQ(sim.buzzer_calls, 1);
 	CHECK_EQ(sim.buzzer_log[0].hz, 1568);
+}
+
+// Fault beep only without a link
+TEST(fault_beep)
+{
+	struct link_frame r;
+
+	power_on();
+	sim.ntc_override_mv = 0;
+	run_ms(1600);
+	CHECK_EQ(status_now().fault, LINK_FAULT_NTC_OPEN);
+	CHECK_EQ(sim.buzzer_calls, 1);
+	CHECK_EQ(sim.buzzer_log[0].hz, 2000);
+
+	power_on();
+	sim.buzzer_calls = 0;
+	sim.ntc_override_mv = 0;
+	run_ms(1000);
+	CHECK(link_request(LINK_STATUS_REQ, NULL, 0, &r));
+	run_ms(600);
+	CHECK_EQ(status_now().fault, LINK_FAULT_NTC_OPEN);
+	CHECK_EQ(sim.buzzer_calls, 0);
 }
 
 static void expect_dose_mark(unsigned i, uint8_t out, bool on)

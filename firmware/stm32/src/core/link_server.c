@@ -257,3 +257,8 @@ void lsrv_poll(void)
 		evlog_add(LINK_EV_LINK_LOST, 0, 0);
 	}
 }
+
+bool lsrv_up(void)
+{
+	return ls.up;
+}

@@ -129,7 +129,7 @@ static void sound_poll(uint32_t dt)
 
 static void tank_full_chime(void)
 {
-	if (core.sound == fault_beep || (core.chimed && sense.now - core.chime_at < CHIME_REPEAT_MS))
+	if (lsrv_up() || core.sound == fault_beep || (core.chimed && sense.now - core.chime_at < CHIME_REPEAT_MS))
 		return;
 	core.chimed = true;
 	core.chime_at = sense.now;
@@ -328,7 +328,8 @@ void fault_raise(uint8_t code, uint16_t a, uint16_t b)
 	evlog_add(code, a, b);
 	if (!fault_major(core.fault) || fault_major(code))
 		core.fault = code;
-	sound_play(fault_beep, 1);
+	if (!lsrv_up())
+		sound_play(fault_beep, 1);
 	cycle_on_fault(code);
 }
 

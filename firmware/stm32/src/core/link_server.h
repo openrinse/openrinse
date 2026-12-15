@@ -8,3 +8,4 @@
 
 void lsrv_init(void);
 void lsrv_poll(void);
+bool lsrv_up(void);
