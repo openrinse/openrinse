@@ -55,12 +55,13 @@ All instructions are in the installer:
   - "Start now" override available
   - You can open the door during the delay, but don't forget to close it or the cycle will fail to start
 
-**Device UI**
+**Interface**
 - Modern, clean Material 3 style UI
 - Optimized for responsiveness and framerate
-- Customizable chimes via RTTTL
+- Customizable melodies via RTTTL
+- Adjustable beeper volume (can also go louder than stock)
 - Light customization and smooth fades
-- UX approach minimizes required interaction
+- UX approach minimizes interaction for everyday tasks
 
 **Cassette and dosing**
 - Cassette support
@@ -154,8 +155,6 @@ Attach ~2mm thick pieces of foam (as soft as possible, cut thinner strips if it'
 2.54mm standard pin headers neatly fit the debug header, and a jumper can be used for GPIO0. Soldering them is a little tricky and wires remain the recommended method.
 
 <img width="1200" height="675" alt="pinheader" src="https://github.com/user-attachments/assets/6b70c08a-0213-49a9-975c-e03304b29d00" />
-
-If you would like the beeper to be quieter, a strip of kapton tape over it reduces volume a lot and sticks forever.
 
 ## Building
 
