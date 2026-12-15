@@ -92,6 +92,7 @@ enum evlog_setting {
 	EVLOG_SET_RESERVOIR_USED,
 	EVLOG_SET_DND,
 	EVLOG_SET_VOLUME,
+	EVLOG_SET_FILL_MELODY,
 };
 
 struct evlog_rec {

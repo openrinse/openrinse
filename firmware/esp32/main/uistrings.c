@@ -43,6 +43,7 @@ static const char *const table[S_COUNT] = {
 	[S_VOLUME_LOW]				= "Low",
 	[S_VOLUME_NORMAL]			= "Normal",
 	[S_VOLUME_MAX]				= "Max",
+	[S_SET_FILL_MELODY]			= "Tank full melody",
 	[S_SET_START_MELODY]			= "Start melody",
 	[S_SET_FINISH_MELODY]			= "Finish melody",
 	[S_SET_FAULT_MELODY]			= "Fault melody",

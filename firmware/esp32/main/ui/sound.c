@@ -24,6 +24,7 @@ struct tone {
 };
 
 static const char *const names[MELODY_COUNT] = {
+	[MELODY_FILL] = "fill",
 	[MELODY_START] = "start",
 	[MELODY_FINISH] = "finish",
 	[MELODY_FAULT] = "fault",
@@ -31,6 +32,7 @@ static const char *const names[MELODY_COUNT] = {
 };
 
 static const char *const builtin[MELODY_COUNT] = {
+	[MELODY_FILL] = "fill:d=16,o=7,b=125:g6,c7,e7",
 	[MELODY_START] = "start:d=16,o=7,b=150:16g6,16c7,16d7,8g7",
 	[MELODY_FINISH] = "finish:d=8,o=6,b=250:f#,a#,c#7,f7,4f#7.",
 	[MELODY_FAULT] = "fault:d=8,o=6,b=200:16d7,16c#7,16c7,8p,16d7,16c#7,16c7",
@@ -38,6 +40,7 @@ static const char *const builtin[MELODY_COUNT] = {
 };
 
 static const enum setting_id setting[MELODY_COUNT] = {
+	[MELODY_FILL] = SET_FILL_MELODY,
 	[MELODY_START] = SET_START_MELODY,
 	[MELODY_FINISH] = SET_FINISH_MELODY,
 	[MELODY_FAULT] = SET_FAULT_MELODY,

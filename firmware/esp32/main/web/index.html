@@ -188,7 +188,7 @@ function cur(e,s){
  return m.join(',')==s.value?undefined:m.join(',');
 }
 const EXTRA={tz:['From browser',e=>e.value=tzPosix()],dnd:['Add',e=>{if(e.children.length<4){e.add('22:00-07:00');e.dispatchEvent(new Event('input'))}}]};
-['start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
+['fill','start','finish','fault','attention'].forEach(m=>EXTRA[m+'_melody']=['Play',
  e=>e.value=='off'?msg('No melody'):api('sound',{melody:e.value||m}).then(r=>msg(r._s==200?'':err(r)))]);
 const OVER='Dose above 100%: Cassette may run empty early.',
  WARN={detergent_percent:v=>+v>100&&OVER,rinse_aid_percent:v=>+v>100&&OVER,

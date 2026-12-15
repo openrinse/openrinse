@@ -26,7 +26,8 @@ enum setting_id {
 	SET_KEY_SOUND,			// click on key press; default on
 	SET_VOLUME,			// enum volume: key click and melodies; default VOLUME_NORMAL
 	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0
-	SET_START_MELODY,		// melodies: RTTTL, MELODY_OFF, or empty (default): built-in
+	SET_FILL_MELODY,		// melodies: RTTTL, MELODY_OFF, or empty (default): built-in
+	SET_START_MELODY,
 	SET_FINISH_MELODY,
 	SET_FAULT_MELODY,
 	SET_ATTENTION_MELODY,

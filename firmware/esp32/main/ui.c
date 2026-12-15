@@ -123,8 +123,25 @@ static const struct screen *current(const struct app_state *s)
 	return scr;
 }
 
+// stm32 will play a fallback melody if link is down
+static void track_tank(const struct linkm_snapshot *l)
+{
+	static bool known, full_was;
+	bool full = l->st.inputs & LINK_IN_TANK_FULL;
+
+	if (!l->status_valid) {
+		known = false;
+		return;
+	}
+	if (known && full && !full_was && l->st.state == LINK_ST_IDLE)
+		sound_melody(MELODY_FILL);
+	known = true;
+	full_was = full;
+}
+
 static void track(const struct app_state *s)
 {
+	track_tank(&s->link);
 	for (size_t i = 0; i < sizeof(state_screens) / sizeof(state_screens[0]); i++)
 		if (state_screens[i]->track)
 			state_screens[i]->track(s);

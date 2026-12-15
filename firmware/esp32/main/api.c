@@ -338,7 +338,7 @@ static esp_err_t sound_post(httpd_req_t *req)
 	ok = cJSON_IsString(m) && ui_sound(m->valuestring);
 	cJSON_Delete(b);
 	if (!ok)
-		return api_send_error(req, "400 Bad Request", "body {\"melody\": start|finish|fault|attention|<rtttl>}");
+		return api_send_error(req, "400 Bad Request", "body {\"melody\": fill|start|finish|fault|attention|<rtttl>}");
 	j = cJSON_CreateObject();
 	cJSON_AddStringToObject(j, "result", "OK");
 	return api_send_json(req, j, NULL);

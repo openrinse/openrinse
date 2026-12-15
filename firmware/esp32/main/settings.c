@@ -26,7 +26,7 @@
 static const char *TAG = "settings";
 
 #define NVS_NS			"openrinse"
-#define STR_POOL		1536	// sum of string max + 1
+#define STR_POOL		1728	// sum of string max + 1
 #define HIDDEN_MAX		((1u << CYC_COUNT) - 2)	// all cycles hidden is the only value above
 #define RESERVOIR_CYCLES_MAX	999 // good for over 4 liters of detergent at standard dose, should be fine
 #define RECENT_DEFAULT		(CYC_DAILY | CUSTOM_DEFAULT_MIN << 8 | CUSTOM_DEFAULT_TEMP << 16)
@@ -118,6 +118,13 @@ static const struct setting_def defs[SET_COUNT] = {
 		.def = 0, .max = HIDDEN_MAX,
 		.label = S_SET_HIDDEN_CYCLES, .hint = S_NONE,
 		.group = S_GRP_MACHINE,
+	},
+	[SET_FILL_MELODY] = {
+		.name = "fill_melody", .nvs_key = "fill_melody", .type = SETTING_STRING,
+		.access = SETTING_REMOTE, .log_id = EVLOG_SET_FILL_MELODY,
+		.min = 0, .max = SETTING_STR_MAX, .def_str = "",
+		.label = S_SET_FILL_MELODY, .hint = S_SET_MELODY_HINT,
+		.group = S_GRP_DISPLAY,
 	},
 	[SET_START_MELODY] = {
 		.name = "start_melody", .nvs_key = "start_melody", .type = SETTING_STRING,
@@ -329,6 +336,7 @@ static bool str_valid(enum setting_id id, const char *s)
 	case SET_LED_COLOUR:
 		return colour_parse(s, NULL);
 	case SET_START_MELODY:
+	case SET_FILL_MELODY:
 	case SET_FINISH_MELODY:
 	case SET_FAULT_MELODY:
 	case SET_ATTENTION_MELODY:
