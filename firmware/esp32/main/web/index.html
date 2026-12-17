@@ -79,7 +79,7 @@ const RUN=['prefill','running','paused','cancelling'];
 const PAUSE={user:'by user',door:'door open',water:'tank not full',rinse_manual:'add descaler'};
 let S=[],ST={},LOG=[],lpage=0,timer,RES;
 function api(p,b){
- const o=b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)};
+ const o=b===undefined?{signal:AbortSignal.timeout(5000)}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)};
  return fetch('/api/'+p,o).then(r=>r.json().catch(()=>({})).then(j=>(j._s=r.status,j)));
 }
 function msg(t){$('msg').textContent=t||''}
@@ -271,10 +271,13 @@ $('lp').onclick=()=>{lpage--;logShow()};
 $('ln').onclick=()=>{lpage++;logShow()};
 
 /* ---- update ---- */
-let utimer;
+let utimer,ubuild;
 function upd(){
  clearTimeout(utimer);
  api('update').then(u=>{
+  const k=u.build&&u.version+u.build+u.dirty;
+  if(ubuild&&k&&k!=ubuild){location.reload();return}
+  ubuild=k||ubuild;
   const d=$('up');
   const a=u.available,busy=['checking','downloading','installing'].includes(u.state),idle=u.state=='idle'||u.state=='error';
   const rows=[['Version',u.version+(u.dirty?'-dirty':'')],['Build',u.build],['State',u.state+(u.state=='downloading'?' '+(u.progress|0)+' %':'')],
@@ -290,7 +293,7 @@ function upd(){
   if(a)d.append(el('button',{className:'p',textContent:'Install '+a.version,disabled:!idle,onclick:()=>confirm('Install '+a.version+'?')&&upost('install')}));
   if(busy||u.state=='confirm'||location.hash=='#update')utimer=setTimeout(upd,busy?1000:3000);
   if(u.state=='confirm')confirmPoll();
- }).catch(()=>{utimer=setTimeout(upd,5000)});
+ }).catch(()=>{utimer=setTimeout(upd,2000)});
 }
 function upost(p){api('update/'+p,{}).then(r=>{msg(r._s<300?'':err(r));upd()})}
 $('ub').onclick=()=>{
