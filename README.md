@@ -62,6 +62,7 @@ All instructions are in the installer:
 - Adjustable beeper volume (can also go louder than stock)
 - Light customization and smooth fades
 - UX approach minimizes interaction for everyday tasks
+- The interface is currently english only with 24 h time
 
 **Cassette and dosing**
 - Cassette support
