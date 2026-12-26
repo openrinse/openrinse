@@ -31,7 +31,7 @@ TEST(server_messages)
 	CHECK_EQ(info.proto, LINK_PROTO);
 	CHECK_EQ(info.mcu_id, 0x440);
 	CHECK_EQ(info.flash_kb, 64);
-	CHECK_EQ(info.caps, 0);
+	CHECK_EQ(info.caps, LINK_CAP_UV);
 	CHECK_EQ(info.image_crc, 0x4f524952);
 	CHECK_EQ(info.reset_cause, HW_RESET_POWER_ON);
 	CHECK_EQ(info.uptime_ms, sim.now);

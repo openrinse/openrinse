@@ -675,6 +675,7 @@ const char *linkm_result_str(int res)
 		[LINK_RES_DOOR_OPEN]		= "DOOR_OPEN",
 		[LINK_RES_RECIPE_INVALID]	= "RECIPE_INVALID",
 		[LINK_RES_HW_ERROR]		= "HW_ERROR",
+		[LINK_RES_NO_UV]		= "NO_UV",
 	};
 
 	switch (res) {

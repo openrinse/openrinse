@@ -13,7 +13,8 @@
 
 _Static_assert(SAME_OUTPUT(HEATER) && SAME_OUTPUT(WASH_PUMP) && SAME_OUTPUT(DRAIN_PUMP) && SAME_OUTPUT(FILL_PUMP) &&
 	       SAME_OUTPUT(INLET_VALVE) && SAME_OUTPUT(DOSE_DETERGENT) && SAME_OUTPUT(DOSE_RINSE) &&
-	       SAME_OUTPUT(DOOR_RELEASE) && SAME_OUTPUT(COUNT), "hw_output and link_output differ");
+	       SAME_OUTPUT(DOOR_RELEASE) && SAME_OUTPUT(UV_LAMP) && SAME_OUTPUT(COUNT),
+	       "hw_output and link_output differ");
 
 #define MODULE_DEADLINE_MS	100u
 #define LOOP_MAX_MS		100u
@@ -366,6 +367,7 @@ void core_info(struct link_info *info)
 	info->reset_cause = (uint8_t)core.reset_cause;
 	info->boot_count = evlog_boot();
 	info->uptime_ms = sense.now;
+	info->caps = LINK_CAP_UV;
 	info->mcu_id = hw_mcu_id();
 	info->flash_kb = hw_flash_kb();
 	info->image_crc = hw_image_crc();

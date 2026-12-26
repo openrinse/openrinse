@@ -35,6 +35,7 @@ static const struct out_pin out_pin[HW_OUT_COUNT] = {
 	[HW_OUT_DOSE_DETERGENT]	= { GPIOF, PIN(4) },
 	[HW_OUT_DOSE_RINSE]	= { GPIOF, PIN(5) },
 	[HW_OUT_DOOR_RELEASE]	= { GPIOA, PIN(7) },
+	[HW_OUT_UV_LAMP]	= { GPIOF, PIN(6) },
 };
 
 static void field2(volatile uint32_t *reg, uint16_t pins, uint32_t val)

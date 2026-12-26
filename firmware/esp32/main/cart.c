@@ -239,6 +239,17 @@ static uint8_t cassette_flags(const struct cart_info *ci)
 	return f;
 }
 
+// Dish cycles only: not Maintenance, Fruit or Flush. A power board without LINK_CAP_UV would refuse the START
+static bool uv_wash(const struct cycle_def *def)
+{
+	struct linkm_snapshot s;
+
+	if (!settings_get(SET_UV_WASH) || !def->dosing || def->descaler)
+		return false;
+	linkm_get(&s);
+	return s.info_valid && (s.info.caps & LINK_CAP_UV);
+}
+
 static void log_flags(uint8_t flags, uint8_t count)
 {
 	if (flags & LINK_START_PRIME)
@@ -381,6 +392,8 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 		else if (dose->descaler == DESCALER_MANUAL)
 			out->flags |= LINK_START_RINSE_MANUAL;
 	}
+	if (uv_wash(def))
+		out->flags |= LINK_START_UV;
 	ls.flags = out->flags;
 	memcpy(ls.dose_pct, out->dose_pct, sizeof(ls.dose_pct));
 	out->link_res = linkm_command(LINK_START, p, link_enc_start(&ls, p), START_TIMEOUT_MS);

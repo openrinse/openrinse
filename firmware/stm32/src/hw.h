@@ -17,6 +17,7 @@ enum hw_output {
 	HW_OUT_DOSE_DETERGENT,	// PF4
 	HW_OUT_DOSE_RINSE,	// PF5
 	HW_OUT_DOOR_RELEASE,	// PA7
+	HW_OUT_UV_LAMP,		// PF6, to be confirmed
 	HW_OUT_COUNT
 };
 

@@ -23,6 +23,8 @@ static const struct cycle_def cycles[CYC_COUNT] = {
 	[CYC_MAINTENANCE] = { "Maintenance",	"maintenance",	LINK_RCP_MAINTENANCE,	3674, 72, true, false, true, 30 },
 	[CYC_FLUSH]	  = { "Flush",		"flush",	LINK_RCP_FLUSH,		 212, 0, false, false, false, 0 },
 	[CYC_CUSTOM]	  = { "Custom",		"custom",	LINK_RCP_UPLOADED,	   0, 0, true, true, false, 1 },
+	[CYC_UV_20]	  = { "UV-C 20",	"uv_20",	LINK_RCP_UV_20,		1204, 0, false, false, false, 0 },
+	[CYC_UV_60]	  = { "UV-C 60",	"uv_60",	LINK_RCP_UV_60,		3604, 0, false, false, false, 0 },
 };
 
 // Stock 4.0.6 custom time presets with the drain times of stock 10.2.2, rinse aid consistently moved to last bath; baths with fill

@@ -844,6 +844,108 @@ TEST(supervisor_filter)
 	CHECK_EQ(sim.requested, 0);
 }
 
+TEST(uv_supervisor)
+{
+	struct cycle_req rq = { .ctx = CTX_CYCLE, .phase = LINK_PHASE_NONE };
+
+	power_on();
+	rq.outputs = OUT(UV_LAMP);
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, 0);
+	CHECK_EQ(log_count(LINK_FAULT_OUTPUTS), 1);
+
+	rq.ctx = CTX_CYCLE | CTX_UV;
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, OUT(UV_LAMP));
+	CHECK_EQ(log_count(LINK_FAULT_OUTPUTS), 1);
+
+	// with the loads of a wash, never with the door release
+	rq.outputs = OUT(UV_LAMP) | OUT(WASH_PUMP);
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, OUT(UV_LAMP) | OUT(WASH_PUMP));
+	CHECK_EQ(log_count(LINK_FAULT_OUTPUTS), 1);
+	rq.outputs = OUT(UV_LAMP) | OUT(DOOR_RELEASE);
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, OUT(DOOR_RELEASE));
+	CHECK_EQ(log_count(LINK_FAULT_OUTPUTS), 2);
+	rq.ctx = CTX_SERVICE;
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, OUT(DOOR_RELEASE));
+
+	rq.ctx = 0;
+	rq.outputs = OUT(UV_LAMP);
+	supervise(&rq, 100);
+	CHECK_EQ(sim.requested, 0);
+}
+
+// Cycle engine stuck in the UV phase: the supervisor turns the lamp off 10 s after the nominal time
+TEST(uv_overrun)
+{
+	power_on();
+	sim.uv_detect_low = true;
+	run_ms(100);
+	CHECK_EQ(start_recipe(LINK_RCP_UV_20, LINK_FILL_NV, 0), LINK_RES_OK);
+	run_ms(1000);
+	core_inject.phase_clock_stall = true;
+	core_inject.ignore_phase_end = true;
+	run_ms(1209900);
+	CHECK_EQ(sim.requested, OUT(UV_LAMP));
+	run_ms(200);
+	CHECK_EQ(status_now().phase, 0);
+	CHECK_EQ(sim.requested, 0);
+	CHECK_EQ(status_now().fault, LINK_FAULT_PHASE_TIME);
+	CHECK_EQ(log_count(LINK_FAULT_OUTPUTS), 0);
+	run_ms(600000);
+	CHECK_EQ(sim.requested, 0);
+}
+
+// The same limit in a wash with LINK_START_UV: only the lamp goes off
+TEST(uv_wash_overrun)
+{
+	power_on();
+	sim.uv_detect_low = true;
+	run_ms(100);
+	CHECK_EQ(start_recipe(LINK_RCP_GLASS, LINK_FILL_NV, LINK_START_UV), LINK_RES_OK);
+	CHECK(run_until_phase(5, 1000, 700000));
+	CHECK(sim.requested & OUT(UV_LAMP));
+	core_inject.phase_clock_stall = true;
+	core_inject.ignore_phase_end = true;
+	run_ms(249000);
+	CHECK(sim.requested & OUT(UV_LAMP));
+	run_ms(1500);
+	CHECK_EQ(status_now().phase, 5);
+	CHECK_EQ(sim.requested & (OUT(UV_LAMP) | OUT(WASH_PUMP)), OUT(WASH_PUMP));
+	CHECK_EQ(status_now().fault, LINK_FAULT_PHASE_TIME);
+}
+
+// Output test: at most 5 s, ended by a door release or the door
+TEST(uv_service)
+{
+	power_on();
+	run_ms(500);
+	service(LINK_OUT_UV_LAMP, 5000);
+	run_ms(6000);
+	CHECK_NEAR(sim.on_ms[LINK_OUT_UV_LAMP], 5000, 30);
+	run_ms(30000);
+
+	service(LINK_OUT_UV_LAMP, 5000);
+	run_ms(1000);
+	CHECK_EQ(sim.requested, OUT(UV_LAMP));
+	door_release(600);
+	CHECK_EQ(sim.requested, OUT(DOOR_RELEASE));
+	run_ms(1000);
+	CHECK_EQ(sim.requested, 0);
+	run_ms(30000);
+
+	service(LINK_OUT_UV_LAMP, 5000);
+	run_ms(1000);
+	CHECK_EQ(sim.requested, OUT(UV_LAMP));
+	sim.door_open = true;
+	run_ms(1);
+	CHECK_EQ(sim.requested, 0);
+	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
+}
+
 static void expect_chime(uint32_t t0)
 {
 	static const uint16_t hz[] = { 1568, 2093, 2637, 0 };

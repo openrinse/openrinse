@@ -17,6 +17,7 @@ static enum str_id phase_name(uint8_t type)
 		[LINK_PH_DRY]		= S_PH_DRY,
 		[LINK_PH_WAIT]		= S_PH_WAIT,
 		[LINK_PH_DOOR_DRY]	= S_PH_DRY,
+		[LINK_PH_UV]		= S_PH_UV,
 	};
 
 	return type < LINK_PH_COUNT ? names[type] : S_PH_UNKNOWN;
@@ -55,11 +56,14 @@ static bool circulating(const struct link_status *st)
 void run_frame(const struct app_state *s)
 {
 	const struct link_status *st = &s->link.st;
+	// A UV phase has it in the title
+	bool uv = (st->outputs & (1u << LINK_OUT_UV_LAMP)) && st->phase_type != LINK_PH_UV;
 	char t[16];
 
 	lay_text(SL_OVER, "%s", cycle_recipe_name(st->recipe));
 	if (st->temp_dc != LINK_TEMP_INVALID)
-		lay_meta(NULL, str(S_RUN_WATER), (st->temp_dc + (st->temp_dc < 0 ? -5 : 5)) / 10);
+		lay_meta(NULL, str(uv ? S_RUN_WATER_UV : S_RUN_WATER),
+			 (st->temp_dc + (st->temp_dc < 0 ? -5 : 5)) / 10);
 	fmt_time(t, sizeof(t), st->remaining_s);
 	lay_big(t, "");
 	if (st->state != LINK_ST_CANCELLING && fmt_ready(t, sizeof(t), st->remaining_s))

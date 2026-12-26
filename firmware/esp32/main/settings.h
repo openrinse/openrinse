@@ -16,6 +16,7 @@
 enum setting_id {
 	SET_FILL,			// LINK_FILL_NV (manual) or LINK_FILL_YV (supply); default NV
 	SET_REMOTE_START,		// network sources may start a cycle; default off
+	SET_UV_WASH,			// UV lamp at the end of dish cycles (LINK_START_UV); default off
 	SET_RESERVOIR,			// dose from external reservoirs, cassette ignored; default off
 	SET_RESERVOIR_CYCLES,		// cycles per reservoir filling; default 0
 	SET_DOSE_DETERGENT_PCT,		// % of the bath doses in dose_scaled cycles, 0..LINK_DOSE_PCT_MAX; default 100
@@ -25,7 +26,7 @@ enum setting_id {
 	SET_STANDBY_S,			// display standby after s without input, 0 = never; default 60
 	SET_KEY_SOUND,			// click on key press; default on
 	SET_VOLUME,			// enum volume: key click and melodies; default VOLUME_NORMAL
-	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default 0
+	SET_HIDDEN_CYCLES,		// bit per enum cycle_id, hidden in the cycle list; not all; default UV-C
 	SET_FILL_MELODY,		// melodies: RTTTL, MELODY_OFF, or empty (default): built-in
 	SET_START_MELODY,
 	SET_FINISH_MELODY,

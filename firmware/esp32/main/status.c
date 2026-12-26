@@ -21,7 +21,7 @@ static const char *const pause_names[] = { "none", "user", "door", "water", "rin
 static const char *const phase_names[] = {
 	[LINK_PH_EMPTY] = "empty", [LINK_PH_DRAIN] = "drain", [LINK_PH_FILL] = "fill", [LINK_PH_BATH] = "bath",
 	[LINK_PH_BATH_PULSED] = "bath_pulsed", [LINK_PH_DRY] = "dry", [LINK_PH_WAIT] = "wait",
-	[LINK_PH_DOOR_DRY] = "door_dry",
+	[LINK_PH_DOOR_DRY] = "door_dry", [LINK_PH_UV] = "uv",
 };
 
 // <name>: local "HH:MM", <name>_unix

@@ -416,6 +416,7 @@ static const struct link_phase all_types[] = {
 	{ LINK_PH_DRY, 60, 60, 0, 0 },
 	{ LINK_PH_EMPTY, 0, 20, 0, 0 },
 	{ LINK_PH_WAIT, 0, 30, 0, 0 },
+	{ LINK_PH_UV, 0, 30, 0, 0 },
 	{ LINK_PH_DOOR_DRY, 0, 30, 0, 0 },
 };
 
@@ -423,9 +424,10 @@ static const struct link_phase all_types[] = {
 
 TEST(door_every_phase)
 {
-	static const uint32_t open_at_ms[ALL_TYPES_N] = { 3000, 8000, 3000, 2000, 15000, 2000, 5000, 300 };
+	static const uint32_t open_at_ms[ALL_TYPES_N] = { 3000, 8000, 3000, 2000, 15000, 2000, 5000, 5000, 300 };
 
 	power_on();
+	sim.uv_detect_low = true;
 	CHECK_EQ(upload_and_start(all_types, ALL_TYPES_N, LINK_FILL_NV), LINK_RES_OK);
 	for (uint8_t i = 0; i < ALL_TYPES_N; i++) {
 		struct link_status st;
@@ -615,6 +617,10 @@ TEST(recipe_validation)
 		{ 1, { LINK_PH_FILL, 0, 0, 0, 0 } },
 		{ 4, { LINK_PH_WAIT, 0, 20, 0, 0 } },	// ends with water
 		{ 5, { LINK_PH_DOOR_DRY, 0, 3601, 0, 0 } },
+		{ 5, { LINK_PH_UV, 0, 3601, 0, 0 } },
+		{ 5, { LINK_PH_UV, 50, 60, 0, 0 } },
+		{ 5, { LINK_PH_UV, 0, 60, 5, 0 } },
+		{ 3, { LINK_PH_UV, 0, 60, 0, 0 } },	// water in the tub
 	};
 	for (size_t k = 0; k < sizeof(bad) / sizeof(bad[0]); k++) {
 		memcpy(ph, ok, sizeof(ok));
@@ -844,6 +850,66 @@ TEST(stock_cycles)
 	step_ms = 10;
 }
 
+// Lamp only, tank empty; the lamp is off for 2 s before the door release. Refused without the UV module.
+TEST(uv_cycle)
+{
+	static const struct {
+		uint8_t recipe;
+		uint8_t cycle;
+		uint32_t lamp_s;
+	} uv[] = {
+		{ LINK_RCP_UV_20, CYC_UV_20, 1201 },
+		{ LINK_RCP_UV_60, CYC_UV_60, 3601 },
+	};
+
+	for (size_t k = 0; k < sizeof(uv) / sizeof(uv[0]); k++) {
+		const struct cycle_def *def = cycle_get(uv[k].cycle);
+		uint32_t t0;
+
+		power_on_tank(0, 4.0);
+		run_ms(1000);
+		CHECK_EQ(start_recipe(uv[k].recipe, LINK_FILL_YV, 0), LINK_RES_NO_UV);
+		CHECK(is_idle());
+		sim.uv_detect_low = true;
+		run_ms(10);
+		CHECK_EQ(start_recipe(uv[k].recipe, LINK_FILL_YV, 0), LINK_RES_OK);
+		CHECK_EQ(def->recipe, uv[k].recipe);
+		CHECK_EQ(status_now().remaining_s, def->duration_s);
+		t0 = sim.now;
+		CHECK(run_traced(2 * 3600 * 1000));
+		CHECK_NEAR(sim.now - t0, def->duration_s * 1000u, 100);
+		CHECK_EQ(tr_n, 3);
+		CHECK_EQ(tr[0].outputs, OUT(UV_LAMP));
+		CHECK_NEAR(tr[0].on_ms[LINK_OUT_UV_LAMP], uv[k].lamp_s * 1000u, 30);
+		CHECK_EQ(tr[1].outputs, 0);
+		CHECK_NEAR(tr[1].end - tr[1].start, 2000, 20);
+		CHECK_EQ(tr[2].outputs, OUT(DOOR_RELEASE));
+		CHECK_NEAR(tr[2].on_ms[LINK_OUT_DOOR_RELEASE], 1000, 20);
+		CHECK_EQ(log_count(LINK_EV_PAUSE), 0);
+		check_run_invariants();
+	}
+}
+
+// Nothing to drain: cancel in the UV phase ends at once
+TEST(uv_cancel)
+{
+	uint16_t a;
+
+	power_on_tank(0, 4.0);
+	sim.uv_detect_low = true;
+	run_ms(1000);
+	CHECK_EQ(start_recipe(LINK_RCP_UV_20, LINK_FILL_NV, 0), LINK_RES_OK);
+	run_ms(60000);
+	CHECK_EQ(sim.requested, OUT(UV_LAMP));
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	CHECK(is_idle());
+	CHECK_EQ(sim.requested, 0);
+	run_ms(1000);
+	CHECK_EQ(sim.on_ms[LINK_OUT_DRAIN_PUMP], 0);
+	CHECK(log_last(LINK_EV_CYCLE_END, &a, NULL));
+	CHECK_EQ(a, LINK_END_CANCELLED);
+}
+
 // ECO BATH_1: one heat-up in each half, no regulation in between
 TEST(eco_heat_once)
 {
@@ -1000,4 +1066,120 @@ TEST(custom_presets)
 	check_run_invariants();
 	printf("    %-12s %5u s, heater %4u s\n", "Custom 120", cycle_duration_s(&sel),
 	       (unsigned)((sim.on_ms[LINK_OUT_HEATER] - heater0) / 1000u));
+}
+
+static void run_wash(const struct cycle_sel *sel, uint8_t flags, bool uv_module)
+{
+	struct link_phase ph[CUSTOM_PHASES_MAX];
+
+	power_on();
+	sim.uv_detect_low = uv_module;
+	run_ms(100);
+	if (sel->id == CYC_CUSTOM)
+		CHECK_EQ(start_uploaded(ph, custom_build(sel->minutes, sel->temp_c, ph), flags), LINK_RES_OK);
+	else
+		CHECK_EQ(start_recipe(cycle_get(sel->id)->recipe, LINK_FILL_NV, flags), LINK_RES_OK);
+	step_ms = 50;
+	CHECK(run_traced(4 * 3600 * 1000));
+	step_ms = 10;
+	check_run_invariants();
+}
+
+// LINK_START_UV: lamp on once, in the last 60 min before the door release or the whole of a shorter wash, off 2 s
+// before the release. Times and other outputs as without it. No lamp without the flag or the UV module.
+TEST(uv_wash)
+{
+	static const struct cycle_sel sel[] = {
+		{ CYC_DAILY, 0, 0 }, { CYC_EXPRESS, 0, 0 }, { CYC_GLASS, 0, 0 }, { CYC_ECO, 0, 0 },
+		{ CYC_INTENSIVE, 0, 0 }, { CYC_CUSTOM, 15, 30 }, { CYC_CUSTOM, 120, 70 },
+	};
+
+	for (size_t k = 0; k < sizeof(sel) / sizeof(sel[0]); k++) {
+		uint32_t on_ms[LINK_OUT_COUNT], end, door, lamp;
+		const struct trace *t;
+		int edges = 0;
+
+		run_wash(&sel[k], 0, true);
+		CHECK_EQ(sim.on_ms[LINK_OUT_UV_LAMP], 0);
+		end = sim.now;
+		memcpy(on_ms, sim.on_ms, sizeof(on_ms));
+
+		run_wash(&sel[k], LINK_START_UV, false);
+		CHECK_EQ(sim.on_ms[LINK_OUT_UV_LAMP], 0);
+		CHECK_EQ(sim.now, end);
+
+		run_wash(&sel[k], LINK_START_UV, true);
+		CHECK_EQ(sim.now, end);
+		for (int o = 0; o < LINK_OUT_COUNT; o++)
+			if (o != LINK_OUT_UV_LAMP)
+				CHECK_EQ(sim.on_ms[o], on_ms[o]);
+		t = &tr[tr_n > 1 ? tr_n - 1 : 1];
+		CHECK_EQ(t->type, LINK_PH_DOOR_DRY);
+		CHECK_EQ(t->on_ms[LINK_OUT_UV_LAMP], 0);
+		door = t->start - tr[0].start;
+		lamp = (door < 3600000 ? door : 3600000) - 2000;
+		CHECK_NEAR(sim.on_ms[LINK_OUT_UV_LAMP], lamp, 100);
+		for (int i = 0; i < tr_n; i++)
+			edges += tr[i].edges[LINK_OUT_UV_LAMP];
+		CHECK_EQ(edges, 1);
+		t--;
+		CHECK_NEAR(t->end - t->start - t->last_on[LINK_OUT_UV_LAMP], 2000, 100);
+		printf("    %-12s lamp %4u s of %5u s\n", cycle_get(sel[k].id)->name,
+		       (unsigned)(sim.on_ms[LINK_OUT_UV_LAMP] / 1000u), (unsigned)(door / 1000u));
+	}
+}
+
+// Recipes without a door release: no lamp. A dry UV cycle is not extended by the flag.
+TEST(uv_wash_other_recipes)
+{
+	static const uint8_t none[] = { LINK_RCP_DRAIN, LINK_RCP_FLUSH, LINK_RCP_TANK };
+
+	for (size_t k = 0; k < sizeof(none); k++) {
+		power_on();
+		sim.uv_detect_low = true;
+		run_ms(100);
+		CHECK_EQ(start_recipe(none[k], LINK_FILL_NV, LINK_START_UV), LINK_RES_OK);
+		CHECK(run_until(is_idle, 600000));
+		CHECK_EQ(sim.on_ms[LINK_OUT_UV_LAMP], 0);
+	}
+	CHECK_EQ(start_recipe(LINK_RCP_UV_20, LINK_FILL_NV, LINK_START_UV), LINK_RES_OK);
+	CHECK(run_until(is_idle, 1300000));
+	CHECK_NEAR(sim.on_ms[LINK_OUT_UV_LAMP], 1201000, 30);
+}
+
+// Pause, door and cancel switch the lamp off with the other loads
+TEST(uv_wash_stop)
+{
+	power_on();
+	sim.uv_detect_low = true;
+	run_ms(100);
+	CHECK_EQ(start_recipe(LINK_RCP_GLASS, LINK_FILL_NV, LINK_START_UV), LINK_RES_OK);
+	CHECK(run_until_phase(5, 10000, 700000));
+	CHECK_EQ(sim.requested & (OUT(UV_LAMP) | OUT(WASH_PUMP)), OUT(UV_LAMP) | OUT(WASH_PUMP));
+
+	CHECK_EQ(link_cmd(LINK_PAUSE, NULL, 0), LINK_RES_OK);
+	run_ms(10);
+	CHECK_EQ(sim.requested, 0);
+	run_ms(60000);
+	CHECK_EQ(sim.requested, 0);
+	CHECK_EQ(link_cmd(LINK_RESUME, NULL, 0), LINK_RES_OK);
+	run_ms(10);
+	CHECK(sim.requested & OUT(UV_LAMP));
+
+	sim.door_open = true;
+	run_ms(1);
+	CHECK_EQ(sim.requested, 0);
+	run_ms(1000);
+	sim.door_open = false;
+	run_ms(1000);
+	CHECK_EQ(sim.requested, 0);
+	CHECK_EQ(link_cmd(LINK_RESUME, NULL, 0), LINK_RES_OK);
+	run_ms(10);
+	CHECK(sim.requested & OUT(UV_LAMP));
+
+	CHECK_EQ(link_cmd(LINK_CANCEL, NULL, 0), LINK_RES_OK);
+	run_ms(10);
+	CHECK_EQ(sim.requested, OUT(DRAIN_PUMP));
+	CHECK(run_until(is_idle, 20000));
+	CHECK_EQ(status_now().fault, LINK_FAULT_NONE);
 }

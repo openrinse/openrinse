@@ -37,7 +37,7 @@ extern const char debug_end[] asm("_binary_debug_html_gz_end");
 static const char *const out_names[LINK_OUT_COUNT] = {
 	[LINK_OUT_WASH_PUMP] = "wash", [LINK_OUT_DRAIN_PUMP] = "drain", [LINK_OUT_FILL_PUMP] = "fill",
 	[LINK_OUT_INLET_VALVE] = "valve", [LINK_OUT_DOSE_DETERGENT] = "det",
-	[LINK_OUT_DOSE_RINSE] = "rinse", [LINK_OUT_DOOR_RELEASE] = "door",
+	[LINK_OUT_DOSE_RINSE] = "rinse", [LINK_OUT_DOOR_RELEASE] = "door", [LINK_OUT_UV_LAMP] = "uv",
 };
 static const char *const key_names[] = { [KEY_PREV] = "prev", [KEY_NEXT] = "next", [KEY_OK] = "ok" };
 
@@ -272,7 +272,7 @@ static esp_err_t service_post(httpd_req_t *req)
 	cJSON_Delete(b);
 	if (!ok)
 		return api_send_error(req, "400 Bad Request",
-				      "body {\"output\": \"wash|drain|fill|valve|det|rinse|door\", \"ms\": n} or {\"output\": \"stop\"}");
+				      "body {\"output\": \"wash|drain|fill|valve|det|rinse|door|uv\", \"ms\": n} or {\"output\": \"stop\"}");
 	if (sv.output != LINK_OUT_NONE && !settings_get(SET_REMOTE_START))
 		return refuse_remote(req);
 	res = linkm_command(LINK_SERVICE_OUTPUT, p, link_enc_service(&sv, p), SERVICE_TIMEOUT_MS);

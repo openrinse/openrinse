@@ -25,6 +25,9 @@ static const struct device_text texts[SET_COUNT] = {
 		.value = { [LINK_FILL_NV] = S_FILL_MANUAL, [LINK_FILL_YV] = S_FILL_SUPPLY },
 		.detail = { [LINK_FILL_NV] = S_FILL_MANUAL_DETAIL, [LINK_FILL_YV] = S_FILL_SUPPLY_DETAIL },
 	},
+	[SET_UV_WASH] = {
+		.detail = { S_NONE, S_UV_WASH_DETAIL },
+	},
 	[SET_RESERVOIR] = {
 		.detail = { S_NONE, S_DOSE_DETAIL },
 	},

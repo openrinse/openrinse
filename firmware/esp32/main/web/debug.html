@@ -43,7 +43,7 @@ const $=i=>document.getElementById(i);
 const ST=['idle','prefill','running','paused','cancelling'];
 /* pump sense inputs are low while the pump runs: shown inverted as running */
 const IN=['door_open','tank_full','det_running','rinse_running','uv_low'],IN_INV=0x0c;
-const OUT=['heater','wash','drain','fill','valve','det','rinse','door'];
+const OUT=['heater','wash','drain','fill','valve','det','rinse','door','uv'];
 const FL=['interrupted','heater_lock','ntc_valid','fill_yv','no_dose','link_lost','dosed'];
 let RS=false,frame=null;
 function el(t,a,...c){const e=document.createElement(t);Object.assign(e,a||{});e.append(...c);return e}

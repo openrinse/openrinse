@@ -47,6 +47,13 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_REMOTE_START, .hint = S_SET_REMOTE_START_HINT,
 		.group = S_GRP_MACHINE,
 	},
+	[SET_UV_WASH] = {
+		.name = "uv_wash", .nvs_key = "uv_wash", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_UV_WASH,
+		.def = 0, .max = 1,
+		.label = S_SET_UV_WASH, .hint = S_SET_UV_WASH_HINT,
+		.group = S_GRP_MACHINE,
+	},
 	[SET_RESERVOIR] = {
 		.name = "reservoir", .nvs_key = "reservoir", .type = SETTING_BOOL,
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_RESERVOIR,
@@ -115,7 +122,7 @@ static const struct setting_def defs[SET_COUNT] = {
 	[SET_HIDDEN_CYCLES] = {
 		.name = "hidden_cycles", .nvs_key = "hidden_cyc", .type = SETTING_MASK,
 		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_HIDDEN_CYCLES,
-		.def = 0, .max = HIDDEN_MAX,
+		.def = 1u << CYC_UV_20 | 1u << CYC_UV_60, .max = HIDDEN_MAX,
 		.label = S_SET_HIDDEN_CYCLES, .hint = S_NONE,
 		.group = S_GRP_MACHINE,
 	},

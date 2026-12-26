@@ -19,6 +19,8 @@ enum cycle_id {
 	CYC_MAINTENANCE,
 	CYC_FLUSH,
 	CYC_CUSTOM,
+	CYC_UV_20,
+	CYC_UV_60,
 	CYC_COUNT
 };
 

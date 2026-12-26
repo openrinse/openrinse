@@ -153,6 +153,20 @@ static const struct phase tank[] = {
 	PH(WAIT,		   1,  0,  0, 0),
 };
 
+// Dry UV-C cycles of the stock user manual: 20 or 60 min without water, then the door opens. The lamp is off for 2 s
+// before the door release.
+static const struct phase uv_20[] = {
+	PH(UV,			1200,  0,  0, 0),
+	PH(WAIT,		   1,  0,  0, 0),
+	PH(DOOR_DRY,		   0,  0,  0, 0),
+};
+
+static const struct phase uv_60[] = {
+	PH(UV,			3600,  0,  0, 0),
+	PH(WAIT,		   1,  0,  0, 0),
+	PH(DOOR_DRY,		   0,  0,  0, 0),
+};
+
 #define RECIPE(id, tab)		[id] = { tab, sizeof(tab) / sizeof(tab[0]) }
 
 static const struct {
@@ -169,6 +183,8 @@ static const struct {
 	RECIPE(LINK_RCP_FRUIT, fruit),
 	RECIPE(LINK_RCP_FLUSH, flush),
 	RECIPE(LINK_RCP_TANK, tank),
+	RECIPE(LINK_RCP_UV_20, uv_20),
+	RECIPE(LINK_RCP_UV_60, uv_60),
 };
 
 // Recipe limits
@@ -194,6 +210,7 @@ static const struct type_limits limits[LINK_PH_COUNT] = {
 	[LINK_PH_DRY]		= { 1800, true, false, false },
 	[LINK_PH_WAIT]		= { 600, false, false, false },
 	[LINK_PH_DOOR_DRY]	= { 3600, false, false, false },
+	[LINK_PH_UV]		= { 3600, false, false, false },
 };
 
 #define DRAIN_DOSE_FLAGS	(LINK_PHF_PRIME | LINK_PHF_PURGE)
@@ -252,6 +269,14 @@ bool recipe_needs_water(const struct phase *ph, uint8_t n)
 	return false;
 }
 
+bool recipe_needs_uv(const struct phase *ph, uint8_t n)
+{
+	for (; n--; ph++)
+		if (ph->type == LINK_PH_UV)
+			return true;
+	return false;
+}
+
 static bool flags_valid(const struct phase *p, const struct type_limits *l)
 {
 	uint8_t f = p->flags;
@@ -305,6 +330,10 @@ static bool phase_valid(const struct phase *p, uint32_t *fill_ms)
 	case LINK_PH_BATH_PULSED:
 	case LINK_PH_DRY:
 		if (!*fill_ms || (p->setpoint_c && *fill_ms < WATER_FILL_MIN_MS))
+			return false;
+		break;
+	case LINK_PH_UV:
+		if (*fill_ms)
 			return false;
 		break;
 	default:

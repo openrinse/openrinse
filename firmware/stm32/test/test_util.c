@@ -35,6 +35,8 @@ static void check_invariants(void)
 		violation("outputs requested with door open");
 	if ((r & OUT(DRAIN_PUMP)) && (r & OUT(FILL_PUMP)))
 		violation("drain and fill pump together");
+	if ((r & OUT(UV_LAMP)) && (r & OUT(DOOR_RELEASE)))
+		violation("UV lamp with the door release");
 	if (e & OUT(HEATER)) {
 		if (mon.wash_ms < HEAT_PRIME_MS)
 			violation("heater before wash pump ran 2 s in the phase");

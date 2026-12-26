@@ -97,6 +97,9 @@ static uint16_t combinations(uint16_t m, uint8_t ctx)
 
 	if ((m & OUT(DRAIN_PUMP)) && (m & OUT(FILL_PUMP)))
 		refused |= OUT(FILL_PUMP);
+	// The UV lamp needs a permission or an output test, and never runs while the door is released
+	if ((m & OUT(UV_LAMP)) && ((m & OUT(DOOR_RELEASE)) || !(ctx & (CTX_UV | CTX_SERVICE))))
+		refused |= OUT(UV_LAMP);
 	if (!(ctx & CTX_SERVICE)) {
 		if ((m & DOSE_MASK) && !(m & OUT(WASH_PUMP)) &&
 		    !((ctx & CTX_DRAIN_DOSE) && (m & OUT(DRAIN_PUMP))))
@@ -134,6 +137,12 @@ static uint16_t valve_limit(uint16_t m, uint32_t dt)
 		fault_raise(LINK_FAULT_VALVE_TIME, (uint16_t)(s.valve_ms / 1000u), 0);
 	}
 	return s.valve_lock ? (uint16_t)(m & ~OUT(INLET_VALVE)) : m;
+}
+
+// A phase that overran its time: lamp off, even if the cycle engine stays in the phase
+static uint16_t uv_limit(uint16_t m, const struct cycle_req *rq)
+{
+	return rq->phase_timing && s.phase_fault ? (uint16_t)(m & ~OUT(UV_LAMP)) : m;
 }
 
 static uint16_t door_release_limit(uint16_t m, uint32_t dt)
@@ -278,6 +287,7 @@ void safety_poll(const struct cycle_req *rq)
 		m &= OUT(DOOR_RELEASE);
 	m = service_limit(m, rq->ctx, dt);
 	m = combinations(m, rq->ctx);
+	m = uv_limit(m, rq);
 	m = valve_limit(m, dt);
 	m = door_release_limit(m, dt);
 

@@ -12,9 +12,12 @@
 #define THERMO_MIN_OFF_MS	180000u		// stock thermostat minimum off-time
 #define DOOR_RELEASE_MAX_MS	1000u
 #define SERVICE_MAX_MS		5000u
+#define UV_WASH_MS		3600000u	// LINK_START_UV: at most as long as the long dry cycle
+#define UV_OFF_MS		2000u		// lamp off before the door release
 
 #define OUT(o)			BIT(LINK_OUT_##o)
-#define START_FLAGS		(LINK_START_NO_DOSE | LINK_START_PRIME | LINK_START_PURGE | LINK_START_RINSE_MANUAL)
+#define START_FLAGS		(LINK_START_NO_DOSE | LINK_START_PRIME | LINK_START_PURGE | \
+				 LINK_START_RINSE_MANUAL | LINK_START_UV)
 
 static struct {
 	uint8_t state;
@@ -46,7 +49,7 @@ static struct {
 	uint32_t heat_off_ms;
 	bool heat_done;
 	bool valve_done;
-	bool ran;		// a phase was entered since START
+	bool ran;		// a phase other than UV was entered since START
 	bool dosed;		// a dosing pump was requested since START
 
 	uint32_t door_release_left;
@@ -90,7 +93,7 @@ static bool rinse_manual(const struct phase *p)
 static void enter_phase(uint8_t i)
 {
 	c.state = LINK_ST_RUNNING;
-	c.ran = true;
+	c.ran |= c.ph[i].type != LINK_PH_UV;
 	c.phase = i;
 	c.phase_seq++;
 	c.phase_ms = 0;
@@ -197,6 +200,30 @@ static uint16_t dosing(const struct phase *p, uint32_t dt, bool run)
 	return (c.det_on ? OUT(DOSE_DETERGENT) : 0) | (c.rinse_on ? OUT(DOSE_RINSE) : 0);
 }
 
+// UINT32_MAX: no door release in the rest of the recipe
+static uint32_t door_release_in(void)
+{
+	uint32_t ms = 0;
+
+	for (uint8_t i = c.phase; i < c.nph; i++) {
+		if (c.ph[i].type == LINK_PH_DOOR_DRY)
+			return ms > c.phase_ms ? ms - c.phase_ms : 0;
+		ms += phase_ms(i);
+	}
+	return UINT32_MAX;
+}
+
+// LINK_START_UV: lamp on for the whole wash, or its last hour if it is longer
+static bool uv_wash(void)
+{
+	uint32_t left;
+
+	if (!(c.start_flags & LINK_START_UV))
+		return false;
+	left = door_release_in();
+	return left > UV_OFF_MS && left <= UV_WASH_MS;
+}
+
 static void phase_outputs(const struct phase *p, struct cycle_req *r, uint32_t dt)
 {
 	uint16_t m = 0;
@@ -240,12 +267,20 @@ static void phase_outputs(const struct phase *p, struct cycle_req *r, uint32_t d
 		if (c.phase_ms < DOOR_DRY_PULSE_MS)
 			m = OUT(DOOR_RELEASE);
 		break;
+	case LINK_PH_UV:
+		m = OUT(UV_LAMP);
+		r->ctx |= CTX_UV;
+		break;
 	default:
 		break;
 	}
 	if (p->setpoint_c) {
 		r->ctx |= CTX_HEAT;
 		r->setpoint_c = p->setpoint_c;
+	}
+	if (uv_wash()) {
+		m |= OUT(UV_LAMP);
+		r->ctx |= CTX_UV;
 	}
 	r->outputs = m;
 }
@@ -329,7 +364,8 @@ static void manual_requests(struct cycle_req *r, uint32_t dt)
 {
 	if (countdown(&c.door_release_left, dt))
 		r->outputs |= OUT(DOOR_RELEASE);
-	if (c.state != LINK_ST_IDLE)
+	// The door release ends an output test: the UV lamp must be off before the door opens
+	if (c.state != LINK_ST_IDLE || c.door_release_left)
 		c.service_left = 0;
 	if (countdown(&c.service_left, dt)) {
 		r->outputs |= BIT(c.service_out);
@@ -412,6 +448,8 @@ uint8_t cycle_start(const struct link_start *s)
 	}
 	if (!recipe_valid(ph, n))
 		return LINK_RES_RECIPE_INVALID;
+	if (recipe_needs_uv(ph, n) && !sense.uv_detect_low)
+		return LINK_RES_NO_UV;
 	if (sense.door_open)
 		return LINK_RES_DOOR_OPEN;
 	if (sense.ntc != NTC_OK || sense.aux_fault)
@@ -422,6 +460,8 @@ uint8_t cycle_start(const struct link_start *s)
 	c.recipe_id = s->recipe;
 	c.fill = s->fill;
 	c.start_flags = s->flags;
+	if (!sense.uv_detect_low)	// no UV module: the wash runs without the lamp
+		c.start_flags &= (uint8_t)~LINK_START_UV;
 	c.dose_pct[0] = s->dose_pct[0];
 	c.dose_pct[1] = s->dose_pct[1];
 	c.active_ms = 0;

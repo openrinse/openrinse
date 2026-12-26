@@ -42,6 +42,8 @@ uint32_t recipe_phase_ms(const struct phase *p, bool drain_dose);
 uint32_t recipe_dose_ms(const struct phase *p, bool rinse, uint16_t pct);
 // A BATH, BATH_PULSED or DRY phase needs a full tank at start; FILL without one may run dry (flush).
 bool recipe_needs_water(const struct phase *ph, uint8_t n);
+// A UV phase needs the UV module
+bool recipe_needs_uv(const struct phase *ph, uint8_t n);
 
 // Upload buffer; index 0 starts a new upload.
 uint8_t recipe_upload(const struct link_recipe *r);

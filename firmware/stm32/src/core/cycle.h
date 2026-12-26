@@ -13,6 +13,7 @@
 #define CTX_VALVE		0x04	// tank fill permitted
 #define CTX_SERVICE		0x08	// single service output
 #define CTX_DRAIN_DOSE		0x10	// prime or purge: dosing while draining
+#define CTX_UV			0x20	// UV lamp permitted
 
 // Outputs stay off after START: users expect a short pause between the key press and the first pump or valve
 #define CYCLE_START_DELAY_MS	3000u

@@ -68,7 +68,7 @@ enum cart_res cart_rewind(struct cart_info *ci, uint8_t src);
 // src: logged with EV_RESERVOIR_RESET
 void cart_reservoir_reset(uint8_t src);
 // Uploads a custom recipe, reads the cassette of a dosing cycle (not with dose->reservoir), then sends START with
-// the dosing, prime and purge flags and the dose scale. The cassette or reservoir counter follows at the first
+// the dosing, prime, purge and UV flags and the dose scale. The cassette or reservoir counter follows at the first
 // dose (cart_tick). CART_OK: START sent, result in out->link_res
 enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct cart_dose *dose,
 			 struct cart_start *out);
