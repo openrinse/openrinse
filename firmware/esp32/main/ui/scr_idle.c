@@ -20,7 +20,8 @@ static uint8_t items(uint8_t *list, const struct app_state *s)
 	if (s->update.available)
 		list[n++] = ITEM_UPDATE;
 	list[n++] = ITEM_SETTINGS;
-	list[n++] = ITEM_CASSETTE;
+	if (!settings_get(SET_IGNORE_CASSETTE))
+		list[n++] = ITEM_CASSETTE;
 	for (uint8_t c = 0; c < CYC_COUNT; c++)
 		if (settings_cycle_visible(c))
 			list[n++] = c;

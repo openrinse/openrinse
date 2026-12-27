@@ -349,6 +349,10 @@ enum cart_res cart_start(const struct cycle_sel *sel, uint8_t fill, const struct
 	pend_clear();
 	if (!def->dosing) {
 		out->use = CART_USE_NONE;
+	} else if (settings_get(SET_IGNORE_CASSETTE)) {
+		out->use = CART_USE_NONE;
+		out->dosing = false;
+		out->flags = LINK_START_NO_DOSE;
 	} else if (dose->reservoir) {
 		out->use = CART_USE_RESERVOIR;
 		out->dosing = true;

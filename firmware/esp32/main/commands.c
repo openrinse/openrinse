@@ -291,13 +291,13 @@ static void execute(const struct item *it, struct cmd_done *d)
 		break;
 	}
 	case CMD_CART_READ:
-		if (!settings_get(SET_RESERVOIR))
+		if (!settings_get(SET_RESERVOIR) && !settings_get(SET_IGNORE_CASSETTE))
 			cart_op(d, cart_read(&d->ci));
 		break;
 	case CMD_CART_REWIND:
 		if (settings_get(SET_RESERVOIR))
 			cart_reservoir_reset(it->src);
-		else
+		else if (!settings_get(SET_IGNORE_CASSETTE))
 			cart_op(d, cart_rewind(&d->ci, it->src));
 		break;
 	case CMD_LED:
@@ -330,7 +330,7 @@ static void cart_poll(void)
 	struct cart_info ci;
 
 	linkm_get(&s);
-	if (settings_get(SET_RESERVOIR))
+	if (settings_get(SET_RESERVOIR) || settings_get(SET_IGNORE_CASSETTE))
 		return;
 	if (s.up && s.status_valid && s.st.state == LINK_ST_IDLE && !s.incompatible && !stm32_update_busy())
 		cart_read(&ci);

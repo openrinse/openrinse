@@ -54,6 +54,13 @@ static const struct setting_def defs[SET_COUNT] = {
 		.label = S_SET_RESERVOIR, .hint = S_SET_RESERVOIR_HINT,
 		.group = S_GRP_DOSING,
 	},
+	[SET_IGNORE_CASSETTE] = {
+		.name = "ignore_cassette", .nvs_key = "ignore_cart", .type = SETTING_BOOL,
+		.access = SETTING_DEVICE | SETTING_REMOTE, .log_id = EVLOG_SET_IGNORE_CASSETTE,
+		.def = 0, .max = 1,
+		.label = S_SET_IGNORE_CASSETTE, .hint = S_SET_IGNORE_CASSETTE_HINT,
+		.group = S_GRP_DOSING,
+	},
 	[SET_RESERVOIR_CYCLES] = {
 		.name = "reservoir_cycles", .nvs_key = "res_cycles", .type = SETTING_UINT,
 		.access = SETTING_REMOTE | SETTING_RESERVOIR, .log_id = EVLOG_SET_RESERVOIR_CYCLES,

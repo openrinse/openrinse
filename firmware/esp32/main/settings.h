@@ -17,6 +17,7 @@ enum setting_id {
 	SET_FILL,			// LINK_FILL_NV (manual) or LINK_FILL_YV (supply); default NV
 	SET_REMOTE_START,		// network sources may start a cycle; default off
 	SET_RESERVOIR,			// dose from external reservoirs, cassette ignored; default off
+	SET_IGNORE_CASSETTE,		// no cassette reading or dosing (detergent block in the machine); default off
 	SET_RESERVOIR_CYCLES,		// cycles per reservoir filling; default 0
 	SET_DOSE_DETERGENT_PCT,		// % of the bath doses in dose_scaled cycles, 0..LINK_DOSE_PCT_MAX; default 100
 	SET_DOSE_RINSE_PCT,

@@ -93,6 +93,7 @@ enum evlog_setting {
 	EVLOG_SET_DND,
 	EVLOG_SET_VOLUME,
 	EVLOG_SET_FILL_MELODY,
+	EVLOG_SET_IGNORE_CASSETTE,
 };
 
 struct evlog_rec {
